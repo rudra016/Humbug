@@ -42,9 +42,20 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) http.Handler {
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(authn.Require)
-		r.Get("/me", s.me)
+		s.v1Routes(r)
 	})
 	return r
+}
+
+// v1Routes registers the authenticated API. Handlers read the caller from
+// auth.FromContext, so tests can mount these behind a fake principal.
+func (s *server) v1Routes(r chi.Router) {
+	r.Get("/me", s.me)
+	r.Route("/projects", func(r chi.Router) {
+		r.Get("/", s.listProjects)
+		r.Post("/", s.createProject)
+		r.Get("/{slug}", s.getProject)
+	})
 }
 
 func (s *server) health(w http.ResponseWriter, r *http.Request) {

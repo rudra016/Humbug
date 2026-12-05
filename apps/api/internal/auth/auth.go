@@ -35,6 +35,22 @@ func FromContext(ctx context.Context) (Principal, bool) {
 	return p, ok
 }
 
+// WithPrincipal stores p on the context. Require uses it after verifying a
+// session; tests and future machine-token auth use it directly.
+func WithPrincipal(ctx context.Context, p Principal) context.Context {
+	return context.WithValue(ctx, ctxKey{}, p)
+}
+
+// CanWrite reports whether the role may create or change workspace data.
+// Viewers are read-only.
+func (p Principal) CanWrite() bool {
+	switch p.Role {
+	case "owner", "admin", "member":
+		return true
+	}
+	return false
+}
+
 type Authenticator struct {
 	q       *store.Queries
 	enabled bool
@@ -74,7 +90,7 @@ func (a *Authenticator) Require(next http.Handler) http.Handler {
 			writeErr(w, http.StatusBadGateway, "could not load your account from the auth provider")
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
+		next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 	})
 	verify := clerkhttp.WithHeaderAuthorization(
 		clerkhttp.AuthorizedPartyMatches(a.origins...),

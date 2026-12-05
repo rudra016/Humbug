@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - '@cursor'
 created_date: '2026-12-05T11:14:59Z'
-updated_date: '2026-12-05T11:17:29Z'
+updated_date: '2026-12-05T11:19:24Z'
 labels:
   - web
 dependencies:
@@ -34,3 +34,9 @@ Replace the placeholder 'No projects yet' with the real list and a create form, 
 - [ ] #2 Implementation notes say what changed and how it was verified
 - [ ] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+hb-3 is Done: the API contract is in hb-3's final summary (npx backlog task hb-3 --plain). Call it from server components through src/lib/api.ts (apiGet); add a POST helper there.
+<!-- SECTION:NOTES:END -->
