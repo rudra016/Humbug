@@ -449,7 +449,7 @@ function Closing() {
   return (
     <section className="py-24 text-center">
       <div className="flex justify-center gap-2">
-        {[2, 14, 6, 8, 4].map((f, i) => (
+        {[1, 3, 7, 10, 13].map((f, i) => (
           <PersonaFace key={f} persona={f} size={72} delay={i * 0.4} />
         ))}
       </div>
