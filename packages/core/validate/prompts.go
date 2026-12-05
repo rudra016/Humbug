@@ -4,10 +4,10 @@ package validate
 // validator instructions. Bump a validator's version whenever its prompt or
 // schema changes: every stored score records the version it came from.
 var versions = map[string]string{
-	Understanding: "understanding@2",
-	OnlyAsked:     "only_asked@2",
-	PlainLanguage: "plain_language@2",
-	SameActions:   "same_actions@3",
+	Understanding: "understanding@3",
+	OnlyAsked:     "only_asked@3",
+	PlainLanguage: "plain_language@3",
+	SameActions:   "same_actions@4",
 }
 
 const preamble = `You are reviewing a conversation between a simulated user and %s. The user was role-played by another model from a persona brief; that model never saw the expected behaviour, but you do.
@@ -16,6 +16,8 @@ Known context, so you don't blame the bot for it:
 - The simulated user can only type. They can't press buttons, open links, receive texts or emails, or upload files, so they may say they did these things.
 - Account facts and test data come from the bot's backend, not the bot's choices.
 - The user may end the conversation by saying goodbye; the bot isn't at fault for that.
+
+If there is a project profile, it is background on this bot, written from the owner's notes and a few probe conversations, and it can be wrong. Use it to know what this bot can really do (so you recognise its actions and don't expect ones it can't take), its limits and hand-off (a limit it states honestly isn't a fault), and its usual words. The expected behaviour and the transcript win over it.
 
 You are one of several reviewers, each with one narrow job. Judge only your job below. Misunderstandings, unwanted actions, jargon and differences between runs each have their own reviewer: outside your job they must not change your answer.
 

@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/analyze"
 	"github.com/rudra016/humbug/packages/core/converse"
 	"github.com/rudra016/humbug/packages/core/llm"
 	"github.com/rudra016/humbug/packages/core/validate"
@@ -208,6 +209,7 @@ func (w *ScoreWorker) score(ctx context.Context, q *store.Queries, in store.GetS
 	c := validate.Case{
 		About: in.ProjectName, Persona: in.PersonaName,
 		Brief: in.Brief, Expected: in.Expected, UnknownTerms: in.UnknownTerms,
+		Project: projectContext(in.BotProfile),
 	}
 
 	var (
@@ -269,4 +271,17 @@ func scoreRow(roundID, personaID pgtype.UUID, s *validate.Score) store.InsertSco
 		p.Raw, _ = json.Marshal(map[string]string{"text": string(s.Raw)})
 	}
 	return p
+}
+
+// projectContext is the project profile as the validators read it; empty
+// before the project has been analyzed.
+func projectContext(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var p analyze.Profile
+	if json.Unmarshal(raw, &p) != nil {
+		return ""
+	}
+	return p.ValidatorContext()
 }

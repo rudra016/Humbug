@@ -73,7 +73,7 @@ func (q *Queries) FinishScoringIfDone(ctx context.Context, id pgtype.UUID) (int6
 
 const getScoringInput = `-- name: GetScoringInput :one
 SELECT rp.score_gen, rp.scored_at, r.validator, r.status AS round_status,
-    pr.name AS project_name, pr.workspace_id,
+    pr.name AS project_name, pr.workspace_id, pr.bot_profile,
     p.name AS persona_name, v.brief, v.expected, v.unknown_terms
 FROM round_personas rp
 JOIN rounds r ON r.id = rp.round_id
@@ -95,6 +95,7 @@ type GetScoringInputRow struct {
 	RoundStatus  string             `json:"round_status"`
 	ProjectName  string             `json:"project_name"`
 	WorkspaceID  string             `json:"workspace_id"`
+	BotProfile   []byte             `json:"bot_profile"`
 	PersonaName  string             `json:"persona_name"`
 	Brief        string             `json:"brief"`
 	Expected     string             `json:"expected"`
@@ -111,6 +112,7 @@ func (q *Queries) GetScoringInput(ctx context.Context, arg GetScoringInputParams
 		&i.RoundStatus,
 		&i.ProjectName,
 		&i.WorkspaceID,
+		&i.BotProfile,
 		&i.PersonaName,
 		&i.Brief,
 		&i.Expected,

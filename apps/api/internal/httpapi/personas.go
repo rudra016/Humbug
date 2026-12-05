@@ -18,11 +18,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
-// The four faces drawn so far (packages/faces). A persona must use one.
-var faceIDs = []int{2, 6, 8, 12}
+// The faces drawn so far (packages/faces). A persona must use one.
+var faceIDs = jobs.Faces
 
 const (
 	maxPersonaName   = 60

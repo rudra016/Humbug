@@ -5,7 +5,7 @@ ORDER BY persona_id;
 
 -- name: GetScoringInput :one
 SELECT rp.score_gen, rp.scored_at, r.validator, r.status AS round_status,
-    pr.name AS project_name, pr.workspace_id,
+    pr.name AS project_name, pr.workspace_id, pr.bot_profile,
     p.name AS persona_name, v.brief, v.expected, v.unknown_terms
 FROM round_personas rp
 JOIN rounds r ON r.id = rp.round_id

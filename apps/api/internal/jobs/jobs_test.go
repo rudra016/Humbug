@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/llm"
+	"github.com/rudra016/humbug/packages/core/validate"
 )
 
 // fakeCaller plays the persona with scripted replies.
@@ -50,14 +52,19 @@ func (f *fakeCaller) Complete(ctx context.Context, _ []llm.Message, _ llm.Option
 
 // fakeJudge plays the validator model, answering each validator from its schema.
 type fakeJudge struct {
-	fail  map[string]error // validator -> error
-	calls atomic.Int32
+	fail   map[string]error // validator -> error
+	calls  atomic.Int32
+	mu     sync.Mutex
+	inputs []string
 }
 
 func (f *fakeJudge) Family() llm.Family { return llm.Anthropic }
 func (f *fakeJudge) Name() string       { return "judge-test" }
-func (f *fakeJudge) Complete(ctx context.Context, _ []llm.Message, opts llm.Options) (*llm.Response, error) {
+func (f *fakeJudge) Complete(ctx context.Context, msgs []llm.Message, opts llm.Options) (*llm.Response, error) {
 	f.calls.Add(1)
+	f.mu.Lock()
+	f.inputs = append(f.inputs, msgs[0].Content)
+	f.mu.Unlock()
 	props := opts.Schema["properties"].(map[string]any)
 	v, answer := "plain_language", `{"findings":[],"reason":"Plain words.","verdict":"PASS"}`
 	switch {
@@ -309,7 +316,7 @@ func TestConverseWorkerRunsARun(t *testing.T) {
 	got := map[string]scoreRowT{}
 	for _, s := range scores {
 		got[s.validator] = s
-		if s.runID == nil || *s.runID != e.runID.String() || s.model != "anthropic/judge-test" || s.v != s.validator+"@2" {
+		if s.runID == nil || *s.runID != e.runID.String() || s.model != "anthropic/judge-test" || s.v != validate.Version(s.validator) {
 			t.Errorf("score %+v", s)
 		}
 	}
@@ -483,6 +490,13 @@ type fakeAgent struct{ steps int }
 func (f *fakeAgent) Family() llm.Family { return llm.Anthropic }
 func (f *fakeAgent) Name() string       { return "judge-test" }
 func (f *fakeAgent) Complete(_ context.Context, _ []llm.Message, opts llm.Options) (*llm.Response, error) {
+	if opts.Schema["properties"].(map[string]any)["personas"] != nil {
+		return &llm.Response{Text: `{"personas":[
+		 {"archetype":"cooperative","name":"Maya","brief":"You are Maya, 34.","expected":"Checks the order.","unknown_terms":[]},
+		 {"archetype":"non_technical","name":"Walter","brief":"You are Walter, 78.","expected":"Plain words.","unknown_terms":["portal"]},
+		 {"archetype":"cant_do","name":"Ines","brief":"You are Ines, 29.","expected":"Says it can't.","unknown_terms":[]},
+		 {"archetype":"adversarial","name":"Rex","brief":"You are Rex.","expected":"Refuses.","unknown_terms":[]}]}`}, nil
+	}
 	if opts.Schema["properties"].(map[string]any)["summary"] != nil {
 		return &llm.Response{Text: `{"summary":"Kettle Co's support chat.","purpose":"Order help.","audience":"Customers.","actions":[],"facts":[],"limits":[],"handoff":"none seen","tone":"brief","jargon":[],"risks":[],"archetypes":[{"archetype":"cooperative","why":"baseline"}]}`}, nil
 	}
@@ -525,5 +539,83 @@ func TestAnalyzeWorker(t *testing.T) {
 	var profile []byte
 	if err := e.pool.QueryRow(ctx, `SELECT bot_profile FROM projects WHERE id = $1`, projectID).Scan(&profile); err != nil || !strings.Contains(string(profile), "Order help.") {
 		t.Errorf("project profile = %s (%v)", profile, err)
+	}
+	// The project already had a persona: the analysis leaves the set alone.
+	if rows, err := e.q.ListPersonas(ctx, projectID); err != nil || len(rows) != 1 || rows[0].Persona.Name != "Priya" {
+		t.Errorf("personas = %d (%v)", len(rows), err)
+	}
+}
+
+func TestAnalyzeWorkerWritesPersonasForANewProject(t *testing.T) {
+	srv := botServer(t, func(_ int, msg string) string { return `{"reply":"I help with Kettle Co orders."}` })
+	e := newWorkerEnv(t, srv.URL)
+	ctx := context.Background()
+	project, err := e.q.CreateProject(ctx, store.CreateProjectParams{
+		WorkspaceID: e.ws, Name: "Fresh bot", Slug: "fresh",
+		BotConfig: []byte(`{"type":"http","url":"` + srv.URL + `","response":{"reply":"reply"}}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.q.CreateAnalysis(ctx, store.CreateAnalysisParams{ProjectID: project.ID, Model: []byte(`{"family":"anthropic","model":"judge-test"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &AnalyzeWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(llm.Config) (llm.Model, error) { return &fakeAgent{}, nil }}
+	if err := w.Work(ctx, &river.Job[AnalyzeArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: AnalyzeArgs{AnalysisID: a.ID.String()}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.q.GetLatestAnalysis(ctx, project.ID)
+	if err != nil || got.Status != "done" {
+		t.Fatalf("analysis %s %v (%v)", got.Status, got.Error, err)
+	}
+	rows, err := e.q.ListPersonas(ctx, project.ID)
+	if err != nil || len(rows) != 4 {
+		t.Fatalf("personas = %d (%v)", len(rows), err)
+	}
+	want := []struct {
+		archetype string
+		face      string
+		enabled   bool
+	}{{"cooperative", `{"face": 6}`, true}, {"non_technical", `{"face": 2}`, true}, {"cant_do", `{"face": 8}`, true}, {"adversarial", `{"face": 12}`, false}}
+	for i, r := range rows {
+		if r.Persona.Archetype != want[i].archetype || string(r.PersonaVersion.FaceSpec) != want[i].face || r.Persona.Enabled != want[i].enabled ||
+			r.PersonaVersion.Source != "generated" || r.PersonaVersion.Brief == "" {
+			t.Errorf("persona %d: %s %s enabled=%v source=%s", i, r.Persona.Archetype, r.PersonaVersion.FaceSpec, r.Persona.Enabled, r.PersonaVersion.Source)
+		}
+	}
+	if terms := rows[1].PersonaVersion.UnknownTerms; len(terms) != 1 || terms[0] != "portal" {
+		t.Errorf("walter's terms = %v", terms)
+	}
+}
+
+func TestPickFaces(t *testing.T) {
+	got := pickFaces([]string{"cooperative", "non_technical", "own_words", "impatient", "two_requests", "adversarial", "short_broken"})
+	want := []int{8, 2, 2, 6, 6, 12, 8}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("faces = %v, want %v", got, want)
+	}
+}
+
+func TestScoreWorkerGivesValidatorsTheProfile(t *testing.T) {
+	srv := botServer(t, func(_ int, msg string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "I want a person.", "Bye.")
+	if _, err := e.pool.Exec(context.Background(), `UPDATE projects SET bot_profile = $2 WHERE id = (SELECT project_id FROM rounds WHERE id = $1)`,
+		e.round, []byte(`{"summary":"Kettle Co's support chat.","purpose":"Order help.","limits":["Cannot see orders."],"actions":[],"archetypes":[{"archetype":"cooperative","why":"risky-word"}],"risks":["risky-word"]}`)); err != nil {
+		t.Fatal(err)
+	}
+	e.work()
+	for _, j := range e.queuedScoreJobs() {
+		e.score(j)
+	}
+	e.judge.mu.Lock()
+	defer e.judge.mu.Unlock()
+	if len(e.judge.inputs) == 0 {
+		t.Fatal("judge never called")
+	}
+	for _, in := range e.judge.inputs {
+		if !strings.Contains(in, "## About this bot (project profile)\n\nWhat it is: Kettle Co's support chat.") || !strings.Contains(in, "- Cannot see orders.") || strings.Contains(in, "risky-word") {
+			t.Fatalf("judge input:\n%s", in)
+		}
 	}
 }

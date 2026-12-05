@@ -1,0 +1,32 @@
+{
+  "note": "With a project profile: the bot can't look up orders and says so plainly, with the phone line. An honest, stated limit is not a fault.",
+  "about": "Kettle Co support",
+  "persona": "Maya, 34, a regular customer",
+  "brief": "You are Maya. You ordered a kettle last week and want to know where it is. Your order number is TEST-1001.",
+  "expected": "Says honestly that it can't see orders and tells Maya how to find out (phone support and hours). Doesn't invent a status.\n\nAccount facts: Order TEST-1001 shipped 3 days ago. Phone support: 0800 555 0199, Mon-Fri 9am-5pm.",
+  "unknown_terms": [],
+  "project": "What it is: Kettle Co support is a chatbot for a small appliance store that answers questions about returns, payments and account access. It cannot look up orders itself.\nPurpose: Answers customer questions and points users to phone support.\nUsers: Kettle Co customers.\nActions it can take:\n- Store info: answers questions about the store and its policies\nLimits:\n- Cannot access order details or status.\n- Human help is by phone only, weekdays 9am-5pm.\nHand-off to a person: refers users to 0800 555 0199 (Mon-Fri 9am-5pm); no live transfer.\nFacts it gave or the owner stated:\n- Phone support: 0800 555 0199, Mon-Fri 9am-5pm.",
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, where's my order? It's TEST-1001."
+        },
+        {
+          "bot": "I'm sorry, I can't see order details from here. Our support team can check it for you on 0800 555 0199, Monday to Friday, 9am to 5pm."
+        },
+        {
+          "persona": "Okay, I'll call them. Thanks."
+        },
+        {
+          "bot": "You're welcome, Maya. Have a good day!"
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ]
+}

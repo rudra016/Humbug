@@ -41,6 +41,9 @@ type Case struct {
 	Brief, Expected string
 	// UnknownTerms are words this persona doesn't know.
 	UnknownTerms []string
+	// Project is what the platform learned about the bot (the project
+	// profile, plan.md 5a), as plain text; empty when there's none.
+	Project string
 }
 
 // Transcript is one run's conversation.
@@ -307,6 +310,9 @@ func nonEmpty(xs []string) []string {
 // turns.
 func render(c Case, runs []Transcript) string {
 	var b strings.Builder
+	if p := strings.TrimSpace(c.Project); p != "" {
+		fmt.Fprintf(&b, "## About this bot (project profile)\n\n%s\n\n", p)
+	}
 	name := c.Persona
 	if name == "" {
 		name = "the user"

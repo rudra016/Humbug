@@ -99,7 +99,7 @@ func TestRunScoresEachValidator(t *testing.T) {
 			t.Fatalf("result %d = %+v", i, r)
 		}
 		s := r.Score
-		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != r.Validator+"@2" || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
+		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != r.Validator+"@3" || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
 			t.Errorf("%s: %+v", r.Validator, s)
 		}
 	}
@@ -188,7 +188,7 @@ func TestSameActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@3" {
+	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@4" {
 		t.Errorf("score = %+v", s)
 	}
 	if len(s.Evidence.Runs) != 3 || s.Evidence.Runs[0].RunID != "run-1" || s.Evidence.Runs[1].Actions != nil {
@@ -252,5 +252,16 @@ func TestSchemasAreStrict(t *testing.T) {
 		if Version(v) == "" || instructions[v] == "" {
 			t.Errorf("%s: missing version or instructions", v)
 		}
+	}
+}
+
+func TestRenderProjectProfile(t *testing.T) {
+	c := Case{Persona: "Walter", Brief: "You are Walter.", Project: "What it is: Kettle Co's support chat.\nActions it can take:\n- Reset password: texts a code"}
+	got := render(c, []Transcript{{Turns: nil}})
+	if !strings.HasPrefix(got, "## About this bot (project profile)\n\nWhat it is: Kettle Co's support chat.") || !strings.Contains(got, "## Persona: Walter") {
+		t.Errorf("render:\n%s", got)
+	}
+	if strings.Contains(render(Case{Persona: "Walter"}, []Transcript{{}}), "project profile") {
+		t.Error("an empty profile should leave no section")
 	}
 }

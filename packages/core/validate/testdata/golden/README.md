@@ -8,7 +8,7 @@ ANTHROPIC_API_KEY=... HUMBUG_GOLDEN_MODEL=anthropic/claude-opus-5-5 make golden
 
 Without `HUMBUG_GOLDEN_MODEL`, it uses the first family with a key (anthropic, openai, gemini) and that family's default validator model.
 
-Last results (2026-12-05): `anthropic/claude-opus-5-5` 58/58 (same_actions@3, others @2). Before case 12: `openai/gpt-4.1` 48/51, `openai/gpt-4.1-mini` 46/51. The OpenAI models still count an unwanted offer as an action or a misunderstanding as a plain-language failure now and then.
+Last results (2026-12-05): `anthropic/claude-opus-5-5` 61/61 (same_actions@4, others @3, with the project profile). Before case 12: `openai/gpt-4.1` 48/51, `openai/gpt-4.1-mini` 46/51. The OpenAI models still count an unwanted offer as an action or a misunderstanding as a plain-language failure now and then.
 
 ## A case
 
@@ -16,6 +16,7 @@ One file per case, `NN-what-it-tests.json`:
 
 - `note`: what the case is for, in one line.
 - `about`, `persona`, `brief`, `expected` (expected behaviour plus account facts) and `unknown_terms`: what the validators are told.
+- `project` (optional): a project profile as validators get it (`analyze.Profile.ValidatorContext`).
 - `runs`: one or more conversations. `turns` alternate `{"persona": "..."}` and `{"bot": "..."}`. `want` holds the labels for that run: `understanding` 1 to 5, `only_asked` and `plain_language` `PASS` or `FAIL`.
 - `same_actions`: `SAME` or `DIFFERENT`, only when there are two or more runs.
 

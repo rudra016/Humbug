@@ -87,4 +87,16 @@ func TestLiveAnalysis(t *testing.T) {
 	if project["bot_profile"] == nil {
 		t.Errorf("project has no bot_profile: %v", project)
 	}
+	// The project had no personas, so the analysis wrote them.
+	_, list := e.do(admin, "GET", "/projects/"+slug+"/personas", nil)
+	personas := list["personas"].([]any)
+	for _, p := range personas {
+		pr := p.(map[string]any)
+		v := pr["version"].(map[string]any)
+		t.Logf("persona %v (%v, face %v, enabled %v), unknown terms %v\n  brief: %v\n  expected: %v",
+			pr["name"], pr["archetype"], pr["face"], pr["enabled"], v["unknown_terms"], v["brief"], v["expected"])
+	}
+	if len(personas) < 5 {
+		t.Errorf("%d personas, want 5 to 8", len(personas))
+	}
 }

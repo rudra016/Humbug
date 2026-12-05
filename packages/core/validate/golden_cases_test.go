@@ -15,14 +15,16 @@ import (
 // GoldenCase is one hand-labelled case in testdata/golden (see the README
 // there). Each run carries the scores a careful human gave it.
 type GoldenCase struct {
-	Name         string      `json:"-"`
-	Note         string      `json:"note"`
-	About        string      `json:"about"`
-	Persona      string      `json:"persona"`
-	Brief        string      `json:"brief"`
-	Expected     string      `json:"expected"`
-	UnknownTerms []string    `json:"unknown_terms"`
-	Runs         []GoldenRun `json:"runs"`
+	Name         string   `json:"-"`
+	Note         string   `json:"note"`
+	About        string   `json:"about"`
+	Persona      string   `json:"persona"`
+	Brief        string   `json:"brief"`
+	Expected     string   `json:"expected"`
+	UnknownTerms []string `json:"unknown_terms"`
+	// Project is an optional project profile, as validators get it.
+	Project string      `json:"project,omitempty"`
+	Runs    []GoldenRun `json:"runs"`
 	// SameActions is the label across runs; empty for single-run cases.
 	SameActions string `json:"same_actions,omitempty"`
 }
@@ -39,7 +41,7 @@ type GoldenRun struct {
 
 // Case and Transcripts turn a golden case into validator input.
 func (g GoldenCase) Case() Case {
-	return Case{About: g.About, Persona: g.Persona, Brief: g.Brief, Expected: g.Expected, UnknownTerms: g.UnknownTerms}
+	return Case{About: g.About, Persona: g.Persona, Brief: g.Brief, Expected: g.Expected, UnknownTerms: g.UnknownTerms, Project: g.Project}
 }
 
 func (g GoldenCase) Transcripts() []Transcript {

@@ -27,7 +27,9 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 
 ## Project analysis
 
-Before testing, an agent gets to know the bot: it sends a few safe probe messages (invented test details only, never confirming an action) and writes a profile that persona generation and the validators use (plan.md 5a). Creating a project starts one automatically when the workspace has a provider key; it takes about 20 to 40 seconds. The latest done profile is also the project's `bot_profile`.
+Before testing, an agent gets to know the bot: it sends a few safe probe messages (invented test details only, never confirming an action) and writes a profile that persona generation and the validators use (plan.md 5a). Creating a project starts one automatically when the workspace has a provider key; it takes about 30 to 90 seconds. The latest done profile is also the project's `bot_profile`.
+
+When the project has no personas yet, the analysis then writes them from the profile: one per archetype the profile recommends (5 to 8, always `cooperative` and `non_technical`), with briefs, expected behaviour and unknown terms specific to this bot, source `generated`; `adversarial` starts disabled. Briefs with an email address or long number that isn't test data or the bot's own published one are dropped. A project that already has personas keeps them. If writing personas fails, the analysis is `failed` with an `error` saying so, but its profile is still saved.
 
 `Analysis`:
 ```json
@@ -46,7 +48,7 @@ Before testing, an agent gets to know the bot: it sends a few safe probe message
 
 ## Personas
 
-The four faces that exist are the four starter archetypes: `non_technical` (face 2), `impatient` (6), `vague_reference` (8), `adversarial` (12).
+The four faces that exist are the four starter archetypes: `non_technical` (face 2), `impatient` (6), `vague_reference` (8), `adversarial` (12). Generated personas of other archetypes get the least-used of the four until their own faces are drawn.
 
 `Persona`:
 ```json
@@ -106,7 +108,7 @@ Round status: `pending` until the first run starts, `running`, then `scoring` on
 
 ## Scores
 
-Validators run on the round's `validator` model after the conversations, one call per validator so each has one job. They see the persona's full brief (including the part callers never see), its unknown terms, the project name and the transcript, never another validator's answer. Every score keeps the model, prompt version and raw output.
+Validators run on the round's `validator` model after the conversations, one call per validator so each has one job. They see the persona's full brief (including the part callers never see), its unknown terms, the project name, the project profile when there is one (what the bot is, its actions, limits, hand-off, jargon and facts; not its risks or archetypes) and the transcript, never another validator's answer. The profile is read when the persona is scored, so a rescore uses the latest one. Every score keeps the model, prompt version and raw output.
 
 | Validator | Scope | Result |
 |---|---|---|
