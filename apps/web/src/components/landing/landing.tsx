@@ -86,9 +86,9 @@ const NAV = [
   { href: "#faq", label: "FAQ" },
 ];
 
-const HEADLINE = "Your bot meets the awkward users before your customers do.";
+const HEADLINE = "Find out who your chatbot leaves behind.";
 const SUBLINE =
-  "Simulated people who are impatient, vague or not technical talk to your bot three times each. You see whether they got what they came for, what the bot did without being asked, and whether it helped when they got lost.";
+  "Humbug sends simulated people to talk to your bot: impatient, vague, not great with computers. Each one talks three times. You see who left helped, who got stuck, and what the bot did that nobody asked for.";
 
 function Hero() {
   return (
