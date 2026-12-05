@@ -1,10 +1,11 @@
 ---
 id: HB-59
 title: 'Faces: draw the 26-persona library, with 7 lookalike nods'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T14:25:57Z'
+updated_date: '2026-12-05T14:31:10Z'
 labels:
   - faces
 dependencies: []
@@ -30,14 +31,28 @@ The archetype for each is a proposal: confirm with the owner. Coordinate the pre
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 26 faces in the persona-faces style, each with gender and age range
-- [ ] #2 The 7 lookalikes read as nods, not copies; no names or logos
-- [ ] #3 prototypes/persona-faces.html and packages/faces updated; make check passes
+- [x] #1 26 faces in the persona-faces style, each with gender and age range
+- [x] #2 The 7 lookalikes read as nods, not copies; no names or logos
+- [x] #3 prototypes/persona-faces.html and packages/faces updated; make check passes
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed. Claude on HB-52 (api/worker); faces label only, no collision. Will define 26 face library + 7 lookalike nods in prototype and packages/faces; coordinate ids with hb-58.
+
+Drew 26 faces (ids 1–26; kept 2/6/8/12). FACE_CATALOG gender/age/archetype/reaction; builders for torsos/accessories; lookalike traits only (no character names). Prototype regenerated from PERSONAS; /dev/faces shows all 26×3 sizes. Reactions via data-reaction.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+26-face library in packages/faces + prototypes/persona-faces.html. Each face has gender and age range; 7 lookalike nods via traits only. Verified: make check; /dev/faces 200.
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -469,6 +469,7 @@ export function PersonaFace({
       className={classes}
       data-size={size}
       data-persona={def.id}
+      data-reaction={def.meta.reaction}
       viewBox="0 0 100 100"
       role="img"
       aria-label={ariaLabel ?? def.name}

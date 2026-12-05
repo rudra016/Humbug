@@ -163,11 +163,11 @@
   transition: transform 0.3s;
 }
 
-/* Per-persona reactions when active (hover / focus / tap). */
-.humbug-face[data-persona="2"].on .head {
-  animation: humbug-face-t2 1.8s ease-in-out infinite;
+/* Reactions keyed by data-reaction from FACE_CATALOG. */
+.humbug-face[data-reaction="tilt"].on .head {
+  animation: humbug-face-tilt 1.8s ease-in-out infinite;
 }
-@keyframes humbug-face-t2 {
+@keyframes humbug-face-tilt {
   0%,
   100% {
     transform: rotate(0);
@@ -179,14 +179,14 @@
     transform: rotate(-6deg);
   }
 }
-.humbug-face[data-persona="2"].on .eye.l {
+.humbug-face[data-reaction="tilt"].on .eye.l {
   transform: scale(1.5);
 }
-.humbug-face[data-persona="2"].on .eye.r {
+.humbug-face[data-reaction="tilt"].on .eye.r {
   transform: scale(0.8);
 }
 
-.humbug-face[data-persona="6"].on .head {
+.humbug-face[data-reaction="shake"].on .head {
   animation: humbug-face-shake 0.14s linear infinite;
 }
 @keyframes humbug-face-shake {
@@ -201,17 +201,17 @@
     transform: translateX(1.4px) rotate(1.6deg);
   }
 }
-.humbug-face[data-persona="6"].on .eye.l {
+.humbug-face[data-reaction="shake"].on .eye.l {
   transform: rotate(12deg);
 }
-.humbug-face[data-persona="6"].on .eye.r {
+.humbug-face[data-reaction="shake"].on .eye.r {
   transform: rotate(-12deg);
 }
-.humbug-face[data-persona="6"].on .brow {
+.humbug-face[data-reaction="shake"].on .brow {
   transform: translateY(2px);
 }
 
-.humbug-face[data-persona="12"].on .head {
+.humbug-face[data-reaction="creep"].on .head {
   animation: humbug-face-creep 1.6s ease-in-out infinite;
 }
 @keyframes humbug-face-creep {
@@ -223,14 +223,14 @@
     transform: translateY(2px) scale(1.04);
   }
 }
-.humbug-face[data-persona="12"].on .eye {
+.humbug-face[data-reaction="creep"].on .eye {
   transform: translateY(-1px) scale(1.25);
 }
 
-.humbug-face[data-persona="8"].on .head {
-  animation: humbug-face-c8 1.8s ease-in-out infinite;
+.humbug-face[data-reaction="drift"].on .head {
+  animation: humbug-face-drift 1.8s ease-in-out infinite;
 }
-@keyframes humbug-face-c8 {
+@keyframes humbug-face-drift {
   0%,
   100% {
     opacity: 1;
@@ -241,10 +241,10 @@
     transform: translateY(-3px) rotate(2deg);
   }
 }
-.humbug-face[data-persona="8"].on .eye.l .pup {
+.humbug-face[data-reaction="drift"].on .eye.l .pup {
   animation: humbug-face-pl 2s ease-in-out infinite alternate;
 }
-.humbug-face[data-persona="8"].on .eye.r .pup {
+.humbug-face[data-reaction="drift"].on .eye.r .pup {
   animation: humbug-face-pr 2s ease-in-out infinite alternate;
 }
 @keyframes humbug-face-pl {
@@ -264,9 +264,7 @@
   }
 }
 
-.humbug-face[data-persona="2"].on .mk,
-.humbug-face[data-persona="6"].on .mk,
-.humbug-face[data-persona="8"].on .mk {
+.humbug-face.on .mk {
   opacity: 1;
   transform: scale(1);
 }
