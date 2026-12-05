@@ -30,6 +30,8 @@ type server struct {
 	// jobQueue overrides the River queue (tests use their own, so a running
 	// dev worker doesn't pick their jobs up). Empty means the default queue.
 	jobQueue string
+	// ssePoll is how often round event streams poll; 0 means once a second.
+	ssePoll time.Duration
 }
 
 func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
@@ -79,6 +81,7 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Post("/{slug}/rounds", s.createRound)
 		r.Get("/{slug}/rounds/{id}", s.getRound)
 		r.Post("/{slug}/rounds/{id}/cancel", s.cancelRound)
+		r.Get("/{slug}/rounds/{id}/events", s.roundEvents)
 		r.Get("/{slug}/runs/{id}", s.getRun)
 		r.Post("/{slug}/runs/{id}/retry", s.retryRun)
 	})

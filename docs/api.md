@@ -80,13 +80,13 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 
 Round status: `pending` until the first run starts, `running`, then `done` when every run has finished (`failed` if every run failed). Week 4 adds `scoring` between `running` and `done`.
 
-## Live round progress *(hb-19)*
+## Live round progress
 
 `GET /v1/projects/{slug}/rounds/{id}/events` → `text/event-stream`. `EventSource` can't send the `Authorization` header, so read it with `fetch` and a stream reader. Events:
 
-- `event: round` `data: Round`: status or counts changed (sent first, as a snapshot).
+- `event: round` `data: Round`: status or counts changed. Sent first as a snapshot, followed by one `run` event per run (the current `RunSummary` of each), so a client can reconcile whatever it loaded before connecting.
 - `event: run` `data: RunSummary`: a run changed status.
 - `event: turn` `data: {run_id, index, turn: Turn}`: a new transcript line (`index` is its position).
 - `event: end` `data: Round`: the round finished; the server closes the stream.
 
-A `: ping` comment every 15 s keeps proxies open. On reconnect, refetch the round and runs, then stream again.
+Within a run, `turn` events arrive before that run's status change, and `end` comes last. A retried run starts again from `turns: 0`. A `: ping` comment every 15 s keeps proxies open, and the server ends a stream after an hour. On reconnect, refetch the round and runs, then stream again. If a run's `turns` in a `run` event is ahead of the transcript you hold, refetch that run.
