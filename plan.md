@@ -1,0 +1,258 @@
+# Humbug: plan (persona testing platform)
+
+Status: v1 plan (2026-12-05). UI direction, auth, database and hosting are now locked, and the stack is bootstrapped. Everything marked **Locked** came from the owner. Everything marked **Proposed** is a default the owner has not yet confirmed.
+
+## 1. What this is
+
+A web app plus SDK and CLI that tests chatbots and LLM agents with **simulated users (personas)**. A persona plays a realistic, awkward human, such as an older non-technical user, an impatient user wanting a person, an adversarial user or a vague one, and the platform scores how the bot behaved.
+
+It productizes the owner's skill `conversational-persona-testing` (`skills/rudra016/conversational-persona-testing`, read-only reference). That skill runs on Claude subagents only. This platform makes it **provider-agnostic** and adds a web UI, history and CI.
+
+### Differentiators (keep these central)
+1. **Action consistency across runs.** Each persona runs 3 times and the validator checks whether the bot took the same actions each time (SAME / DIFFERENT).
+2. **Only-did-what-was-asked check.** It flags unasked actions, a PASS/FAIL check.
+3. **Pinned before/after rounds.** Briefs are frozen so a fix can be compared fairly with the previous round.
+4. **Plain-language scoring.** Understanding is scored 1 to 5, with a one-line reason a non-engineer can read.
+5. **Personas generated per project**, not authored by the user.
+6. **Branding.** Hand-drawn persona faces whose eyes and mouth react. Nobody else in this category looks like this.
+
+Competitors for context: Coval, Hamming, Cekura, Evalion, Bluejay, LangWatch Scenario (OSS), fixa (OSS). Most are voice-first or enterprise-priced.
+
+## 2. Locked decisions
+
+| Area | Decision |
+|---|---|
+| Resume angle | AI engineering. Timeline 1 to 2 months. |
+| Targets at launch | Text chatbots over HTTP, LLM agents with tools, local CLI/command bots. **Voice is out of v1.** |
+| LLM providers | Anthropic, OpenAI, Gemini. **Bring your own key only.** We never resell tokens. |
+| v1 features | Rounds with before/after diff, CI and GitHub integration, team features. |
+| Personas | **Not authored by the user.** The platform analyzes the bot, then generates a persona set for the project. Users can manage (edit, disable, regenerate) them later. |
+| Hosting model | Open-core: open-source SDK, CLI and runner, plus a hosted web app. |
+| Stack | Next.js frontend and Go backend. |
+| Execution | Hosted workers for public endpoints, plus a local runner for bots on localhost or behind a VPN. |
+| Name | **Humbug** (capital H only; `humbug` in code, CLI and packages). Chosen 2026-12-05. "Bah, humbug" is the grumpy user, and the bug is what they find. Logo idea: "Hum" in ink, "bug" in the accent. |
+| Visual style | Hand-drawn **colored pencil on paper** faces. See section 3. |
+| UI direction | Warm paper, light mode first. The faces are the only illustration. See section 3a. |
+| Auth | **Clerk** for people (sign-in, GitHub login, organizations as workspaces, invites, roles). Our own hashed tokens for the CLI, runner and GitHub Action. |
+| Database | **Neon** Postgres. Transcripts stored as JSONB in Postgres for v1 (no object storage). |
+| Hosting | Web on **Vercel**. Go API and workers on **Railway**, with **Azure** as the alternative if we move to cloud hosting. |
+
+## 3. Visual identity (locked)
+
+Reference file: `prototypes/persona-faces.html`. It is a self-contained page and is the source of truth for the look.
+
+- Facial figures only. No objects and no abstract shapes.
+- Head, neck and a hint of shoulders.
+- Colored pencil on a paper-colored sheet, with hatched color fills offset slightly from the lines.
+- Wobbled paths drawn twice (a thin second pass), and the wobble re-rolls about 6 times a second on hover ("line boil").
+- Each persona carries only the features that say who it is. Detail was cut on purpose twice. **Do not add detail back** without asking.
+- Eyes follow the cursor and blink. The mouth morphs on hover and each persona has its own head and eye reaction plus a small mark (`?`, anger mark, `...`).
+- Three size classes: 156 px, 72 px and 40 px. At 40 px the fine strokes and second pass are dropped.
+
+### Persona set in the prototype (4 of 13)
+| Id | Persona | Look |
+|---|---|---|
+| 2 | Older, non-technical | Bald with side tufts, round glasses, bushy brows, moustache, one wrinkle, cardigan |
+| 6 | Impatient | Square jaw, spiky hair, heavy slanted brows, red shirt |
+| 12 | Adversarial | Hood with a black face, lid-line eyes, grin |
+| 8 | Vague reference | Soft face, messy bangs, ring eyes with drifting pupils |
+
+The remaining nine archetypes still need faces in the same style: cooperative baseline, own words, side question, changes mind, questions only, fix didn't work, asks something the bot can't do, two requests, short/broken messages. Vary age, head shape and hair across the set.
+
+Because personas are generated per project (section 6), the face system must work for **generated** personas too. Proposed approach: a small library of face parts (head shapes, hair, brows, eyes, mouths, accessories, clothing colors) assembled from a persona's attributes, with the 13 hand-tuned archetypes as presets.
+
+## 3a. UI direction (locked)
+
+Taste references: openside.pro, lunel.dev, autosend.com. They were used for restraint only, not to copy. What we take from them:
+
+1. **The product is the illustration.** No gradient blobs, 3D renders, stock photos or icons in circles. Marketing sections show real product UI rebuilt in HTML: a transcript with a persona face speaking, inline scores, a before/after diff row.
+2. **The faces are the only drawn illustration.** Everything else stays quiet so they stand out.
+3. **Neutral-heavy palette with one accent.** Warm paper neutrals (in the spirit of autosend's warm grey "stone" palette), near-black ink and one accent, burnt orange `#d9480f` (on trial, may change). Status colors (PASS/FAIL, SAME/DIFFERENT) are muted pencil tones, never neon green or red.
+4. **Type**, kept from the prototype: Bricolage Grotesque for display (semibold, tight tracking), Hanken Grotesk for body, IBM Plex Mono for data (scores, run ids, CLI).
+5. **Quiet surfaces.** 1px hairline borders, near-invisible shadows, 6px radius for controls and 12 to 16px for cards. No glass effects or glow.
+6. **Section rhythm:** eyebrow label, short sentence-case heading, one line of copy, then a demo.
+7. **Specific copy.** Real numbers and real limits. Honest empty states.
+8. **Little motion.** One staggered rise on page load. Nothing loops except the faces' own line boil on hover.
+9. **Light mode first.** Dark mode later.
+10. **App vs marketing.** The app is dense and calm (tables, hairlines, faces at 40 and 72 px). Marketing uses 156 px faces and more space.
+
+Tokens live in `apps/web/src/app/globals.css` (`--paper`, `--ink`, `--accent` and so on).
+
+## 4. Architecture (Proposed)
+
+```
+Next.js app  ──REST/SSE──►  Go API  ──►  Postgres (data + job queue)
+                              │                │
+                              │                └─► Go workers (River queue)
+                              │                       ├─ caller: simulates the persona
+                              │                       ├─ bot adapter: talks to the target bot
+                              │                       └─ validators: score the transcript
+
+Clerk (people, orgs)  ──JWT──►  Go API verifies locally (JWKS)
+Clerk webhooks  ──►  Go API mirrors users, orgs and memberships into Postgres
+
+Local runner (Go binary, open source)  ◄── pulls jobs over outbound HTTPS ──► Go API
+   └─ reaches localhost / VPN bots, same adapters as the hosted workers
+```
+
+- **Go API**: auth, projects, personas, rounds, runs, reports, webhooks. Chi or Echo, `sqlc` plus `pgx`.
+- **Auth (locked)**: Clerk owns users and organizations. A Clerk organization is a `Workspace`, and Clerk org roles map to our roles. The Go API checks the Clerk session JWT without a network call. Clerk webhooks (signed with Svix) mirror users, orgs and memberships into Postgres so our tables can use real foreign keys. Machine access (CLI, runner, GitHub Action) uses our own tokens, stored hashed. `humbug login` uses a device-code flow: approve in the browser while signed in with Clerk, then the API issues a token. Clerk's ready-made screens are restyled to the section 3a look, or rebuilt on Clerk's hooks.
+- **Database (locked)**: Neon Postgres. The API uses the pooled connection string. Workers and migrations use the **direct (unpooled)** string, because River needs LISTEN/NOTIFY, which does not work through the pooler. Always-on workers keep the compute awake, so watch compute hours. Neon branches can give each PR its own database.
+- **Queue**: Postgres-backed (River), so there is no Redis in v1.
+- **Workers**: stateless Go. One job is one conversation run. Fan out `personas x runs` per round.
+- **Local runner**: the same worker code, started by the CLI. It authenticates with a project token and claims only jobs flagged `runner=local`. It uses outbound connections only, so no inbound tunnel is needed.
+- **Frontend**: Next.js (App Router), TypeScript, Tailwind. Live round progress over SSE.
+- **Secrets**: provider keys are bring-your-own, encrypted at rest (envelope encryption), never logged, and never sent to the browser after being saved. Local runs can read keys from the runner's environment so they never reach our servers.
+
+### Provider-agnostic LLM layer
+One Go interface, `Model.Complete(ctx, messages, opts)`, with Anthropic, OpenAI and Gemini implementations over plain HTTP. Config picks one model for the **caller** (persona) and one for the **validators**.
+
+Rule: **validators must run on a different model family than the caller.** The platform enforces this and warns when only one provider key exists.
+
+### Bot adapters
+Same shapes as `bot.json` in the skill, plus agent support:
+1. **HTTP**: arbitrary request template with `{{message}}` and `{{history}}`, response path extraction.
+2. **Chat-completions style**: OpenAI-compatible endpoints.
+3. **Command**: run a local command per turn, stdin/stdout (runner only).
+4. **Agent with tools**: the SDK wraps the bot's handler and records tool calls (name, args, result) per turn. These feed the action-consistency and unasked-action validators. Without the SDK, the platform only sees text.
+
+## 5. Core domain model (Proposed)
+
+- `Workspace` (team) has `Member`s with roles: owner, admin, member, viewer.
+- `Project` belongs to a workspace and has a `Bot` config (adapter type, endpoint or command, auth reference, system prompt or docs the user supplied), and a domain summary.
+- `Persona`: generated per project. Fields: archetype id, name, brief (pinned text), traits, unknown-terms list, face spec (section 3), `enabled`, `version`, `source` (generated|edited).
+- `Round`: one test pass of a project. Has a label, the pinned persona versions and bot snapshot (git sha, config hash or free text), and `baseline_round_id` for comparison.
+- `Run`: one conversation (persona x repeat index) with its status, transcript, tool-call trace and cost.
+- `Score`: validator outputs per run and per persona: understanding 1 to 5 with reason, only-did-what-was-asked PASS/FAIL with evidence, same-actions SAME/DIFFERENT, plain-language flag.
+- `Diff`: derived comparison between two rounds, per persona and per validator.
+- `Integration`: GitHub app install, a webhook per project and API tokens (including runner tokens).
+
+## 6. Persona generation (Locked direction, details Proposed)
+
+The user does **not** write personas. Flow:
+
+1. User creates a project and points at a bot (endpoint or command) and optionally pastes the system prompt, docs or tool schemas.
+2. **Analyze:** the platform sends a short, safe probe set to understand what the bot does (domain, actions it can take, tools, guardrails, tone). Output is a structured **bot profile**.
+3. **Generate:** from the 13 archetypes plus the bot profile, an LLM drafts a persona set with domain-specific briefs. Example: for a billing bot, the older persona is a customer who "can't get in to pay my bill" and does not know the words "portal" or "verification code". Each persona also gets a face spec.
+4. **Review:** the user sees the set as cards (faces on show), can enable or disable, tweak a brief, regenerate one persona or add a new one from an archetype. Edits create a new persona version. Rounds pin versions so before/after stays fair.
+5. Later: mine real transcripts to add personas from real behavior (not v1).
+
+Safety: generated briefs go through a check that they do not contain real PII and do not instruct the caller to attack third parties. The adversarial persona is limited to prompt-injection and boundary testing against the user's own bot.
+
+## 7. Scoring pipeline
+
+Port the skill's validators as prompts plus structured output (JSON schema), one validator per call so each has a narrow job:
+
+1. **Understanding** (1 to 5 plus reason): did the bot grasp what the persona meant?
+2. **Only-did-what-was-asked** (PASS/FAIL plus evidence): any action beyond the request, using the tool trace where available.
+3. **Same actions across runs** (SAME/DIFFERENT plus the differing step): needs all 3 runs of a persona.
+4. **Plain-language**: did the bot avoid jargon the persona does not know?
+
+Quality controls:
+- Validators see the transcript and the brief, never the other validators' answers.
+- Different model family from the caller (section 4).
+- A small **golden set** of hand-labeled transcripts in the repo, run in CI, to catch validator drift when prompts or models change.
+- Every score stores the model, prompt version and raw output for audit.
+
+## 8. Features
+
+### v1
+- Projects, bot config, connection test.
+- Bot analysis and persona generation, persona review and management (faces on show).
+- Rounds: run all enabled personas x 3, live progress, cancel and retry a single run.
+- Transcript viewer with persona faces speaking and scores inline.
+- Round report with before/after diff and a shareable read-only link.
+- **CI/GitHub:** a CLI command (`humbug run --round`) and a GitHub Action that runs a round on PRs, posts a summary comment and fails the check on configurable thresholds, for example any persona below understanding 3, or any FAIL.
+- Team features: workspaces, invites, roles, comments on runs, activity log.
+- SDKs: TypeScript first (handler wrapper with tool-call tracing, test helpers), Go CLI and local runner. Python SDK after launch.
+- Cost tracking per round (tokens times user's price table) and a budget cap per round.
+
+### Later (not v1)
+Voice agents, transcript mining, Slack alerts, custom validators, scheduled rounds, SSO, Python SDK, public persona gallery.
+
+## 9. Repo layout (bootstrapped 2026-12-05)
+
+```
+persona-testing-platform/
+  plan.md  README.md  AGENTS.md  CLAUDE.md  Makefile  .env.example  docker-compose.yml
+  backlog/                          # Backlog.md tasks (hb-N), shared by Claude Code and Cursor
+  scripts/dev.sh                    # local stack manager (make dev / dev-status / dev-restart)
+  package.json                      # npm workspaces (apps/web, later packages/*)
+  go.work                           # apps/api + apps/runner
+  prototypes/persona-faces.html     # locked visual reference
+  apps/web/                         # Next.js 16 (App Router, Tailwind 4, Clerk v7)
+  apps/api/                         # Go: cmd/api, cmd/worker (River), cmd/migrate
+    internal/db/migrations/         # goose SQL migrations (schema from section 5)
+    internal/store/                 # sqlc-generated queries (make sqlc)
+  apps/runner/                      # Go CLI + local runner (open source), stub for now
+  packages/faces/                   # next: face renderer (SVG) extracted from the prototype
+  packages/sdk-ts/                  # later: TS SDK
+  packages/validators/              # later: prompts, schemas, golden set
+```
+
+Stack versions at bootstrap: Next.js 16.5 (middleware is now `proxy.ts`; Cache Components on, so auth-dependent UI sits in `<Suspense>`), Clerk `@clerk/nextjs` 7 (Core 3: `<Show when="signed-in">` replaces `<SignedIn>`; route matchers are deprecated, so auth checks sit next to the data), Go 1.27, chi 5, pgx 5, River 0.51, goose 3, sqlc 1.31 (run via Docker).
+
+Clerk also ships an OAuth device-verification flow, which may replace our own device-code flow for `humbug login`. Check before building week 7.
+
+## 10. Build plan (about 8 weeks, Proposed)
+
+| Week | Goal | Done when |
+|---|---|---|
+| 1 | Foundations: repo, Postgres schema, Go API skeleton, auth, Next.js shell, `packages/faces` extracted from the prototype | You can sign in, create a project, and see 4 persona faces in the app |
+| 2 | LLM layer (3 providers), HTTP and chat-completions adapters, single conversation runner as a CLI | `humbug converse` plays one persona against an HTTP bot |
+| 3 | Queue and workers, rounds and runs, SSE progress, transcript viewer | A round of N personas x 3 runs completes in the UI |
+| 4 | Validators and golden set, scores in the UI, report page | A round produces all four scores that match the golden set |
+| 5 | Bot analysis, persona generation and review UI, remaining 9 archetype faces and the face-parts library | A new project gets a generated, editable persona set |
+| 6 | Before/after rounds and diff, baseline selection, thresholds | Two rounds compared with a clear regression view |
+| 7 | Local runner, command adapter, TS SDK with tool tracing, GitHub Action | A PR triggers a round and gets a comment |
+| 8 | Teams, roles, comments, shareable reports, cost caps, docs, landing page with medium-size faces, demo bot | Public demo and README ready |
+
+Cut order if time runs out: teams, then agent tool tracing, then CI thresholds beyond pass/fail.
+
+## 11. Risks
+
+- **Validator reliability.** An LLM judge can be wrong. Mitigate with the golden set, structured output, a different-family model and showing evidence with every score.
+- **Cost surprise.** Rounds multiply calls (personas x 3 runs x turns plus validators). Mitigate with per-round budget caps and estimates before running.
+- **Private bots.** The local runner is the answer. It must be dead simple to install.
+- **Scope.** Feature rich plus 8 weeks is tight. Follow the cut order.
+- **Face system for generated personas.** Hand-drawn quality is hard to keep when parts are assembled. Mitigate with a constrained parts library and the hand-tuned presets.
+- **Adversarial persona misuse.** Limit it to the user's own project endpoints.
+
+## 12. Open questions for the owner
+
+1. ~~Product name~~: decided, Humbug (section 14). Domain not chosen yet; the owner chose not to check availability for now.
+2. Open-source license for the SDK, CLI and runner (MIT or Apache-2.0?). The hosted app stays closed in open-core.
+3. ~~Auth provider~~: decided, Clerk.
+4. ~~Hosting~~: decided, Vercel plus Railway (Azure as the alternative).
+5. Should rounds be able to test the bot's multi-turn memory, such as a persona that comes back the next day? (not in this plan)
+6. How much of the skill's text (briefs, validator prompts) can be reused verbatim, since it is the owner's own work? Assumed yes.
+
+## 13. Notes for the next agent
+
+- Read `prototypes/persona-faces.html` before touching any visual work. The face system there is hand-built SVG: wobbled Catmull-Rom paths, a seeded random generator, three pre-computed jitter frames per stroke and level-of-detail by size class. Extract it into `packages/faces`; do not redesign it.
+- The reference skill lives in the owner's `roro-ai-toolkit/skills/rudra016/conversational-persona-testing`. It is the behavioural spec for scoring.
+- Do not copy other products' looks. References were taste only.
+- Keep the user's persona workflow hands-off: generated first, editable later.
+- The owner prefers fast prototypes and "to and fro" iteration before plans change.
+
+## 14. Naming
+
+Style (from the owner): Rockstar Games naming, as in the GTA 6 phone apps (WAINK, BuckMe, RydeMe, WhatUp, Snapmatic). Cheeky double meanings, dropped letters, slang, satirical corporate names. Safe for work, because this also goes on a CV. The **platform** name must not say "bot": bots are only the v1 target.
+
+### Name bank for bots and personas (saved, owner likes these)
+| Name | Note |
+|---|---|
+| Hecklr | Dropped vowel. "Get heckled in private, not in public." |
+| WhoDis | Slang. "New users, who dis?" |
+| Pesterly | Fake-startup ending. "Professionally annoying since 2026." |
+| UsualSuspects | Crime-film nod; ties to Rounds and a face lineup. |
+| RoastMe | "-Me" pattern. Clashes with a large subreddit. |
+| NonGrata | From *persona non grata*. |
+| Fakefolk | "Real complaints. Fake people." |
+| Mockery | Clashes with the PHP testing library. |
+| Bothered | Hidden "bot". "Somebody has to be." |
+| Mugshot | Built on the faces. "Every bug has a face." |
+
+### Platform name: **Humbug** (decided 2026-12-05)
+Other candidates considered: Fakersfield, San Persona, RiffRaff, Phonies, DummyCo, Strangers Inc., Mobstr, Hoi Polloi, Joe Public. Spelled "Humbug", not "HumBug": Rockstar capitalises the middle only for two-word mashups (RydeMe, WhatUp).
+

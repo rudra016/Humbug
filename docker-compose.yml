@@ -1,0 +1,19 @@
+# Local Postgres for development when you are not pointing at Neon.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: humbug
+      POSTGRES_PASSWORD: humbug
+      POSTGRES_DB: humbug
+    ports:
+      - "54320:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U humbug -d humbug"]
+      interval: 2s
+      retries: 20
+
+volumes:
+  pgdata:

@@ -1,0 +1,13 @@
+---
+description: Humbug multi-agent rules (Cursor)
+alwaysApply: true
+---
+
+Follow `AGENTS.md` at the repo root for everything: servers, tasks, git, checks and conventions.
+
+You are `@cursor`. In short:
+- Claude Code owns the dev servers. They are already running on :3000 (web), :8080 (api) and :54320 (db). Never start, stop or duplicate them, and never use other ports. The only lifecycle command you may run is `make dev-restart s=api|worker`, after changing Go code. Read logs in `.logs/`.
+- Do one Backlog.md task at a time. Claim it first (`npx backlog task edit hb-N -s "In Progress" -a @cursor`). Never take a task assigned to `@claude`.
+- File bugs outside your task as new `bug` tasks instead of fixing them inline.
+- Commit only your own files, with the task id in the message. Never `git add -A`, stash, reset or restore. Never push.
+- Never read or print `.env`.

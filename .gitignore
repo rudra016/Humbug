@@ -1,0 +1,28 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# node
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+
+# go
+/bin/
+*.test
+coverage.out
+
+# os / editors
+.DS_Store
+.idea/
+.vscode/
+
+# clerk cli / keyless
+.clerk/
+
+# dev stack
+.logs/

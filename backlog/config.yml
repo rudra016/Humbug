@@ -1,0 +1,18 @@
+project_name: "Humbug"
+default_status: "To Do"
+statuses: ["To Do", "In Progress", "Blocked", "Done"]
+labels: ["web", "api", "db", "worker", "runner", "faces", "infra", "docs"]
+date_format: "yyyy-mm-dd"
+max_column_width: 20
+default_editor: 'vi'
+auto_open_browser: false
+default_port: 6420
+browser_hostname: "127.0.0.1"
+remote_operations: false
+auto_commit: false
+filesystem_only: false
+bypass_git_hooks: false
+check_active_branches: true
+active_branch_days: 30
+task_prefix: "hb"
+definition_of_done: ["Checks for the touched area pass (see AGENTS.md)", "Implementation notes say what changed and how it was verified", "Only this task's files are committed, message starts with the task id"]
