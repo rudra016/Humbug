@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import { PersonaFace } from "@humbug/faces";
+import { BotFace, PersonaFace } from "@humbug/faces";
 
 /**
  * The landing hero: one real kind of conversation, replayed once on load.
@@ -88,10 +88,15 @@ export function HeroReplay() {
                   </div>
                 </div>
               ) : (
-                <div className="pl-[52px]">
-                  <p className="text-[12px] font-medium text-ink-3">Bot</p>
-                  <p className="mt-0.5 text-sm leading-relaxed text-ink">{line.text}</p>
-                  {line.tag ? <LineTag tag={line.tag} /> : null}
+                <div className="flex gap-3">
+                  <div className="shrink-0 pt-0.5">
+                    <BotFace size={40} aria-label="" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[12px] font-medium text-ink-3">Bot</p>
+                    <p className="mt-0.5 text-sm leading-relaxed text-ink">{line.text}</p>
+                    {line.tag ? <LineTag tag={line.tag} /> : null}
+                  </div>
                 </div>
               )}
             </li>

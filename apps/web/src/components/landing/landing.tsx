@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Suspense, type CSSProperties, type ReactNode } from "react";
 import { Show } from "@clerk/nextjs";
 import { Check, X } from "lucide-react";
-import { PersonaFace } from "@humbug/faces";
+import { BotFace, PersonaFace } from "@humbug/faces";
 import { ProviderIcon } from "@/components/provider-icon";
 import { HeroReplay } from "@/components/landing/hero-replay";
 
@@ -197,9 +197,14 @@ function Checks() {
 
       <div className="mt-12 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8">
         <div className="max-w-xl space-y-4">
-          <div className="pl-[52px]">
-            <p className="text-[12px] font-medium text-ink-3">Both bots</p>
-            <p className="mt-0.5 text-sm text-ink">You can find your bill in the customer portal.</p>
+          <div className="flex gap-3">
+            <div className="shrink-0 pt-0.5">
+              <BotFace size={40} aria-label="" />
+            </div>
+            <div>
+              <p className="text-[12px] font-medium text-ink-3">Both bots</p>
+              <p className="mt-0.5 text-sm text-ink">You can find your bill in the customer portal.</p>
+            </div>
           </div>
           <div className="flex gap-3">
             <div className="shrink-0 pt-0.5">
@@ -215,8 +220,11 @@ function Checks() {
         <div className="mt-6 grid gap-4 md:grid-cols-2">
           {BOTS.map((b) => (
             <div key={b.name} className="min-w-0 rounded-control bg-paper p-5">
-              <p className="text-[12px] font-medium text-ink-3">{b.name}</p>
-              <p className="mt-0.5 text-sm leading-relaxed text-ink">{b.reply}</p>
+              <div className="flex items-center gap-2">
+                <BotFace size={40} aria-label="" />
+                <p className="text-[12px] font-medium text-ink-3">{b.name}</p>
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-ink">{b.reply}</p>
               <p
                 className={`mt-4 inline-flex items-center gap-1.5 text-[15px] font-medium ${b.passed ? "text-pass" : "text-fail"}`}
               >
@@ -281,19 +289,28 @@ reply   data.reply`}
           </div>
         </Step>
         <Step n={3} title="Run a round, read the report" line="Each persona talks three times. You get every transcript and a plain verdict for each run.">
-          <ul className="space-y-2 rounded-control bg-paper p-4 text-[13px]">
-            {[
-              { face: 14, name: "Margaret", result: "3 of 3 passed", tone: "pass" as const },
-              { face: 6, name: "Marcus", result: "1 of 3 passed", tone: "fail" as const },
-              { face: 8, name: "Dennis", result: "Handed off · 3 of 3 passed", tone: "pass" as const },
-            ].map((r) => (
-              <li key={r.face} className="flex items-center gap-3">
-                <PersonaFace persona={r.face} size={40} />
-                <span className="font-medium text-ink">{r.name}</span>
-                <span className={`ml-auto tabular-nums ${TONE[r.tone]}`}>{r.result}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="rounded-control bg-paper p-4 text-[13px]">
+            <div className="mb-3 flex items-center gap-3">
+              <BotFace size={40} aria-label="" />
+              <div className="min-w-0">
+                <p className="font-medium text-ink">Kettle Co support</p>
+                <p className="text-ink-3">Round 4 · 9 runs</p>
+              </div>
+            </div>
+            <ul className="space-y-2">
+              {[
+                { face: 14, name: "Margaret", result: "3 of 3 passed", tone: "pass" as const },
+                { face: 6, name: "Marcus", result: "1 of 3 passed", tone: "fail" as const },
+                { face: 8, name: "Dennis", result: "Handed off · 3 of 3 passed", tone: "pass" as const },
+              ].map((r) => (
+                <li key={r.face} className="flex items-center gap-3">
+                  <PersonaFace persona={r.face} size={40} />
+                  <span className="font-medium text-ink">{r.name}</span>
+                  <span className={`ml-auto tabular-nums ${TONE[r.tone]}`}>{r.result}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Step>
       </ol>
     </section>

@@ -1,4 +1,5 @@
 export { PersonaFace, type PersonaFaceProps, type FaceSize } from "./PersonaFace";
+export { BotFace } from "./BotFace";
 export {
   PERSONAS,
   PERSONA_IDS,
