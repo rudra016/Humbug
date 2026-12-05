@@ -32,8 +32,7 @@ export function RoundsSection({
     <section className="mt-12">
       <h2 className="font-display text-xl font-semibold tracking-tight">Rounds</h2>
       <p className="mt-2 max-w-xl text-sm text-ink-2">
-        Run every enabled persona against the bot. Refresh the round page for progress
-        until live updates land.
+        Run every enabled persona against the bot. Open a round to watch progress live.
       </p>
 
       {loadError ? (
