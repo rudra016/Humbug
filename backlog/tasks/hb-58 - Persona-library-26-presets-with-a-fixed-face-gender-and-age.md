@@ -1,10 +1,11 @@
 ---
 id: HB-58
 title: 'Persona library: 26 presets with a fixed face, gender and age'
-status: To Do
+status: In Progress
 assignee:
   - '@claude'
 created_date: '2026-12-05T14:25:57Z'
+updated_date: '2026-12-05T14:53:38Z'
 labels:
   - api
   - worker
@@ -40,3 +41,16 @@ Owner (2026-12-05): a library of personas the analysis picks from per project, t
 - [ ] #2 Implementation notes say what changed and how it was verified
 - [ ] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner (2026-12-05): refine the 26 faces in this task (hb-59's drawing had hair floating above heads, the head outline showing through hair, and women's faces reading as boys). Done:
+- New packages/faces/src/hair.ts: the face is a skin fill plus its outline below the hair; hair caps follow the head's own contour; long hair is a fill behind the face with only its visible edges drawn.
+- Faces 6, 8 and 12 restored to the locked originals (hb-59 had redrawn 6 and 8). Face 2 is the Walter White nod (owner's call).
+- Tony nod moved to face 3 (two_requests, 38-48); John Cena nod to face 10 (cant_do, 40-48).
+- Every female face has hair that reads as hers.
+- Character names removed from the code, the prototype and /dev/faces; catalog.ts has nod: true only.
+- packages/faces/scripts/prototype.mjs regenerates the prototype's face data from personas.ts.
+Verified: tsc for faces and web; /dev/faces loads (200) and renders the same as the prototype at 156, 72 and 40 px (headless Chrome screenshots).
+<!-- SECTION:NOTES:END -->

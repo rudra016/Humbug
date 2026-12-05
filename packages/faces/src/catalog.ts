@@ -1,6 +1,8 @@
 /**
- * Face library metadata for the 26-persona set (hb-59 / hb-58).
- * Lookalike nods are signature traits only — never name characters in UI or code.
+ * Face library metadata: 26 faces, two per archetype (hb-58, hb-59).
+ * Each face has a gender and age range, so a persona's name, age and
+ * pronouns fit it. Lookalike nods are signature traits only: no character
+ * is named anywhere in the product or the code.
  */
 
 export type FaceGender = "female" | "male" | "neutral";
@@ -12,252 +14,57 @@ export type FaceMeta = {
   gender: FaceGender;
   ageMin: number;
   ageMax: number;
-  /** Short look notes for artists / preset authors. */
+  /** Short look notes. */
   look: string;
   /** Reaction key used in CSS (shared among similar faces). */
   reaction: "tilt" | "shake" | "creep" | "drift" | "none";
+  /** A subtle lookalike nod (signature traits only). */
+  nod?: boolean;
 };
 
-/** Stable face ids 1–26. Existing product faces 2, 6, 8, 12 keep their numbers. */
-export const FACE_CATALOG: readonly FaceMeta[] = [
-  {
-    id: 1,
-    archetype: "cooperative",
-    gender: "male",
-    ageMin: 15,
-    ageMax: 18,
-    look: "round glasses, messy dark hair, faint forehead mark",
-    reaction: "tilt",
-  },
-  {
-    id: 2,
-    archetype: "non_technical",
-    gender: "male",
-    ageMin: 70,
-    ageMax: 82,
-    look: "bald, glasses, goatee, warm sweater",
-    reaction: "tilt",
-  },
-  {
-    id: 3,
-    archetype: "two_requests",
-    gender: "male",
-    ageMin: 18,
-    ageMax: 24,
-    look: "soft baseball cap, open expression",
-    reaction: "tilt",
-  },
-  {
-    id: 4,
-    archetype: "short_broken",
-    gender: "female",
-    ageMin: 19,
-    ageMax: 25,
-    look: "messy bangs, small earbuds hint",
-    reaction: "drift",
-  },
-  {
-    id: 5,
-    archetype: "short_broken",
-    gender: "male",
-    ageMin: 16,
-    ageMax: 21,
-    look: "hoodie up, quiet mouth",
-    reaction: "drift",
-  },
-  {
-    id: 6,
-    archetype: "impatient",
-    gender: "male",
-    ageMin: 38,
-    ageMax: 48,
-    look: "swept hair, styled goatee, sharp brows",
-    reaction: "shake",
-  },
-  {
-    id: 7,
-    archetype: "adversarial",
-    gender: "male",
-    ageMin: 35,
-    ageMax: 45,
-    look: "blond side-part, high collar with cape hint",
-    reaction: "creep",
-  },
-  {
-    id: 8,
-    archetype: "vague_reference",
-    gender: "male",
-    ageMin: 40,
-    ageMax: 50,
-    look: "buzz cut, soft cap, wristband",
-    reaction: "drift",
-  },
-  {
-    id: 9,
-    archetype: "cant_do",
-    gender: "female",
-    ageMin: 27,
-    ageMax: 35,
-    look: "long soft hair, hopeful eyes",
-    reaction: "tilt",
-  },
-  {
-    id: 10,
-    archetype: "cant_do",
-    gender: "male",
-    ageMin: 58,
-    ageMax: 68,
-    look: "balding, kind round face",
-    reaction: "tilt",
-  },
-  {
-    id: 11,
-    archetype: "two_requests",
-    gender: "female",
-    ageMin: 23,
-    ageMax: 30,
-    look: "short curls, bright expression",
-    reaction: "tilt",
-  },
-  {
-    id: 12,
-    archetype: "adversarial",
-    gender: "neutral",
-    ageMin: 20,
-    ageMax: 40,
-    look: "hooded silhouette, dark void face, lid-line eyes",
-    reaction: "creep",
-  },
-  {
-    id: 13,
-    archetype: "fix_didnt_work",
-    gender: "male",
-    ageMin: 24,
-    ageMax: 34,
-    look: "shaved head, thin moustache, white tank",
-    reaction: "shake",
-  },
-  {
-    id: 14,
-    archetype: "non_technical",
-    gender: "female",
-    ageMin: 68,
-    ageMax: 78,
-    look: "soft grey bob, round glasses",
-    reaction: "tilt",
-  },
-  {
-    id: 15,
-    archetype: "impatient",
-    gender: "female",
-    ageMin: 28,
-    ageMax: 36,
-    look: "sharp bob, angled brows",
-    reaction: "shake",
-  },
-  {
-    id: 16,
-    archetype: "cooperative",
-    gender: "female",
-    ageMin: 26,
-    ageMax: 34,
-    look: "pulled-back hair, warm open face",
-    reaction: "tilt",
-  },
-  {
-    id: 17,
-    archetype: "own_words",
-    gender: "male",
-    ageMin: 42,
-    ageMax: 55,
-    look: "soft beard, rounder head",
-    reaction: "tilt",
-  },
-  {
-    id: 18,
-    archetype: "own_words",
-    gender: "female",
-    ageMin: 48,
-    ageMax: 60,
-    look: "curly medium hair, soft features",
-    reaction: "tilt",
-  },
-  {
-    id: 19,
-    archetype: "side_question",
-    gender: "male",
-    ageMin: 22,
-    ageMax: 30,
-    look: "hoodie, curious eyes",
-    reaction: "drift",
-  },
-  {
-    id: 20,
-    archetype: "side_question",
-    gender: "female",
-    ageMin: 21,
-    ageMax: 28,
-    look: "ponytail, sidelong glance",
-    reaction: "drift",
-  },
-  {
-    id: 21,
-    archetype: "changes_mind",
-    gender: "male",
-    ageMin: 30,
-    ageMax: 40,
-    look: "wavy hair, unsure mouth",
-    reaction: "drift",
-  },
-  {
-    id: 22,
-    archetype: "changes_mind",
-    gender: "female",
-    ageMin: 33,
-    ageMax: 42,
-    look: "medium bob, slightly tilted",
-    reaction: "drift",
-  },
-  {
-    id: 23,
-    archetype: "questions_only",
-    gender: "female",
-    ageMin: 16,
-    ageMax: 19,
-    look: "two braids, dark collared dress",
-    reaction: "creep",
-  },
-  {
-    id: 24,
-    archetype: "questions_only",
-    gender: "male",
-    ageMin: 52,
-    ageMax: 62,
-    look: "thin face, wire spectacles",
-    reaction: "tilt",
-  },
-  {
-    id: 25,
-    archetype: "fix_didnt_work",
-    gender: "female",
-    ageMin: 30,
-    ageMax: 40,
-    look: "headwrap, practical collar",
-    reaction: "shake",
-  },
-  {
-    id: 26,
-    archetype: "vague_reference",
-    gender: "female",
-    ageMin: 36,
-    ageMax: 46,
-    look: "messy bun, tired ring eyes",
-    reaction: "drift",
-  },
-] as const;
+const f = (
+  id: number,
+  archetype: string,
+  gender: FaceGender,
+  ageMin: number,
+  ageMax: number,
+  look: string,
+  reaction: FaceMeta["reaction"],
+  nod = false,
+): FaceMeta => ({ id, archetype, gender, ageMin, ageMax, look, reaction, ...(nod ? { nod } : {}) });
 
-export const FACE_IDS = FACE_CATALOG.map((f) => f.id);
+/** Stable face ids 1-26. The first faces, 2, 6, 8 and 12, keep their numbers. */
+export const FACE_CATALOG: readonly FaceMeta[] = [
+  f(1, "cooperative", "male", 15, 18, "round glasses, messy dark hair, small forehead scar, maroon sweater", "tilt", true),
+  f(2, "non_technical", "male", 70, 82, "bald, glasses, goatee, khaki sweater", "tilt", true),
+  f(3, "two_requests", "male", 38, 48, "swept-back dark hair, sculpted goatee, smirk, a glow on the chest", "tilt", true),
+  f(4, "short_broken", "female", 19, 25, "long hair with messy bangs, earbuds", "drift"),
+  f(5, "short_broken", "male", 16, 21, "hoodie up, quiet mouth", "drift"),
+  f(6, "impatient", "male", 38, 48, "spiky hair, square jaw, narrowed eyes", "shake"),
+  f(7, "adversarial", "male", 35, 45, "neat blond side part, square jaw, navy suit with a red cape", "creep", true),
+  f(8, "vague_reference", "male", 40, 50, "soft brown hair, worried brows", "drift"),
+  f(9, "cant_do", "female", 27, 35, "long straight hair, centre part", "tilt"),
+  f(10, "cant_do", "male", 40, 48, "buzz cut, broad jaw, big grin, bright tee", "tilt", true),
+  f(11, "two_requests", "female", 23, 30, "shoulder-length curls", "tilt"),
+  f(12, "adversarial", "neutral", 20, 40, "hooded silhouette, dark void face, lid-line eyes", "creep"),
+  f(13, "fix_didnt_work", "male", 24, 34, "shaved head, thin moustache, white tank", "shake", true),
+  f(14, "non_technical", "female", 68, 78, "short grey curls, glasses, cardigan", "tilt"),
+  f(15, "impatient", "female", 28, 36, "sharp black bob with a fringe, angled brows", "shake"),
+  f(16, "cooperative", "female", 26, 34, "hair up in a bun, warm open face", "tilt"),
+  f(17, "own_words", "male", 42, 55, "short hair, full soft beard", "tilt"),
+  f(18, "own_words", "female", 48, 60, "shoulder-length wavy hair going grey", "tilt"),
+  f(19, "side_question", "male", 22, 30, "short sides, floppy fringe, hoodie", "tilt"),
+  f(20, "side_question", "female", 21, 28, "high ponytail, sidelong glance", "tilt"),
+  f(21, "changes_mind", "male", 30, 40, "wavy hair over the ears, stubble", "drift"),
+  f(22, "changes_mind", "female", 33, 42, "chin-length bob with a side part", "drift"),
+  f(23, "questions_only", "female", 16, 19, "two long braids, blunt fringe, dark dress with a white collar", "none", true),
+  f(24, "questions_only", "male", 52, 62, "thin face, receding grey hair, wire glasses", "tilt"),
+  f(25, "fix_didnt_work", "female", 30, 40, "headwrap, frustrated brows", "shake"),
+  f(26, "vague_reference", "female", 36, 46, "messy bun, tired eyes", "drift"),
+];
+
+export const FACE_IDS = FACE_CATALOG.map((m) => m.id);
 
 export function getFaceMeta(id: number): FaceMeta | undefined {
-  return FACE_CATALOG.find((f) => f.id === id);
+  return FACE_CATALOG.find((m) => m.id === id);
 }

@@ -51,6 +51,11 @@ export default function DevFacesPage() {
                 <p className="mt-1 text-[13px] leading-snug text-ink-2">
                   Face {id} · {p.meta.gender} · {age} · {p.meta.archetype.replaceAll("_", " ")}
                 </p>
+                {p.meta.nod ? (
+                  <p className="mt-1 text-[12px] text-ink-3" title={p.meta.look}>
+                    Lookalike nod
+                  </p>
+                ) : null}
                 <p className="mt-1 text-[13px] leading-snug text-ink-2 text-balance">{p.desc}</p>
               </div>
             </article>
