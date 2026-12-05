@@ -36,7 +36,7 @@ export function RoundsSection({
   return (
     <section className="mt-10">
       <h2 className="font-display text-xl font-semibold tracking-tight">Rounds</h2>
-      <p className="mt-2 max-w-xl text-sm text-ink-2">
+      <p className="mt-2 text-sm text-ink-2">
         Run every enabled persona against the bot. Open a round to watch progress live.
       </p>
 
@@ -57,7 +57,7 @@ export function RoundsSection({
       ) : null}
 
       {initial.length > 0 ? (
-        <ul className="mt-6 max-w-xl space-y-3" aria-label="Rounds">
+        <ul className="mt-6 space-y-3" aria-label="Rounds">
           {initial.map((round) => (
             <li key={round.id}>
               <Link
@@ -119,7 +119,7 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
   return (
     <form
       action={action}
-      className="mt-5 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline"
+      className="mt-5 w-full rounded-card border border-line bg-card p-5 shadow-hairline"
     >
       <h3 className="text-[15px] font-medium text-ink">New round</h3>
       <input type="hidden" name="slug" value={slug} />
