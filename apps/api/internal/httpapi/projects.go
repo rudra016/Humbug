@@ -246,3 +246,76 @@ func truncate(s string, n int) string {
 	}
 	return s[:n]
 }
+
+type updateProjectRequest struct {
+	Name       *string         `json:"name"`
+	BotConfig  json.RawMessage `json:"bot_config"`
+	BotContext *string         `json:"bot_context"`
+}
+
+// updateProject changes a project's name, bot config or context. The slug
+// stays, so links keep working.
+func (s *server) updateProject(w http.ResponseWriter, r *http.Request) {
+	project, _, ok := s.loadProject(w, r, true)
+	if !ok {
+		return
+	}
+	var req updateProjectRequest
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxBotConfig+maxBotContext+4096))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	// Reuse create's rules on whatever was sent, filling in the rest.
+	check := createProjectRequest{Name: project.Name, BotConfig: json.RawMessage(project.BotConfig), BotContext: req.BotContext}
+	if req.Name != nil {
+		name := strings.TrimSpace(*req.Name)
+		req.Name, check.Name = &name, name
+	}
+	if req.BotConfig != nil {
+		check.BotConfig = req.BotConfig
+	}
+	fields := validateCreateProject(check)
+	params := store.UpdateProjectParams{ID: project.ID, Name: req.Name, SetContext: req.BotContext != nil, BotContext: req.BotContext}
+	if req.BotConfig != nil && fields["bot_config"] == "" {
+		cfg, err := normalizeBotConfig(req.BotConfig)
+		if err != nil {
+			fields["bot_config"] = err.Error()
+		}
+		params.BotConfig = cfg
+	}
+	if len(fields) > 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid project", "fields": fields})
+		return
+	}
+	row, err := s.q.UpdateProject(r.Context(), params)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not update project")
+		return
+	}
+	writeJSON(w, http.StatusOK, toProjectJSON(row))
+}
+
+// deleteProject removes a project and everything under it. Queued jobs for
+// its runs find them gone and cancel themselves.
+func (s *server) deleteProject(w http.ResponseWriter, r *http.Request) {
+	project, p, ok := s.loadProject(w, r, true)
+	if !ok {
+		return
+	}
+	if !canManageKeys(p) {
+		writeError(w, http.StatusForbidden, "only workspace owners and admins can delete projects")
+		return
+	}
+	n, err := s.q.DeleteProject(r.Context(), project.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not delete project")
+		return
+	}
+	if n == 0 {
+		writeError(w, http.StatusConflict, "a round is still in progress: cancel it first")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

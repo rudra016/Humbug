@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const createProject = `-- name: CreateProject :one
@@ -50,6 +52,21 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const deleteProject = `-- name: DeleteProject :execrows
+DELETE FROM projects AS p
+WHERE p.id = $1
+  AND NOT EXISTS (SELECT 1 FROM rounds r WHERE r.project_id = p.id AND r.status IN ('pending', 'running', 'scoring'))
+`
+
+// No row while a round is in progress: cancel it first.
+func (q *Queries) DeleteProject(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProject, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getProjectBySlug = `-- name: GetProjectBySlug :one
@@ -115,4 +132,48 @@ func (q *Queries) ListProjects(ctx context.Context, workspaceID string) ([]Proje
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateProject = `-- name: UpdateProject :one
+UPDATE projects SET
+    name        = coalesce($1, name),
+    bot_config  = coalesce($2, bot_config),
+    bot_context = CASE WHEN $3::bool THEN nullif($4::text, '') ELSE bot_context END,
+    updated_at  = now()
+WHERE id = $5
+RETURNING id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at
+`
+
+type UpdateProjectParams struct {
+	Name       *string     `json:"name"`
+	BotConfig  []byte      `json:"bot_config"`
+	SetContext bool        `json:"set_context"`
+	BotContext *string     `json:"bot_context"`
+	ID         pgtype.UUID `json:"id"`
+}
+
+// Unset fields keep their value; set_context distinguishes "leave bot_context"
+// from "set it" (an empty string clears it).
+func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProject,
+		arg.Name,
+		arg.BotConfig,
+		arg.SetContext,
+		arg.BotContext,
+		arg.ID,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Slug,
+		&i.BotConfig,
+		&i.BotContext,
+		&i.BotProfile,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
