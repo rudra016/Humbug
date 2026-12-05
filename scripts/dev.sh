@@ -2,16 +2,17 @@
 # Local dev stack manager. Runs every service in the background on fixed ports,
 # with logs in .logs/<service>.log. See AGENTS.md for who may run what.
 #
-#   scripts/dev.sh up                start db, migrate, then api, worker, web
-#   scripts/dev.sh down              stop api, worker, web (db keeps running)
+#   scripts/dev.sh up                start db, migrate, then api, worker, web, bot
+#   scripts/dev.sh down              stop api, worker, web, bot (db keeps running)
 #   scripts/dev.sh status            what is running, plus health checks
-#   scripts/dev.sh restart <svc>     restart one service: api | worker | web
+#   scripts/dev.sh restart <svc>     restart one service: api | worker | web | bot
 #   scripts/dev.sh logs <svc> [n]    last n log lines (default 80)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 LOG_DIR=.logs
-SERVICES=(api worker web)
+SERVICES=(api worker web bot)
+BOT_PORT=9999 # apps/demobot, the local test bot (needs GROQ_API_KEY)
 WEB_PORT=3000
 API_PORT=8080
 mkdir -p "$LOG_DIR"
@@ -45,7 +46,10 @@ start() {
     web)
       if port_busy $WEB_PORT; then echo "  web: port $WEB_PORT is taken by another process, not starting"; return 1; fi
       spawn web bash -c "cd apps/web && exec ../../node_modules/.bin/next dev -p $WEB_PORT" ;;
-    *) echo "unknown service: $name (api | worker | web)"; return 2 ;;
+    bot)
+      if port_busy $BOT_PORT; then echo "  bot: port $BOT_PORT is taken by another process, not starting"; return 1; fi
+      spawn bot bash -c 'exec go run ./apps/demobot' ;;
+    *) echo "unknown service: $name (api | worker | web | bot)"; return 2 ;;
   esac
   echo "  $name: started (pid $(cat "$(pidfile "$name")")), log $LOG_DIR/$name.log"
 }
@@ -78,6 +82,7 @@ status() {
   printf "  db:  "; docker compose ps --status running --services 2>/dev/null | grep -q postgres && echo "running (:54320)" || echo "stopped"
   printf "  api health: "; curl -fsS "localhost:$API_PORT/healthz" 2>/dev/null || printf "unreachable"; echo
   printf "  web: "; curl -fsS -o /dev/null -w "HTTP %{http_code}" "localhost:$WEB_PORT/" 2>/dev/null || printf "unreachable"; echo
+  printf "  bot: "; curl -fsS "localhost:$BOT_PORT/healthz" 2>/dev/null || printf "unreachable"; echo
 }
 
 case ${1:-} in
@@ -88,17 +93,17 @@ case ${1:-} in
     wait_http "localhost:$API_PORT/healthz" && echo "  api: healthy" || echo "  api: not healthy yet, see $LOG_DIR/api.log"
     wait_http "localhost:$WEB_PORT/" && echo "  web: serving http://localhost:$WEB_PORT" || echo "  web: not ready yet, see $LOG_DIR/web.log"
     ;;
-  down)    for s in web worker api; do stop "$s"; done ;;
+  down)    for s in bot web worker api; do stop "$s"; done ;;
   status)  status ;;
   restart)
-    [[ -n ${2:-} ]] || { echo "usage: $0 restart <api|worker|web>"; exit 2; }
+    [[ -n ${2:-} ]] || { echo "usage: $0 restart <api|worker|web|bot>"; exit 2; }
     stop "$2"; start "$2"
     if [[ $2 == api ]]; then
       if wait_http "localhost:$API_PORT/healthz"; then echo "  api: healthy"; else echo "  api: not healthy, see $LOG_DIR/api.log"; exit 1; fi
     fi
     ;;
   logs)
-    [[ -n ${2:-} ]] || { echo "usage: $0 logs <api|worker|web> [lines]"; exit 2; }
+    [[ -n ${2:-} ]] || { echo "usage: $0 logs <api|worker|web|bot> [lines]"; exit 2; }
     tail -n "${3:-80}" "$LOG_DIR/$2.log" ;;
   *) sed -n '2,10p' "$0"; exit 2 ;;
 esac
