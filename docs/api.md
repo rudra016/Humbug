@@ -23,7 +23,7 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - `GET /v1/projects/{slug}` → `Project`
 - `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`.
 
-## Personas *(hb-16)*
+## Personas
 
 The four faces that exist are the four starter archetypes: `non_technical` (face 2), `impatient` (6), `vague_reference` (8), `adversarial` (12).
 

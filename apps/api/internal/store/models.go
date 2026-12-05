@@ -44,6 +44,7 @@ type PersonaVersion struct {
 	Source       string             `json:"source"`
 	CreatedBy    *string            `json:"created_by"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	Expected     string             `json:"expected"`
 }
 
 type Project struct {
