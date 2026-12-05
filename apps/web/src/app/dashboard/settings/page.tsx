@@ -46,8 +46,9 @@ async function SettingsBody() {
     <>
       <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
-      <p className="mt-2 max-w-xl text-sm text-ink-2">
-        Keys are encrypted and only used to run your rounds.
+      <p className="mt-2 max-w-2xl text-sm text-ink-2">
+        Keys are encrypted and only used to run your rounds. The caller and the validator
+        must use different providers — add at least two.
       </p>
 
       {keysRes.ok ? (

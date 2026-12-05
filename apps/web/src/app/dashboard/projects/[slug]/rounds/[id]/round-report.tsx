@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { RefreshCw } from "lucide-react";
 import { PersonaFace, type PersonaId } from "@humbug/faces";
 import type { PersonaReport, ReportIssue, RoundReport } from "@/lib/round-types";
 import { rescoreRound } from "../../actions";
@@ -38,7 +39,7 @@ export function RoundReportPanel({
     .sort((a, b) => severityRank(a.severity) - severityRank(b.severity));
 
   return (
-    <section className="mt-12" aria-label="Round report">
+    <section className="mt-0" aria-label="Round report">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <div>
           <h2 className="font-display text-xl font-semibold tracking-tight">Report</h2>
@@ -63,8 +64,9 @@ export function RoundReportPanel({
                 router.refresh();
               });
             }}
-            className="rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
           >
+            <RefreshCw className={`size-3.5 ${pending ? "animate-spin" : ""}`} aria-hidden />
             {pending ? "Rescoring…" : "Rescore"}
           </button>
         ) : null}
@@ -141,7 +143,7 @@ function PersonaRow({ row }: { row: PersonaReport }) {
     <tr className="border-t border-line align-top">
       <td className="py-3 pr-3">
         <div className="flex items-center gap-2">
-          <div className="shrink-0 rounded-[6px] bg-[#f4efe4] p-0.5">
+          <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-[#f4efe4]">
             <PersonaFace persona={face} size={40} aria-label={row.persona.name} />
           </div>
           <div>

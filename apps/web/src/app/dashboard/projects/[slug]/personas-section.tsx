@@ -35,7 +35,7 @@ export function PersonasSection({
 
   if (loadError && personas.length === 0) {
     return (
-      <section className="mt-12">
+      <section className="mt-0">
         <h2 className="font-display text-xl font-semibold tracking-tight">Personas</h2>
         <p className="mt-2 text-sm text-fail" role="alert">
           {loadError}
@@ -46,7 +46,7 @@ export function PersonasSection({
 
   if (personas.length === 0) {
     return (
-      <section className="mt-12">
+      <section className="mt-0">
         <h2 className="font-display text-xl font-semibold tracking-tight">Personas</h2>
         <p className="mt-2 max-w-xl text-sm text-ink-2">
           No personas on this project yet. Add the starter set to cover the four faces we
@@ -74,7 +74,7 @@ export function PersonasSection({
   }
 
   return (
-    <section className="mt-12">
+    <section className="mt-0">
       <h2 className="font-display text-xl font-semibold tracking-tight">Personas</h2>
       <p className="mt-2 max-w-xl text-sm text-ink-2">
         Enabled personas run in each round. Briefs go to the caller; expected is for

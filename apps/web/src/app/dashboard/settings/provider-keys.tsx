@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Save, Trash2 } from "lucide-react";
+import { ProviderIcon } from "@/components/provider-icon";
 import {
   PROVIDERS,
   type ProviderId,
@@ -30,20 +32,20 @@ export function ProviderKeysPanel({
   }
 
   return (
-    <div className="mt-8 max-w-xl space-y-4">
+    <div className="mt-8 max-w-3xl space-y-3">
       {error ? (
         <p className="text-sm text-fail" role="alert">
           {error}
         </p>
       ) : null}
 
-      <ul className="space-y-4" aria-label="Provider keys">
+      <ul className="space-y-3" aria-label="Provider keys">
         {PROVIDERS.map(({ id, label }) => {
           const stored = keys.find((k) => k.provider === id);
           return (
             <li
               key={id}
-              className="rounded-card border border-line bg-card p-5 shadow-hairline"
+              className="rounded-card border border-line bg-card px-4 py-4 shadow-hairline sm:px-5"
             >
               <ProviderRow
                 provider={id}
@@ -121,41 +123,47 @@ function ProviderRow({
 
   return (
     <div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-[15px] font-medium text-ink">{label}</h3>
-        {stored ? (
-          <p className="text-[13px] text-ink-2">
-            <span className="font-mono text-ink">••••{stored.last4}</span>
-            <span className="text-ink-3"> · </span>
-            <span className="tabular-nums">{formatDate(stored.created_at)}</span>
-          </p>
-        ) : (
-          <p className="text-[13px] text-ink-3">Not set</p>
-        )}
+      <div className="flex flex-wrap items-center gap-3">
+        <ProviderIcon provider={provider} className="size-5 text-ink-2" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[15px] font-medium text-ink">{label}</h3>
+          {stored ? (
+            <p className="mt-0.5 text-[13px] text-ink-2">
+              <span className="font-mono text-ink">••••{stored.last4}</span>
+              <span className="text-ink-3"> · added </span>
+              <span className="tabular-nums">{formatDate(stored.created_at)}</span>
+            </p>
+          ) : (
+            <p className="mt-0.5 text-[13px] text-ink-3">Not set</p>
+          )}
+        </div>
       </div>
 
       {canManage ? (
-        <div className="mt-3 space-y-2">
-          <label className="block text-sm text-ink-2" htmlFor={`key-${provider}`}>
-            {stored ? "Replace key" : "API key"}
-          </label>
-          <input
-            id={`key-${provider}`}
-            type="password"
-            autoComplete="off"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            disabled={pending}
-            placeholder="Paste key"
-            className="w-full rounded-control border border-line bg-paper px-3 py-2 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus:border-line-strong disabled:opacity-60"
-          />
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+          <div className="min-w-0 flex-1">
+            <label className="block text-sm text-ink-2" htmlFor={`key-${provider}`}>
+              {stored ? "Replace key" : "API key"}
+            </label>
+            <input
+              id={`key-${provider}`}
+              type="password"
+              autoComplete="off"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              disabled={pending}
+              placeholder="Paste key"
+              className="mt-1 w-full rounded-control border border-line bg-paper px-3 py-2 font-mono text-sm text-ink outline-none placeholder:font-sans placeholder:text-ink-3 focus:border-line-strong disabled:opacity-60"
+            />
+          </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={save}
               disabled={pending || !draft.trim()}
-              className="rounded-control bg-accent px-3 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3 py-2 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
             >
+              <Save className="size-3.5" aria-hidden />
               {pending ? "Saving…" : stored ? "Replace" : "Save"}
             </button>
             {stored ? (
@@ -163,8 +171,9 @@ function ProviderRow({
                 type="button"
                 onClick={remove}
                 disabled={pending}
-                className="rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-2 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
               >
+                <Trash2 className="size-3.5" aria-hidden />
                 Remove
               </button>
             ) : null}

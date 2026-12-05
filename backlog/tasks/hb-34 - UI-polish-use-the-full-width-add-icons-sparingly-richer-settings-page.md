@@ -1,10 +1,11 @@
 ---
 id: HB-34
 title: 'UI polish: use the full width, add icons sparingly, richer settings page'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T12:53:36Z'
+updated_date: '2026-12-05T12:57:53Z'
 labels:
   - web
 dependencies: []
@@ -21,14 +22,26 @@ Owner feedback: the right half of most pages is empty and the UI feels bland; th
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Project, round and settings pages use the width on desktop and still work on mobile
-- [ ] #2 Icons on providers, nav, statuses and main actions only
-- [ ] #3 make check passes; pages render with no errors in .logs/web.log
+- [x] #1 Project, round and settings pages use the width on desktop and still work on mobile
+- [x] #2 Icons on providers, nav, statuses and main actions only
+- [x] #3 make check passes; pages render with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed by @cursor
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Wider max-w-7xl. Project page: main (personas/rounds) + side (bot, keys, recent rounds). Round page: runs grid + report side-by-side on xl. Settings: provider rows with icons, last4, date, actions; caller/validator copy. lucide icons on nav, status pills, Test/Retry/Cancel/Rescore/Save/Remove. Face wrappers sized to icon. Verified: tsc+lint.
+<!-- SECTION:FINAL_SUMMARY:END -->

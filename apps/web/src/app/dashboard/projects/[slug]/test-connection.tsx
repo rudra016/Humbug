@@ -1,66 +1,95 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { PlugZap } from "lucide-react";
 import { checkConnection, type CheckConnectionState } from "./actions";
 import type { CheckStep } from "@/lib/api-types";
 
 const initial: CheckConnectionState = {};
 
-export function TestConnection({ slug, canWrite }: { slug: string; canWrite: boolean }) {
+export function TestConnection({
+  slug,
+  canWrite,
+  compact = false,
+}: {
+  slug: string;
+  canWrite: boolean;
+  compact?: boolean;
+}) {
   const [state, action, pending] = useActionState(checkConnection, initial);
 
   if (!canWrite) return null;
 
-  return (
-    <section className="mt-8 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
-      <h2 className="text-[15px] font-medium text-ink">Test connection</h2>
-      <p className="mt-1 text-sm text-ink-2">
-        Sends a short probe to the bot (start if configured, one say, end) and
-        shows what came back.
-      </p>
+  const form = (
+    <>
+      {!compact ? (
+        <>
+          <h2 className="inline-flex items-center gap-2 text-[15px] font-medium text-ink">
+            <PlugZap className="size-4 text-ink-2" aria-hidden />
+            Test connection
+          </h2>
+          <p className="mt-1 text-sm text-ink-2">
+            Sends a short probe to the bot (start if configured, one say, end) and shows what
+            came back.
+          </p>
+        </>
+      ) : (
+        <p className="text-[13px] font-medium text-ink">Test connection</p>
+      )}
 
-      <form action={action} className="mt-4 space-y-3">
+      <form action={action} className={compact ? "mt-2 space-y-2" : "mt-4 space-y-3"}>
         <input type="hidden" name="slug" value={slug} />
         <div>
-          <label htmlFor="check-message" className="block text-sm font-medium text-ink">
-            Message
-          </label>
+          {!compact ? (
+            <label htmlFor="check-message" className="block text-sm font-medium text-ink">
+              Message
+            </label>
+          ) : null}
           <input
             id="check-message"
             name="message"
             defaultValue={state.message ?? ""}
             placeholder="Hi, what can you help me with?"
             maxLength={2000}
-            className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong"
+            className={`${compact ? "" : "mt-1.5 "}w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong`}
           />
         </div>
         <button
           type="submit"
           disabled={pending}
-          className="rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
         >
+          <PlugZap className="size-3.5" aria-hidden />
           {pending ? "Testing…" : "Test connection"}
         </button>
       </form>
 
       {pending ? (
-        <p className="mt-4 text-sm text-ink-2">Talking to the bot… this can take a while.</p>
+        <p className="mt-3 text-sm text-ink-2">Talking to the bot… this can take a while.</p>
       ) : null}
 
       {!pending && state.error ? (
-        <p className="mt-4 text-sm text-fail" role="alert">
+        <p className="mt-3 text-sm text-fail" role="alert">
           {state.error}
         </p>
       ) : null}
 
       {!pending && state.result ? <CheckResultView result={state.result} /> : null}
+    </>
+  );
+
+  if (compact) return <div>{form}</div>;
+
+  return (
+    <section className="mt-8 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
+      {form}
     </section>
   );
 }
 
 function CheckResultView({ result }: { result: NonNullable<CheckConnectionState["result"]> }) {
   return (
-    <div className="mt-5 space-y-4">
+    <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <span
           className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium ${
@@ -76,7 +105,7 @@ function CheckResultView({ result }: { result: NonNullable<CheckConnectionState[
       </div>
 
       {result.steps.length > 0 ? (
-        <ul className="space-y-3">
+        <ul className="space-y-2">
           {result.steps.map((step, i) => (
             <StepRow key={`${step.event}-${i}`} step={step} />
           ))}
@@ -98,14 +127,7 @@ function StepRow({ step }: { step: CheckStep }) {
           {step.status > 0 ? `HTTP ${step.status}` : "no response"}
           {step.latency_ms > 0 ? ` · ${step.latency_ms}ms` : ""}
         </span>
-        {step.error ? (
-          <span className="text-[12px] text-fail">{step.error}</span>
-        ) : null}
-        {step.ended ? (
-          <span className="rounded-control bg-paper-sunk px-1.5 py-0.5 text-[11px] font-medium text-ink-2">
-            Ended · {step.ended}
-          </span>
-        ) : null}
+        {step.error ? <span className="text-[12px] text-fail">{step.error}</span> : null}
       </div>
 
       {step.reply ? (
@@ -113,10 +135,6 @@ function StepRow({ step }: { step: CheckStep }) {
       ) : (
         <p className="mt-1.5 text-sm text-ink-3">No reply text.</p>
       )}
-
-      {step.notes && step.notes.length > 0 ? (
-        <p className="mt-1 text-[12px] text-ink-3">{step.notes.join(" · ")}</p>
-      ) : null}
 
       {step.raw ? (
         <div className="mt-2">

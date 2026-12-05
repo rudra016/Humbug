@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { Ban, RotateCcw } from "lucide-react";
 import { cancelRound, retryRun } from "./actions";
 
 export function CancelRoundButton({ slug, roundId }: { slug: string; roundId: string }) {
@@ -25,8 +26,9 @@ export function CancelRoundButton({ slug, roundId }: { slug: string; roundId: st
             router.refresh();
           });
         }}
-        className="rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
       >
+        <Ban className="size-3.5" aria-hidden />
         {pending ? "Cancelling…" : "Cancel round"}
       </button>
       {error ? (
@@ -59,8 +61,9 @@ export function RetryRunButton({ slug, runId }: { slug: string; runId: string })
             router.refresh();
           });
         }}
-        className="rounded-control border border-line bg-paper px-2.5 py-1 text-[12px] text-ink hover:bg-paper-sunk disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-2.5 py-1 text-[12px] text-ink hover:bg-paper-sunk disabled:opacity-60"
       >
+        <RotateCcw className="size-3" aria-hidden />
         {pending ? "Retrying…" : "Retry"}
       </button>
       {error ? (

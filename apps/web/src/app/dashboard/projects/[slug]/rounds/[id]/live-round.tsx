@@ -227,56 +227,60 @@ export function LiveRound({
         </div>
       ) : null}
 
-      <ul className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-label="Runs">
-        {runs.map((run) => {
-          const face = run.persona.face as PersonaId;
-          const retryable =
-            canWrite && (run.status === "failed" || run.status === "cancelled");
-          return (
-            <li key={run.id}>
-              <div className="flex h-full flex-col rounded-card border border-line bg-card p-4 shadow-hairline">
-                <Link
-                  href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(round.id)}`}
-                  className="flex gap-3 hover:opacity-90"
-                >
-                  <div className="shrink-0 rounded-[8px] bg-[#f4efe4] p-1">
-                    <PersonaFace persona={face} size={40} aria-label={run.persona.name} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium leading-snug text-ink">{run.persona.name}</p>
-                    <p className="mt-0.5 text-[12px] text-ink-3">
-                      Repeat {run.repeat_index}
-                      <span> · </span>
-                      <span className="tabular-nums">{run.turns} turns</span>
-                    </p>
-                    <div className="mt-1.5">
-                      <StatusPill status={run.status} />
+      <div className="mt-10 grid gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] xl:items-start">
+        <ul className="grid gap-3 sm:grid-cols-2" aria-label="Runs">
+          {runs.map((run) => {
+            const face = run.persona.face as PersonaId;
+            const retryable =
+              canWrite && (run.status === "failed" || run.status === "cancelled");
+            return (
+              <li key={run.id}>
+                <div className="flex h-full flex-col rounded-card border border-line bg-card p-4 shadow-hairline">
+                  <Link
+                    href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(round.id)}`}
+                    className="flex gap-3 hover:opacity-90"
+                  >
+                    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-[#f4efe4]">
+                      <PersonaFace persona={face} size={40} aria-label={run.persona.name} />
                     </div>
-                  </div>
-                </Link>
-                {run.error ? (
-                  <p className="mt-2 text-[12px] text-fail">{run.error}</p>
-                ) : null}
-                {retryable ? (
-                  <div className="mt-3">
-                    <RetryRunButton slug={slug} runId={run.id} />
-                  </div>
-                ) : null}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-medium leading-snug text-ink">{run.persona.name}</p>
+                      <p className="mt-0.5 text-[12px] text-ink-3">
+                        Repeat {run.repeat_index}
+                        <span> · </span>
+                        <span className="tabular-nums">{run.turns} turns</span>
+                      </p>
+                      <div className="mt-1.5">
+                        <StatusPill status={run.status} />
+                      </div>
+                    </div>
+                  </Link>
+                  {run.error ? (
+                    <p className="mt-2 text-[12px] text-fail">{run.error}</p>
+                  ) : null}
+                  {retryable ? (
+                    <div className="mt-3">
+                      <RetryRunButton slug={slug} runId={run.id} />
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
 
-      {report ? (
-        <RoundReportPanel
-          slug={slug}
-          roundId={round.id}
-          report={report}
-          canRescore={canRescore}
-          scoring={scoring}
-        />
-      ) : null}
+        {report ? (
+          <div className="xl:sticky xl:top-6">
+            <RoundReportPanel
+              slug={slug}
+              roundId={round.id}
+              report={report}
+              canRescore={canRescore}
+              scoring={scoring}
+            />
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }

@@ -155,7 +155,7 @@ function PersonaReviewCard({
       }`}
     >
       <div className="flex gap-3">
-        <div className="shrink-0 rounded-[10px] bg-[#f4efe4] p-1.5">
+        <div className="flex size-[84px] shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[#f4efe4]">
           <PersonaFace persona={persona.face} size={72} aria-label={persona.name} />
         </div>
         <div className="min-w-0 flex-1">
