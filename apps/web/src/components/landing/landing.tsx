@@ -426,9 +426,13 @@ const FAQ: { q: string; a: string }[] = [
 
 function Faq() {
   return (
-    <section className="py-20">
-      <SectionHead id="faq" title="Questions." line="The short answers." />
-      <div className="mt-10 max-w-3xl space-y-3">
+    <section className="grid gap-10 py-20 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16">
+      {/* Heading left, questions right: the section spans the width while
+          the answers keep a readable line length. */}
+      <div className="lg:sticky lg:top-24 lg:self-start">
+        <SectionHead id="faq" title="Questions." line="The short answers." />
+      </div>
+      <div className="space-y-3">
         {FAQ.map((f) => (
           <details key={f.q} className="group rounded-card border border-line bg-card px-5 py-4 shadow-hairline">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-ink">
