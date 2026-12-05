@@ -44,7 +44,7 @@ The four faces that exist are the four starter archetypes: `non_technical` (face
 - `POST /v1/projects/{slug}/personas/starter` → `201 {personas: Persona[]}`: adds the starter archetypes the project doesn't have yet (`adversarial` starts disabled) and returns the full list.
 - `PATCH /v1/projects/{slug}/personas/{id}` any of `{enabled, name, brief, expected, unknown_terms}` → `Persona`. `enabled` and `name` change in place; `brief`, `expected` or `unknown_terms` create a new version (source `edited`). Rounds keep the version they pinned.
 
-## Provider keys *(hb-17)*
+## Provider keys
 
 Workspace keys for the caller and validator models. Stored encrypted; the key itself is never returned.
 

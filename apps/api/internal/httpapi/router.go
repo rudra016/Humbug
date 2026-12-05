@@ -51,6 +51,9 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) http.Handler {
 // auth.FromContext, so tests can mount these behind a fake principal.
 func (s *server) v1Routes(r chi.Router) {
 	r.Get("/me", s.me)
+	r.Get("/provider-keys", s.listProviderKeys)
+	r.Put("/provider-keys/{provider}", s.putProviderKey)
+	r.Delete("/provider-keys/{provider}", s.deleteProviderKey)
 	r.Route("/projects", func(r chi.Router) {
 		r.Get("/", s.listProjects)
 		r.Post("/", s.createProject)
