@@ -54,6 +54,14 @@
   --shadow-hairline: var(--shadow);
 }
 
+/* Anchor links (the landing nav) glide to their section. */
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}
+
 body {
   background: var(--paper);
   color: var(--ink);
