@@ -14,7 +14,13 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           <Suspense fallback={<div className="h-8 w-40 rounded-control bg-paper-sunk" aria-hidden />}>
             <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl="/dashboard" />
           </Suspense>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-4">
+            <Link
+              href="/dashboard/settings"
+              className="text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            >
+              Settings
+            </Link>
             <Suspense fallback={<div className="size-7 rounded-full bg-paper-sunk" aria-hidden />}>
               <UserButton />
             </Suspense>

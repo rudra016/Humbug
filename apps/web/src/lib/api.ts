@@ -32,6 +32,18 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<ApiResul
   });
 }
 
+export async function apiPut<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+  return apiFetch<T>(path, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiDelete<T = Record<string, never>>(path: string): Promise<ApiResult<T>> {
+  return apiFetch<T>(path, { method: "DELETE" });
+}
+
 async function apiFetch<T>(
   path: string,
   init: RequestInit,
@@ -121,3 +133,19 @@ export function adapterLabel(config: BotConfig | null | undefined): string {
   if (config.type === "command") return "Command";
   return config.type;
 }
+
+export type ProviderId = "anthropic" | "openai" | "gemini";
+
+export type ProviderKey = {
+  provider: ProviderId | string;
+  last4: string;
+  created_at: string;
+};
+
+export type ProviderKeyList = { keys: ProviderKey[] };
+
+export const PROVIDERS: { id: ProviderId; label: string }[] = [
+  { id: "anthropic", label: "Anthropic" },
+  { id: "openai", label: "OpenAI" },
+  { id: "gemini", label: "Gemini" },
+];
