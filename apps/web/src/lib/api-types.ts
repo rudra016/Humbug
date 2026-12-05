@@ -67,3 +67,23 @@ export const PROVIDERS: { id: ProviderId; label: string }[] = [
   { id: "openai", label: "OpenAI" },
   { id: "gemini", label: "Gemini" },
 ];
+
+/** GET /v1/usage — docs/api.md Plans and usage */
+export type KeySource = "workspace" | "platform";
+
+export type UsageRow = {
+  provider: string;
+  key_source: KeySource | string;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+};
+
+export type UsageSummary = {
+  plan: string;
+  allowance: { cap: number; used: number };
+  platform_providers: string[];
+  /** null: none available, or the platform allowance is used. */
+  sources: Partial<Record<ProviderId | string, KeySource | null>>;
+  usage: UsageRow[];
+};

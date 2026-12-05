@@ -92,5 +92,7 @@ export type {
   ProviderId,
   ProviderKey,
   ProviderKeyList,
+  UsageRow,
+  UsageSummary,
 } from "@/lib/api-types";
 export { adapterLabel, PROVIDERS } from "@/lib/api-types";

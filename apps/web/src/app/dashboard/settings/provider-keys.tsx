@@ -32,7 +32,7 @@ export function ProviderKeysPanel({
   }
 
   return (
-    <div className="mt-8 max-w-3xl space-y-3">
+    <div className="mt-4 space-y-3">
       {error ? (
         <p className="text-sm text-fail" role="alert">
           {error}
