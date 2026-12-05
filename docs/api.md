@@ -21,6 +21,8 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - `GET /v1/projects` → `{projects: Project[]}`
 - `POST /v1/projects` `{name, bot_config, bot_context?}` → `201 Project`. `bot_config` follows `packages/core/bot` (the skill's bot.json, or `{"type": "http"|"chat_completions", "url": ...}`).
 - `GET /v1/projects/{slug}` → `Project`
+- `PATCH /v1/projects/{slug}` `{name?, bot_config?, bot_context?}` → `Project` (writers). Same validation as create; the slug never changes. Rounds already run keep the bot they ran against; the next round uses the new config.
+- `DELETE /v1/projects/{slug}` → `204` (workspace owners and admins). Deletes the project with its personas, rounds, runs and scores, and cancels its queued runs. `409` while a round is running or scoring: cancel it first.
 - `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`.
 
 ## Personas

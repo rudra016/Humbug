@@ -1,11 +1,11 @@
 ---
 id: HB-41
 title: 'Bug: provider brand icons + settings nav icon-only'
-status: Done
+status: In Progress
 assignee:
   - '@cursor'
 created_date: '2026-12-05T13:01:06Z'
-updated_date: '2026-12-05T13:01:32Z'
+updated_date: '2026-12-05T13:05:46Z'
 labels:
   - web
 dependencies: []
