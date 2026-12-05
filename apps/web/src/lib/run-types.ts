@@ -55,7 +55,8 @@ export type ScoreFinding = {
 export type ScoreRunActions = {
   run_id: string;
   repeat_index: number;
-  actions: string[];
+  /** API may send null when the model listed no actions for that repeat. */
+  actions: string[] | null;
 };
 
 export type ScoreEvidence = {

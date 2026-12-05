@@ -177,7 +177,7 @@ function ScoresBlock({
                         <>Repeat {r.repeat_index}</>
                       )}
                     </p>
-                    {r.actions.length > 0 ? (
+                    {r.actions && r.actions.length > 0 ? (
                       <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[12px] text-ink-2">
                         {r.actions.map((a, i) => (
                           <li key={`${r.run_id}-${i}`}>{a}</li>
