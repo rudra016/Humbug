@@ -1,9 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useAuth } from "@clerk/nextjs";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { PersonaFace, type PersonaId } from "@humbug/faces";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { ArrowRight, RefreshCw } from "lucide-react";
+import { ProviderIcon } from "@/components/provider-icon";
 import { StatusPill } from "@/components/status-pill";
 import {
   isTerminalRoundStatus,
@@ -16,10 +17,17 @@ import type {
   RoundReport,
   RunSummary,
 } from "@/lib/round-types";
-import { CancelRoundButton, RetryRunButton } from "../../round-actions";
+import { rescoreRound } from "../../actions";
+import { CancelRoundButton } from "../../round-actions";
 import { RoundReportPanel } from "./round-report";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
+
+const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  gemini: "Gemini",
+};
 
 export function LiveRound({
   slug,
@@ -35,11 +43,14 @@ export function LiveRound({
   canRescore: boolean;
 }) {
   const { getToken } = useAuth();
+  const router = useRouter();
   const [round, setRound] = useState<Round>(initial);
   const [runs, setRuns] = useState<RunSummary[]>(initial.runs ?? []);
   const [report, setReport] = useState<RoundReport | null>(initialReport);
   const [streamNote, setStreamNote] = useState<string | null>(null);
   const [live, setLive] = useState(false);
+  const [rescoreError, setRescoreError] = useState<string | null>(null);
+  const [rescoring, startRescore] = useTransition();
   const finishedRef = useRef(isTerminalRoundStatus(initial.status));
 
   const mergeRound = useCallback((next: Round) => {
@@ -60,23 +71,26 @@ export function LiveRound({
     });
   }, []);
 
-  const mergeScore = useCallback((persona: PersonaReport) => {
-    setReport((prev) => {
-      if (!prev) {
-        return {
-          round,
-          personas: [persona],
-          errors: [],
-        };
-      }
-      const i = prev.personas.findIndex((p) => p.persona.id === persona.persona.id);
-      const personas =
-        i < 0
-          ? [...prev.personas, persona]
-          : prev.personas.map((p, idx) => (idx === i ? persona : p));
-      return { ...prev, personas };
-    });
-  }, [round]);
+  const mergeScore = useCallback(
+    (persona: PersonaReport) => {
+      setReport((prev) => {
+        if (!prev) {
+          return {
+            round,
+            personas: [persona],
+            errors: [],
+          };
+        }
+        const i = prev.personas.findIndex((p) => p.persona.id === persona.persona.id);
+        const personas =
+          i < 0
+            ? [...prev.personas, persona]
+            : prev.personas.map((p, idx) => (idx === i ? persona : p));
+        return { ...prev, personas };
+      });
+    },
+    [round],
+  );
 
   useEffect(() => {
     if (finishedRef.current) return;
@@ -90,11 +104,19 @@ export function LiveRound({
       const [roundRes, reportRes] = await Promise.all([
         fetch(
           `${API_URL}/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(initial.id)}`,
-          { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: ac.signal },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: ac.signal,
+          },
         ),
         fetch(
           `${API_URL}/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(initial.id)}/report`,
-          { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: ac.signal },
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: ac.signal,
+          },
         ),
       ]);
       if (roundRes.ok) {
@@ -171,116 +193,111 @@ export function LiveRound({
 
   const active = round.status === "pending" || round.status === "running";
   const scoring = round.status === "scoring";
+  const displayReport: RoundReport = report ?? {
+    round,
+    personas: [],
+    errors: [],
+  };
 
   return (
     <>
-      <div className="mt-6 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h1 className="font-display text-3xl font-semibold tracking-tight">
-          {round.label || "Round"}
-        </h1>
-        <StatusPill status={round.status} />
-        {live ? <span className="text-[12px] text-ink-3">Live</span> : null}
-      </div>
-      <p className="mt-2 text-sm text-ink-2">
-        <span className="tabular-nums">
-          {round.counts.done}/{round.total} done
-        </span>
-        <span className="text-ink-3"> · </span>
-        <span className="tabular-nums">
-          {round.counts.running} running · {round.counts.queued} queued ·{" "}
-          {round.counts.failed} failed · {round.counts.cancelled} cancelled
-        </span>
-      </p>
-      <p className="mt-1 text-sm text-ink-3">
-        Caller <span className="text-ink-2">{round.caller.family}</span>
-        {round.caller.model ? (
-          <>
-            <span> · </span>
-            <span className="font-mono text-ink-2">{round.caller.model}</span>
-          </>
-        ) : null}
-        {round.validator ? (
-          <>
-            <span> · </span>
-            Validator <span className="text-ink-2">{round.validator.family}</span>
-            {round.validator.model ? (
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="font-display text-3xl font-semibold tracking-tight">
+              {round.label || "Round"}
+            </h1>
+            <StatusPill status={round.status} />
+            {live ? <span className="text-[12px] text-ink-3">Live</span> : null}
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+            <ModelRef family={round.caller.family} model={round.caller.model} />
+            {round.validator ? (
               <>
-                <span> · </span>
-                <span className="font-mono text-ink-2">{round.validator.model}</span>
+                <ArrowRight className="size-3.5 shrink-0 text-ink-3" aria-hidden />
+                <ModelRef
+                  family={round.validator.family}
+                  model={round.validator.model}
+                />
               </>
             ) : null}
-          </>
-        ) : null}
-        <span> · </span>
-        {round.repeats} repeat{round.repeats === 1 ? "" : "s"} · max {round.max_turns} turns
-      </p>
+            <span className="text-ink-3">·</span>
+            <span className="tabular-nums">
+              {round.counts.done}/{round.total}
+            </span>
+            <span className="text-ink-3">·</span>
+            <span className="tabular-nums text-ink-3">
+              {round.counts.running} running · {round.counts.queued} queued
+              {round.counts.failed > 0 ? ` · ${round.counts.failed} failed` : ""}
+              {round.counts.cancelled > 0
+                ? ` · ${round.counts.cancelled} cancelled`
+                : ""}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {canWrite && active ? (
+            <CancelRoundButton slug={slug} roundId={round.id} />
+          ) : null}
+          {canRescore && round.status === "done" ? (
+            <button
+              type="button"
+              disabled={rescoring}
+              onClick={() => {
+                startRescore(async () => {
+                  const res = await rescoreRound(slug, round.id);
+                  if (!res.ok) {
+                    setRescoreError(res.error);
+                    return;
+                  }
+                  setRescoreError(null);
+                  finishedRef.current = false;
+                  router.refresh();
+                });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`size-3.5 ${rescoring ? "animate-spin" : ""}`}
+                aria-hidden
+              />
+              {rescoring ? "Rescoring…" : "Rescore"}
+            </button>
+          ) : null}
+        </div>
+      </div>
 
       {streamNote ? (
         <p className="mt-3 text-sm text-ink-3" role="status">
           {streamNote}
         </p>
       ) : null}
-
-      {canWrite && active ? (
-        <div className="mt-4">
-          <CancelRoundButton slug={slug} roundId={round.id} />
-        </div>
+      {rescoreError ? (
+        <p className="mt-3 text-sm text-fail" role="alert">
+          {rescoreError}
+        </p>
       ) : null}
 
-      <div className="mt-10 grid gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] xl:items-start">
-        <ul className="grid gap-3 sm:grid-cols-2" aria-label="Runs">
-          {runs.map((run) => {
-            const face = run.persona.face as PersonaId;
-            const retryable =
-              canWrite && (run.status === "failed" || run.status === "cancelled");
-            return (
-              <li key={run.id}>
-                <div className="flex h-full flex-col rounded-card border border-line bg-card p-4 shadow-hairline">
-                  <Link
-                    href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(round.id)}`}
-                    className="flex items-start gap-3 hover:opacity-90"
-                  >
-                    <div className="flex size-10 shrink-0 self-start items-center justify-center overflow-hidden rounded-[8px] bg-[#f4efe4]">
-                      <PersonaFace persona={face} size={40} aria-label={run.persona.name} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium leading-snug text-ink">{run.persona.name}</p>
-                      <p className="mt-0.5 text-[12px] text-ink-3">
-                        Repeat {run.repeat_index}
-                        <span> · </span>
-                        <span className="tabular-nums">{run.turns} turns</span>
-                      </p>
-                      <div className="mt-1.5">
-                        <StatusPill status={run.status} />
-                      </div>
-                    </div>
-                  </Link>
-                  {run.error ? (
-                    <p className="mt-2 text-[12px] text-fail">{run.error}</p>
-                  ) : null}
-                  {retryable ? (
-                    <div className="mt-3">
-                      <RetryRunButton slug={slug} runId={run.id} />
-                    </div>
-                  ) : null}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-
-        {report ? (
-          <div className="xl:sticky xl:top-6">
-            <RoundReportPanel
-              slug={slug}
-              roundId={round.id}
-              report={report}
-              canRescore={canRescore}
-              scoring={scoring}
-            />
-          </div>
-        ) : null}
-      </div>
+      <RoundReportPanel
+        slug={slug}
+        roundId={round.id}
+        report={displayReport}
+        runs={runs}
+        canWrite={canWrite}
+        scoring={scoring || active}
+      />
     </>
+  );
+}
+
+function ModelRef({ family, model }: { family: string; model?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <ProviderIcon provider={family} className="size-3.5 shrink-0 text-ink-2" />
+      <span>{PROVIDER_LABEL[family] ?? family}</span>
+      {model ? <span className="font-mono text-[12px] text-ink-3">{model}</span> : null}
+    </span>
   );
 }

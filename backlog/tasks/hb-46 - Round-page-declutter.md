@@ -1,10 +1,11 @@
 ---
 id: HB-46
 title: 'Round page: declutter'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T13:05:46Z'
+updated_date: '2026-12-05T13:11:23Z'
 labels:
   - web
 dependencies: []
@@ -21,14 +22,26 @@ Owner feedback: /dashboard/projects/{slug}/rounds/{id} has a lot going on and do
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 One primary table; runs, issues and errors reachable without clutter
-- [ ] #2 Live updates still work
-- [ ] #3 make check passes; pages render with no errors in .logs/web.log
+- [x] #1 One primary table; runs, issues and errors reachable without clutter
+- [x] #2 Live updates still work
+- [x] #3 make check passes; pages render with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed after HB-45. Claude on HB-38; web-only.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Round page: compact header (label, status, caller→validator, counts, Cancel/Rescore); single persona table with run status chips, scores, collapsed issues; validator errors as one expandable line. Removed the separate run grid. Live SSE still merges into the same table. Verified: tsc+lint; pages compiling clean in web.log.
+<!-- SECTION:FINAL_SUMMARY:END -->

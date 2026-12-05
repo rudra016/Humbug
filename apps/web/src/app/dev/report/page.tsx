@@ -14,7 +14,8 @@ export default function DevReportPage() {
         slug="demo"
         roundId={ROUND_REPORT_FIXTURE.round.id}
         report={ROUND_REPORT_FIXTURE}
-        canRescore={false}
+        runs={[]}
+        canWrite={false}
         scoring={false}
       />
     </main>
