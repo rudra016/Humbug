@@ -1,6 +1,8 @@
 import { Suspense } from "react";
-import { apiGet, type Me } from "@/lib/api";
+import { apiGet, type Me, type ProjectList } from "@/lib/api";
 import { WorkspaceSetup } from "./workspace-setup";
+import { ProjectsTable } from "./projects-table";
+import { CreateProjectForm } from "./create-project-form";
 
 export default function DashboardPage() {
   return (
@@ -16,9 +18,9 @@ export default function DashboardPage() {
 }
 
 async function DashboardBody() {
-  const res = await apiGet<Me>("/v1/me");
+  const me = await apiGet<Me>("/v1/me");
 
-  if (!res.ok) {
+  if (!me.ok) {
     return (
       <>
         <p className="mt-2 max-w-xl text-ink-2">
@@ -28,15 +30,15 @@ async function DashboardBody() {
           title="Connection"
           tone="fail"
           rows={[
-            ["API", res.status ? `error ${res.status}` : "unreachable"],
-            ["Detail", res.error],
+            ["API", me.status ? `error ${me.status}` : "unreachable"],
+            ["Detail", me.error],
           ]}
         />
       </>
     );
   }
 
-  const { user, workspace } = res.data;
+  const { user, workspace } = me.data;
 
   if (!workspace) {
     return (
@@ -58,11 +60,39 @@ async function DashboardBody() {
     );
   }
 
+  const list = await apiGet<ProjectList>("/v1/projects");
+  if (!list.ok) {
+    return (
+      <>
+        <p className="mt-2 max-w-xl text-ink-2">
+          Connected to {workspace.name}, but projects could not be loaded.
+        </p>
+        <StatusCard
+          title="Connection"
+          tone="fail"
+          rows={[
+            ["API", list.status ? `error ${list.status}` : "unreachable"],
+            ["Detail", list.error],
+            ["Workspace", `${workspace.name} (${workspace.role})`],
+          ]}
+        />
+      </>
+    );
+  }
+
+  const projects = list.data.projects;
+
   return (
     <>
       <p className="mt-2 max-w-xl text-ink-2">
-        No projects yet. Creating one and pointing it at a bot comes next.
+        {projects.length === 0
+          ? "Create a project and point it at a bot endpoint."
+          : `${projects.length} project${projects.length === 1 ? "" : "s"} in ${workspace.name}.`}
       </p>
+
+      <ProjectsTable projects={projects} />
+      <CreateProjectForm />
+
       <StatusCard
         title="Connection"
         tone="pass"
