@@ -62,7 +62,7 @@ func TestRoundReport(t *testing.T) {
 		t.Fatalf("personas = %d", len(personas))
 	}
 	w := personas[0].(map[string]any)
-	if w["persona"].(map[string]any)["name"] != "Gerald" || w["runs"] != float64(2) || w["done"] != float64(2) || w["scored"] != true ||
+	if w["persona"].(map[string]any)["name"] != "Wally Grey" || w["runs"] != float64(2) || w["done"] != float64(2) || w["scored"] != true ||
 		w["understanding"] != float64(2) || w["only_asked"] != "FAIL" || w["plain_language"] != "PASS" || w["same_actions"] != "DIFFERENT" {
 		t.Errorf("walter = %v", w)
 	}

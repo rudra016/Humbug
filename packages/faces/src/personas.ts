@@ -493,7 +493,7 @@ export const PERSONAS: Record<number, PersonaDef> = {
     mark: "none",
   }),
 
-  // 13. Fix didn't work: shaved head, thin moustache, white tank.
+  // 13. Fix didn't work: shaved head, white tank.
   13: def(13, "Fix didn't work", "Tried the usual step; it failed", {
     fy: 45,
     trk: 2.5,
@@ -505,7 +505,6 @@ export const PERSONAS: Record<number, PersonaDef> = {
       [cap(HEAD_SQUARE, 33, 0.7, [[79, 33], [75, 26], [64, 22], [50, 21.5], [36, 22], [25, 26], [21, 33]], "hair", "f")],
       angryBrows(37),
       NOSE_SHORT,
-      [S([[41, 63], [45, 60.6], [50, 61.4], [55, 60.6], [59, 63], [55, 62.2], [50, 62.6], [45, 62.2]], 1, "m", "hair")],
     ),
     eyes: { t: "bar", pos: [[38, 47], [62, 47]] },
     mouth: mouthFlat(67.5),

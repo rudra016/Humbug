@@ -102,7 +102,7 @@ func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, presets
 			why = "written twice"
 		case p.Brief == "":
 			why = "no brief"
-		case !strings.Contains(p.Brief, pr.Name):
+		case !strings.Contains(p.Brief, strings.Fields(pr.Name)[0]):
 			why = "the brief doesn't use the persona's name"
 		default:
 			why = unsafeText(p.Brief+"\n"+p.Expected, known)

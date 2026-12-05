@@ -55,7 +55,7 @@ The first analysis of a project with no personas adds one preset per archetype t
 `Persona`:
 ```json
 {
-  "id": "uuid", "archetype": "non_technical", "name": "Gerald", "face": 2,
+  "id": "uuid", "archetype": "non_technical", "name": "Wally Grey", "face": 2,
   "enabled": true, "current_version": 2,
   "version": {
     "version": 2, "brief": "text the caller model plays", "expected": "validators only; never shown to the caller",
@@ -66,7 +66,7 @@ The first analysis of a project with no personas adds one preset per archetype t
 
 - `GET /v1/projects/{slug}/personas` → `{personas: Persona[]}` (oldest first)
 - `POST /v1/projects/{slug}/personas` `{archetype, name, face, brief, expected?, unknown_terms?}` → `201 Persona` (version 1, source `edited`)
-- `POST /v1/projects/{slug}/personas/starter` → `201 {personas: Persona[]}`: adds the starter archetypes the project doesn't have yet (`adversarial` starts disabled) and returns the full list. The starters are the library presets on faces 2, 6, 8 and 12 (Gerald, Marcus, Dennis, Ash) with general briefs, for a bot that hasn't been analyzed.
+- `POST /v1/projects/{slug}/personas/starter` → `201 {personas: Persona[]}`: adds the starter archetypes the project doesn't have yet (`adversarial` starts disabled) and returns the full list. The starters are the library presets on faces 2, 6, 8 and 12 (Wally Grey, Marcus, Dennis, Ash) with general briefs, for a bot that hasn't been analyzed.
 - `GET /v1/persona-library` → `{presets: [{face, archetype, name, gender: "female"|"male"|"neutral", age, look}]}` (any role), by face.
 - `POST /v1/projects/{slug}/personas/library` `{faces: [9, 23]}` → `202 {queued: true, faces}` (writers): queues writing those presets for the project from its profile, with the plan's analysis model. `400` with `fields.faces` when a face isn't in the library, is listed twice or is already in the project; `fields.profile` before the bot has been analyzed; `fields.model` without a key for the plan's analysis models.
 - `POST /v1/projects/{slug}/personas/rewrite` → `202 {queued: true, rewrite: true}` (writers): queues a new version (source `generated`) of every persona on a library face, written from the latest profile, and renames each to its face's preset. Rounds keep the versions they pinned. `400` with `fields.personas` when the project has none, and the same `profile` and `model` errors.
