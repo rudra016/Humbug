@@ -1,37 +1,86 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { PersonaFace } from "@humbug/faces";
 import type { Persona } from "@/lib/persona-types";
 
-export function PersonaReviewGrid({ initial }: { initial: Persona[] }) {
-  const [personas, setPersonas] = useState(initial);
+export type PersonaPersist = {
+  setEnabled: (id: string, enabled: boolean) => Promise<PersonaPersistResult>;
+  saveBrief: (id: string, brief: string) => Promise<PersonaPersistResult>;
+};
 
-  function update(id: string, next: Persona) {
+export type PersonaPersistResult =
+  | { ok: true; persona: Persona }
+  | { ok: false; error: string };
+
+export function PersonaReviewGrid({
+  initial,
+  readOnly = false,
+  persist,
+}: {
+  initial: Persona[];
+  readOnly?: boolean;
+  /** When set, enable/disable and brief edits go through the API. */
+  persist?: PersonaPersist;
+}) {
+  const [personas, setPersonas] = useState(initial);
+  const [error, setError] = useState<string | null>(null);
+
+  function replace(next: Persona) {
+    setPersonas((list) => list.map((p) => (p.id === next.id ? next : p)));
+  }
+
+  function updateLocal(id: string, next: Persona) {
     setPersonas((list) => list.map((p) => (p.id === id ? next : p)));
   }
 
   return (
-    <ul className="grid gap-4 sm:grid-cols-2" aria-label="Persona review">
-      {personas.map((p) => (
-        <li key={p.id}>
-          <PersonaReviewCard persona={p} onChange={(next) => update(p.id, next)} />
-        </li>
-      ))}
-    </ul>
+    <div>
+      {error ? (
+        <p className="mb-3 text-sm text-fail" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <ul className="grid gap-4 sm:grid-cols-2" aria-label="Personas">
+        {personas.map((p) => (
+          <li key={p.id}>
+            <PersonaReviewCard
+              persona={p}
+              readOnly={readOnly}
+              onLocalChange={persist ? undefined : (next) => updateLocal(p.id, next)}
+              persist={persist}
+              onError={setError}
+              onPersisted={(next) => {
+                setError(null);
+                replace(next);
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
 function PersonaReviewCard({
   persona,
-  onChange,
+  readOnly,
+  onLocalChange,
+  persist,
+  onPersisted,
+  onError,
 }: {
   persona: Persona;
-  onChange: (next: Persona) => void;
+  readOnly: boolean;
+  onLocalChange?: (next: Persona) => void;
+  persist?: PersonaPersist;
+  onPersisted?: (next: Persona) => void;
+  onError?: (message: string | null) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(persona.version.brief);
+  const [pending, startTransition] = useTransition();
 
   const briefLong = persona.version.brief.length > 140;
   const shownBrief =
@@ -40,7 +89,20 @@ function PersonaReviewCard({
       : persona.version.brief;
 
   function toggleEnabled() {
-    onChange({ ...persona, enabled: !persona.enabled });
+    if (readOnly || pending) return;
+    const enabled = !persona.enabled;
+    if (persist) {
+      startTransition(async () => {
+        const res = await persist.setEnabled(persona.id, enabled);
+        if (!res.ok) {
+          onError?.(res.error);
+          return;
+        }
+        onPersisted?.(res.persona);
+      });
+      return;
+    }
+    onLocalChange?.({ ...persona, enabled });
   }
 
   function startEdit() {
@@ -60,11 +122,24 @@ function PersonaReviewCard({
       setEditing(false);
       return;
     }
-    onChange({
+    if (persist) {
+      startTransition(async () => {
+        const res = await persist.saveBrief(persona.id, brief);
+        if (!res.ok) {
+          onError?.(res.error);
+          return;
+        }
+        onPersisted?.(res.persona);
+        setEditing(false);
+      });
+      return;
+    }
+    onLocalChange?.({
       ...persona,
       current_version: persona.current_version + 1,
       version: {
         ...persona.version,
+        version: persona.version.version + 1,
         brief,
         source: "edited",
         created_at: new Date().toISOString(),
@@ -87,7 +162,9 @@ function PersonaReviewCard({
           <h2 className="font-display text-lg font-semibold tracking-tight leading-snug">
             {persona.name}
           </h2>
-          <p className="mt-0.5 text-[13px] text-ink-3">{persona.archetype.replaceAll("_", " ")}</p>
+          <p className="mt-0.5 text-[13px] text-ink-3">
+            {persona.archetype.replaceAll("_", " ")}
+          </p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Pill>v{persona.current_version}</Pill>
             <Pill tone={persona.version.source === "edited" ? "warn" : undefined}>
@@ -101,16 +178,18 @@ function PersonaReviewCard({
       </div>
 
       <div className="mt-4 flex-1">
+        <p className="text-[13px] font-medium text-ink">Brief</p>
         {editing ? (
           <textarea
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             rows={5}
-            className="w-full resize-y rounded-control border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink outline-none focus:border-line-strong"
+            disabled={pending}
+            className="mt-1.5 w-full resize-y rounded-control border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink outline-none focus:border-line-strong disabled:opacity-60"
             aria-label="Edit brief"
           />
         ) : (
-          <p className="text-sm leading-relaxed text-ink-2">{shownBrief}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{shownBrief}</p>
         )}
         {!editing && briefLong ? (
           <button
@@ -122,6 +201,14 @@ function PersonaReviewCard({
           </button>
         ) : null}
       </div>
+
+      {persona.version.expected ? (
+        <div className="mt-4">
+          <p className="text-[13px] font-medium text-ink">Expected</p>
+          <p className="mt-0.5 text-[12px] text-ink-3">Validators only — not shown to the caller.</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{persona.version.expected}</p>
+        </div>
+      ) : null}
 
       {persona.version.unknown_terms.length > 0 ? (
         <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Unknown terms">
@@ -136,51 +223,61 @@ function PersonaReviewCard({
         </ul>
       ) : null}
 
-      <div className="mt-5 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={toggleEnabled}
-          className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink hover:bg-paper-sunk"
-        >
-          {persona.enabled ? "Disable" : "Enable"}
-        </button>
-
-        {editing ? (
-          <>
-            <button
-              type="button"
-              onClick={saveEdit}
-              className="rounded-control bg-accent px-2.5 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={cancelEdit}
-              className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-paper-sunk"
-            >
-              Cancel
-            </button>
-          </>
-        ) : (
+      {!readOnly ? (
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={startEdit}
-            className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink hover:bg-paper-sunk"
+            onClick={toggleEnabled}
+            disabled={pending}
+            className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
           >
-            Edit brief
+            {pending && !editing
+              ? "Saving…"
+              : persona.enabled
+                ? "Disable"
+                : "Enable"}
           </button>
-        )}
 
-        <button
-          type="button"
-          disabled
-          title="Coming soon"
-          className="ml-auto rounded-control bg-paper-sunk px-2.5 py-1.5 text-[13px] font-medium text-ink-3"
-        >
-          Regenerate
-        </button>
-      </div>
+          {editing ? (
+            <>
+              <button
+                type="button"
+                onClick={saveEdit}
+                disabled={pending}
+                className="rounded-control bg-accent px-2.5 py-1.5 text-[13px] font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+              >
+                {pending ? "Saving…" : "Save"}
+              </button>
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={pending}
+                className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={startEdit}
+              disabled={pending}
+              className="rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
+            >
+              Edit brief
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled
+            title="Coming soon"
+            className="ml-auto rounded-control bg-paper-sunk px-2.5 py-1.5 text-[13px] font-medium text-ink-3"
+          >
+            Regenerate
+          </button>
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -195,7 +292,9 @@ function Pill({
   const color =
     tone === "pass" ? "text-pass" : tone === "warn" ? "text-warn" : "text-ink-2";
   return (
-    <span className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium tabular-nums ${color}`}>
+    <span
+      className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium tabular-nums ${color}`}
+    >
       {children}
     </span>
   );

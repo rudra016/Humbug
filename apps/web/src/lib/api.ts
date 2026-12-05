@@ -24,6 +24,14 @@ export async function apiPost<T>(path: string, body: unknown): Promise<ApiResult
   });
 }
 
+export async function apiPatch<T>(path: string, body: unknown): Promise<ApiResult<T>> {
+  return apiFetch<T>(path, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
 async function apiFetch<T>(
   path: string,
   init: RequestInit,

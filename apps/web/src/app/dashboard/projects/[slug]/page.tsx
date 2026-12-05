@@ -2,6 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adapterLabel, apiGet, type Me, type Project } from "@/lib/api";
+import { normalizePersona, type PersonaList } from "@/lib/persona-types";
+import { PersonasSection } from "./personas-section";
 import { TestConnection } from "./test-connection";
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -16,9 +18,10 @@ export default function ProjectPage({ params }: PageProps) {
 
 async function ProjectBody({ params }: PageProps) {
   const { slug } = await params;
-  const [projectRes, meRes] = await Promise.all([
+  const [projectRes, meRes, personasRes] = await Promise.all([
     apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
     apiGet<Me>("/v1/me"),
+    apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
   ]);
 
   if (!projectRes.ok) {
@@ -38,6 +41,12 @@ async function ProjectBody({ params }: PageProps) {
   const cfg = project.bot_config;
   const role = meRes.ok ? meRes.data.workspace?.role : undefined;
   const canWrite = role === "owner" || role === "admin" || role === "member";
+  const personas = personasRes.ok
+    ? personasRes.data.personas.map(normalizePersona)
+    : [];
+  const personasError = personasRes.ok
+    ? undefined
+    : personasRes.error || "Couldn’t load personas.";
 
   return (
     <>
@@ -65,6 +74,13 @@ async function ProjectBody({ params }: PageProps) {
       </section>
 
       <TestConnection slug={project.slug} canWrite={canWrite} />
+
+      <PersonasSection
+        slug={project.slug}
+        initial={personas}
+        canWrite={canWrite}
+        loadError={personasError}
+      />
     </>
   );
 }
