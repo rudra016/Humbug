@@ -78,6 +78,49 @@ export type ProviderKeyCheck =
   | { ok: true; models: string[] }
   | { ok: false; error: string };
 
+/** GET /v1/models — docs/api.md Models */
+export type OfferedModel = {
+  family: string;
+  model: string;
+  /** Workspace can run it now (own key or platform). */
+  key: boolean;
+  default: boolean;
+  local?: boolean;
+};
+
+export type ModelsResponse = {
+  plan: string;
+  separation: "none" | "model" | "maker" | string;
+  caller: OfferedModel[];
+  validator: OfferedModel[];
+  analysis: OfferedModel[];
+};
+
+/** Encode family+model for a single <select> value. */
+export function modelChoiceValue(m: Pick<OfferedModel, "family" | "model">): string {
+  return `${m.family}::${m.model}`;
+}
+
+export function parseModelChoice(
+  value: string,
+): { family: string; model: string } | null {
+  const i = value.indexOf("::");
+  if (i <= 0) return null;
+  const family = value.slice(0, i).trim();
+  const model = value.slice(i + 2).trim();
+  if (!family || !model) return null;
+  return { family, model };
+}
+
+export function modelChoiceLabel(m: OfferedModel): string {
+  const fam =
+    PROVIDERS.find((p) => p.id === m.family)?.label ?? m.family;
+  const bits = [`${fam} · ${m.model}`];
+  if (!m.key) bits.push("(no key)");
+  if (m.local) bits.push("(local)");
+  return bits.join(" ");
+}
+
 /** GET /v1/usage — docs/api.md Plans and usage */
 export type KeySource = "workspace" | "platform";
 

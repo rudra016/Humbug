@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
-import type { CheckResult } from "@/lib/api-types";
+import { parseModelChoice, type CheckResult } from "@/lib/api-types";
 import { normalizePersona, type Persona, type PersonaList } from "@/lib/persona-types";
 import type { Round, RunSummary } from "@/lib/round-types";
 
@@ -141,10 +141,8 @@ export type CreateRoundState = {
   values?: {
     label?: string;
     repeats?: string;
-    family?: string;
-    model?: string;
-    validator_family?: string;
-    validator_model?: string;
+    caller?: string;
+    validator?: string;
   };
 };
 
@@ -155,34 +153,45 @@ export async function createRound(
   const slug = String(formData.get("slug") ?? "").trim();
   const label = String(formData.get("label") ?? "").trim();
   const repeatsRaw = String(formData.get("repeats") ?? "3").trim();
-  const family = String(formData.get("family") ?? "").trim();
-  const model = String(formData.get("model") ?? "").trim();
-  const validatorFamily = String(formData.get("validator_family") ?? "").trim();
-  const validatorModel = String(formData.get("validator_model") ?? "").trim();
+  const callerRaw = String(formData.get("caller") ?? "").trim();
+  const validatorRaw = String(formData.get("validator") ?? "").trim();
   const values = {
     label,
     repeats: repeatsRaw,
-    family,
-    model,
-    validator_family: validatorFamily,
-    validator_model: validatorModel,
+    caller: callerRaw,
+    validator: validatorRaw,
   };
 
   if (!slug) {
     return { error: "Missing project.", values };
   }
 
+  const caller = parseModelChoice(callerRaw);
+  if (!caller) {
+    return {
+      error: "Pick a caller model.",
+      fields: { caller: "Pick a caller model." },
+      values,
+    };
+  }
+
   const repeats = Number(repeatsRaw);
   const body: Record<string, unknown> = {
-    caller: { family, ...(model ? { model } : {}) },
+    caller: { family: caller.family, model: caller.model },
   };
   if (label) body.label = label;
   if (Number.isFinite(repeats)) body.repeats = repeats;
-  if (validatorFamily) {
-    body.validator = {
-      family: validatorFamily,
-      ...(validatorModel ? { model: validatorModel } : {}),
-    };
+
+  if (validatorRaw) {
+    const validator = parseModelChoice(validatorRaw);
+    if (!validator) {
+      return {
+        error: "Pick a validator model.",
+        fields: { validator: "Pick a validator model." },
+        values,
+      };
+    }
+    body.validator = { family: validator.family, model: validator.model };
   }
 
   const res = await apiPost<Round>(

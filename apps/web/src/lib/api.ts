@@ -87,6 +87,8 @@ export type {
   CheckResult,
   CheckStep,
   Me,
+  ModelsResponse,
+  OfferedModel,
   Project,
   ProjectList,
   ProviderId,
@@ -95,4 +97,10 @@ export type {
   UsageRow,
   UsageSummary,
 } from "@/lib/api-types";
-export { adapterLabel, PROVIDERS } from "@/lib/api-types";
+export {
+  adapterLabel,
+  modelChoiceLabel,
+  modelChoiceValue,
+  parseModelChoice,
+  PROVIDERS,
+} from "@/lib/api-types";

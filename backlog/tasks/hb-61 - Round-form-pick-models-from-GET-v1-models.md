@@ -1,10 +1,11 @@
 ---
 id: HB-61
 title: 'Round form: pick models from GET /v1/models'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T14:40:10Z'
+updated_date: '2026-12-05T14:44:24Z'
 labels:
   - web
 dependencies:
@@ -23,7 +24,21 @@ Expected: read GET /v1/models (docs/api.md, Models) and offer the plan's caller 
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed. Wiring round form to GET /v1/models; drop family filter and free-text model fields.
+
+Round form now loads GET /v1/models: caller/validator selects with family+model, defaults preselected, no-key options disabled, free-text model fields and family filter removed. API fields.validator shown as-is. Verified make check; project page compiles.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Round form picks caller/validator from GET /v1/models (plan scheme). Dropped family filter and free-text models. Verified with make check.
+<!-- SECTION:FINAL_SUMMARY:END -->

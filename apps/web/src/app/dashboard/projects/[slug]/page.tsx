@@ -10,8 +10,8 @@ import {
   apiGet,
   PROVIDERS,
   type Me,
+  type ModelsResponse,
   type Project,
-  type ProviderId,
   type ProviderKeyList,
 } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
@@ -34,7 +34,7 @@ export default function ProjectPage({ params }: PageProps) {
 
 async function ProjectBody({ params }: PageProps) {
   const { slug } = await params;
-  const [projectRes, meRes, personasRes, roundsRes, keysRes, analysisRes] =
+  const [projectRes, meRes, personasRes, roundsRes, keysRes, analysisRes, modelsRes] =
     await Promise.all([
       apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
       apiGet<Me>("/v1/me"),
@@ -42,6 +42,7 @@ async function ProjectBody({ params }: PageProps) {
       apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
       apiGet<ProviderKeyList>("/v1/provider-keys"),
       apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
+      apiGet<ModelsResponse>("/v1/models"),
     ]);
 
   if (!projectRes.ok) {
@@ -80,11 +81,10 @@ async function ProjectBody({ params }: PageProps) {
     ? undefined
     : roundsRes.error || "Couldn’t load rounds.";
   const keys = keysRes.ok ? keysRes.data.keys : [];
-  const families = keys
-    .map((k) => k.provider)
-    .filter((p): p is ProviderId =>
-      p === "anthropic" || p === "openai" || p === "gemini" || p === "groq",
-    );
+  const models = modelsRes.ok ? modelsRes.data : null;
+  const modelsError = modelsRes.ok
+    ? undefined
+    : modelsRes.error || "Couldn’t load models for this plan.";
   const recent = rounds.slice(0, 5);
 
   return (
@@ -121,7 +121,8 @@ async function ProjectBody({ params }: PageProps) {
               slug={project.slug}
               initial={rounds}
               canWrite={canWrite}
-              families={families}
+              models={models}
+              modelsError={modelsError}
               loadError={roundsError}
             />
           </div>

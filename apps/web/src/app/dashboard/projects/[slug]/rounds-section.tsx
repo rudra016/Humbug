@@ -1,13 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, type ComponentProps } from "react";
+import { useActionState, type ComponentProps, type ReactNode } from "react";
 import { StatusPill } from "@/components/status-pill";
-import type { ProviderId } from "@/lib/api-types";
+import {
+  modelChoiceLabel,
+  modelChoiceValue,
+  type ModelsResponse,
+  type OfferedModel,
+} from "@/lib/api-types";
 import type { Round } from "@/lib/round-types";
 import { createRound, type CreateRoundState } from "./actions";
-
-const PROVIDER_ORDER: ProviderId[] = ["anthropic", "openai", "gemini", "groq"];
 
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic",
@@ -16,22 +19,19 @@ const PROVIDER_LABEL: Record<string, string> = {
   groq: "Groq",
 };
 
-function orderedFamilies(families: ProviderId[]): ProviderId[] {
-  return PROVIDER_ORDER.filter((id) => families.includes(id));
-}
-
 export function RoundsSection({
   slug,
   initial,
   canWrite,
-  families,
+  models,
+  modelsError,
   loadError,
 }: {
   slug: string;
   initial: Round[];
   canWrite: boolean;
-  /** Provider families that have a key in this workspace. */
-  families: ProviderId[];
+  models: ModelsResponse | null;
+  modelsError?: string;
   loadError?: string;
 }) {
   return (
@@ -48,7 +48,7 @@ export function RoundsSection({
       ) : null}
 
       {canWrite ? (
-        <NewRoundForm slug={slug} families={families} />
+        <NewRoundForm slug={slug} models={models} modelsError={modelsError} />
       ) : (
         <p className="mt-4 text-sm text-ink-3">Ask a workspace member to start a round.</p>
       )}
@@ -105,20 +105,22 @@ export function RoundsSection({
   );
 }
 
-function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[] }) {
+function NewRoundForm({
+  slug,
+  models,
+  modelsError,
+}: {
+  slug: string;
+  models: ModelsResponse | null;
+  modelsError?: string;
+}) {
   const [state, action, pending] = useActionState(createRound, {} as CreateRoundState);
-  const available = orderedFamilies(families);
-  const defaultCaller = available[0] ?? "openai";
-  const [callerFamily, setCallerFamily] = useState<string>(
-    state.values?.family ?? defaultCaller,
-  );
 
-  // Same family is allowed only for groq (different model makers on one key).
-  const validatorChoices = available.filter(
-    (id) => id !== callerFamily || (callerFamily === "groq" && id === "groq"),
-  );
-  const defaultValidator = validatorChoices.find((id) => id !== callerFamily) ?? validatorChoices[0] ?? "";
-  const onlyOneKey = available.length === 1 && available[0] !== "groq";
+  const callers = models?.caller ?? [];
+  const validators = models?.validator ?? [];
+  const defaultCaller = pickDefault(callers, state.values?.caller);
+  const defaultValidator = pickDefault(validators, state.values?.validator);
+  const canStart = Boolean(defaultCaller && callers.some((m) => m.key));
 
   return (
     <form
@@ -146,102 +148,46 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
           error={state.fields?.repeats}
         />
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor="round-family" className="block text-sm font-medium text-ink">
-              Caller
-            </label>
-            {available.length === 0 ? (
-              <p className="mt-1.5 text-sm text-ink-2">
-                Add a provider key in{" "}
-                <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
-                  Settings
-                </Link>{" "}
-                before starting a round.
-              </p>
-            ) : (
-              <select
-                id="round-family"
-                name="family"
-                value={callerFamily}
-                onChange={(e) => setCallerFamily(e.target.value)}
-                className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
-              >
-                {available.map((id) => (
-                  <option key={id} value={id}>
-                    {PROVIDER_LABEL[id] ?? id}
-                  </option>
-                ))}
-              </select>
-            )}
-            {state.fields?.caller ? (
-              <p className="mt-1.5 text-sm text-fail" role="alert">
-                {state.fields.caller}
-              </p>
-            ) : null}
-          </div>
+        {modelsError ? (
+          <p className="text-sm text-fail" role="alert">
+            {modelsError}
+          </p>
+        ) : null}
 
-          <div>
-            <label htmlFor="round-validator" className="block text-sm font-medium text-ink">
-              Validator
-            </label>
-            {onlyOneKey ? (
-              <p className="mt-1.5 text-sm text-ink-2">
-                Scoring needs a key for a second provider. Add one in{" "}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ModelSelect
+            id="round-caller"
+            label="Caller"
+            name="caller"
+            options={callers}
+            defaultValue={defaultCaller}
+            error={state.fields?.caller}
+            empty={
+              <>
+                No caller models for this plan. Add a provider key in{" "}
                 <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
                   Settings
                 </Link>
                 .
-              </p>
-            ) : validatorChoices.length > 0 ? (
-              <select
-                id="round-validator"
-                name="validator_family"
-                defaultValue={state.values?.validator_family ?? defaultValidator}
-                key={`validator-${callerFamily}`}
-                className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
-              >
-                {validatorChoices.map((id) => (
-                  <option key={id} value={id}>
-                    {PROVIDER_LABEL[id] ?? id}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <p className="mt-1.5 text-sm text-ink-3">Pick a caller first.</p>
-            )}
-            {state.fields?.validator ? (
-              <p className="mt-1.5 text-sm text-fail" role="alert">
-                {state.fields.validator}
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field
-            label="Caller model"
-            name="model"
-            placeholder={
-              callerFamily === "groq"
-                ? "openai/gpt-oss-20b"
-                : "Optional (required for Gemini)"
+              </>
             }
-            defaultValue={state.values?.model}
-            error={state.fields?.model}
-            className="font-mono"
           />
-          <Field
-            label="Validator model"
-            name="validator_model"
-            placeholder={
-              callerFamily === "groq" || defaultValidator === "groq"
-                ? "qwen/qwen3.8-27b"
-                : "Optional (required for Gemini)"
+          <ModelSelect
+            id="round-validator"
+            label="Validator"
+            name="validator"
+            options={validators}
+            defaultValue={defaultValidator}
+            error={state.fields?.validator}
+            empty={
+              <>
+                No validator models for this plan. Add a provider key in{" "}
+                <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
+                  Settings
+                </Link>
+                .
+              </>
             }
-            defaultValue={state.values?.validator_model}
-            disabled={onlyOneKey}
-            className="font-mono"
           />
         </div>
 
@@ -265,13 +211,86 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
 
       <button
         type="submit"
-        disabled={pending || available.length === 0}
+        disabled={pending || !canStart}
         className="mt-4 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
       >
         {pending ? "Starting…" : "Start round"}
       </button>
     </form>
   );
+}
+
+function ModelSelect({
+  id,
+  label,
+  name,
+  options,
+  defaultValue,
+  error,
+  empty,
+}: {
+  id: string;
+  label: string;
+  name: string;
+  options: OfferedModel[];
+  defaultValue?: string;
+  error?: string;
+  empty: ReactNode;
+}) {
+  if (options.length === 0) {
+    return (
+      <div>
+        <p className="block text-sm font-medium text-ink">{label}</p>
+        <p className="mt-1.5 text-sm text-ink-2">{empty}</p>
+        {error ? (
+          <p className="mt-1.5 text-sm text-fail" role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
+  const usableDefault =
+    defaultValue && options.some((m) => modelChoiceValue(m) === defaultValue && m.key)
+      ? defaultValue
+      : modelChoiceValue(options.find((m) => m.default && m.key) ?? options.find((m) => m.key) ?? options[0]);
+
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
+        {label}
+      </label>
+      <select
+        id={id}
+        name={name}
+        defaultValue={usableDefault}
+        className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 font-mono text-sm text-ink outline-none focus:border-line-strong"
+      >
+        {options.map((m) => {
+          const value = modelChoiceValue(m);
+          return (
+            <option key={value} value={value} disabled={!m.key}>
+              {modelChoiceLabel(m)}
+            </option>
+          );
+        })}
+      </select>
+      {error ? (
+        <p className="mt-1.5 text-sm text-fail" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function pickDefault(options: OfferedModel[], preferred?: string): string | undefined {
+  if (preferred && options.some((m) => modelChoiceValue(m) === preferred)) {
+    return preferred;
+  }
+  const def = options.find((m) => m.default && m.key) ?? options.find((m) => m.key);
+  return def ? modelChoiceValue(def) : undefined;
 }
 
 function Field({
