@@ -39,9 +39,15 @@ export function TranscriptViewer({
   const scored = scores.length > 0;
   const findingsByTurn = indexFindings(scores, run.repeat_index);
 
+  // Desktop: the conversation on the left at a readable width, run details and
+  // scores in a sticky column on the right. Phones: details first, then the
+  // conversation, one column.
   return (
-    <article className="overflow-hidden rounded-card border border-line bg-card p-5 shadow-hairline">
-      <header>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)] lg:items-start lg:gap-8">
+      <aside
+        aria-label="Run details"
+        className="min-w-0 rounded-card border border-line bg-card p-5 shadow-hairline lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
+      >
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="font-display text-lg font-semibold tracking-tight">{run.persona.name}</h2>
           <StatusPill status={run.status} />
@@ -64,66 +70,71 @@ export function TranscriptViewer({
             {run.error}
           </p>
         ) : null}
-      </header>
+      </aside>
 
-      <ol className="mt-5 space-y-4">
-        {run.transcript.length === 0 ? (
-          <li className="rounded-card border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
-            No turns yet.
-          </li>
-        ) : (
-          run.transcript.map((turn, i) => {
-            const findings = findingsByTurn.get(i) ?? [];
-            const marked = findings.length > 0;
-            return (
-              <li
-                id={`turn-${i}`}
-                key={`${run.id}-${i}`}
-                className={`scroll-mt-24 rounded-control px-1 py-1 ${marked ? "bg-accent-wash/50" : ""}`}
-              >
-                {turn.role === "persona" ? (
-                  <div className="flex gap-3">
-                    <div className="shrink-0 pt-0.5">
-                      <PersonaFace
-                        persona={run.persona.face}
-                        size={40}
-                        aria-label={run.persona.name}
-                      />
+      <article
+        aria-label="Conversation"
+        className="min-w-0 overflow-hidden rounded-card border border-line bg-card p-5 shadow-hairline lg:col-start-1 lg:row-start-1"
+      >
+        <ol className="space-y-4">
+          {run.transcript.length === 0 ? (
+            <li className="rounded-card border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
+              No turns yet.
+            </li>
+          ) : (
+            run.transcript.map((turn, i) => {
+              const findings = findingsByTurn.get(i) ?? [];
+              const marked = findings.length > 0;
+              return (
+                <li
+                  id={`turn-${i}`}
+                  key={`${run.id}-${i}`}
+                  className={`scroll-mt-24 rounded-control px-1 py-1 ${marked ? "bg-accent-wash/50" : ""}`}
+                >
+                  {turn.role === "persona" ? (
+                    <div className="flex gap-3">
+                      <div className="shrink-0 pt-0.5">
+                        <PersonaFace
+                          persona={run.persona.face}
+                          size={40}
+                          aria-label={run.persona.name}
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-medium text-ink-3">{run.persona.name}</p>
+                        <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
+                        <TurnMeta at={turn.at} />
+                      </div>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-medium text-ink-3">{run.persona.name}</p>
-                      <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
-                      <TurnMeta at={turn.at} />
+                  ) : (
+                    <div className="flex gap-3">
+                      <div className="shrink-0 pt-0.5">
+                        <BotFace size={40} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[12px] font-medium text-ink-3">Bot</p>
+                        <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
+                        <TurnMeta at={turn.at} latencyMs={turn.latency_ms} />
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="flex gap-3">
-                    <div className="shrink-0 pt-0.5">
-                      <BotFace size={40} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[12px] font-medium text-ink-3">Bot</p>
-                      <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
-                      <TurnMeta at={turn.at} latencyMs={turn.latency_ms} />
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                {findings.length > 0 ? (
-                  <ul className="mt-2 space-y-1.5 pl-[52px]" aria-label="Findings">
-                    {findings.map((f, fi) => (
-                      <li key={`${f.validator}-${i}-${fi}`}>
-                        <FindingNote finding={f.finding} label={SCORE_LABEL[f.validator]} />
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </li>
-            );
-          })
-        )}
-      </ol>
-    </article>
+                  {findings.length > 0 ? (
+                    <ul className="mt-2 space-y-1.5 pl-[52px]" aria-label="Findings">
+                      {findings.map((f, fi) => (
+                        <li key={`${f.validator}-${i}-${fi}`}>
+                          <FindingNote finding={f.finding} label={SCORE_LABEL[f.validator]} />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              );
+            })
+          )}
+        </ol>
+      </article>
+    </div>
   );
 }
 
@@ -164,7 +175,7 @@ function ScoresBlock({
           {s.validator === "same_actions" && s.evidence.runs && s.evidence.runs.length > 0 ? (
             <div className="mt-2">
               <p className="text-[12px] font-medium text-ink-3">By repeat</p>
-              <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
+              <ul className="mt-1.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {s.evidence.runs.map((r) => (
                   <li
                     key={r.run_id}

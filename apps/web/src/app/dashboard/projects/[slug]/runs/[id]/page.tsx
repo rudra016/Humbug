@@ -81,7 +81,7 @@ async function RunBody({ params, searchParams }: PageProps) {
         </div>
       ) : null}
 
-      <div className="mt-8 max-w-2xl">
+      <div className="mt-8">
         {live && roundId ? (
           <LiveTranscript slug={slug} roundId={roundId} initial={safeView} />
         ) : (
