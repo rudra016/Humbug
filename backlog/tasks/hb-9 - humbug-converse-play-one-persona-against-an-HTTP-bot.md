@@ -5,7 +5,7 @@ status: To Do
 assignee:
   - '@claude'
 created_date: '2026-12-05T11:15:11Z'
-updated_date: '2026-12-05T11:17:30Z'
+updated_date: '2026-12-05T11:30:18Z'
 labels:
   - runner
 dependencies:
@@ -35,3 +35,9 @@ Week 2 milestone from plan.md: a CLI command that runs one conversation locally 
 - [ ] #2 Implementation notes say what changed and how it was verified
 - [ ] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Transcript contract shared with hb-11 (web): runs.transcript is an array of { role: "persona"|"bot", text, at: ISO time, latency_ms? (bot turns) }. --out JSON must use this shape.
+<!-- SECTION:NOTES:END -->
