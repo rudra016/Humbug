@@ -6,10 +6,7 @@ import { TRANSCRIPT_FIXTURES } from "@/lib/fixtures/transcripts";
 export default function DevTranscriptPage() {
   return (
     <main className="mx-auto max-w-3xl px-5 py-8 pb-14">
-      <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-3">
-        Dev · transcript viewer
-      </p>
-      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">
+      <h1 className="font-display text-4xl font-semibold tracking-tight">
         One run, faces speaking
       </h1>
       <p className="mt-3 max-w-[66ch] text-ink-2">
@@ -20,19 +17,29 @@ export default function DevTranscriptPage() {
       <div className="mt-10 space-y-8">
         {TRANSCRIPT_FIXTURES.map((view) => (
           <section key={view.run.id}>
-            <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.12em] text-ink-3">
-              Fixture · {view.run.status}
-              {view.scores.some((s) => s.verdict === "FAIL") ? " · failing" : ""}
-              {view.run.status === "done" &&
-              view.scores.length > 0 &&
-              !view.scores.some((s) => s.verdict === "FAIL" || (s.value != null && s.value < 3))
-                ? " · passing"
-                : ""}
-            </p>
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <h2 className="text-[15px] font-medium text-ink">
+                {view.run.persona.name}
+                <span className="font-normal text-ink-3">
+                  {" "}
+                  · {fixtureQualifier(view)}
+                </span>
+              </h2>
+            </div>
             <TranscriptViewer view={view} />
           </section>
         ))}
       </div>
     </main>
   );
+}
+
+function fixtureQualifier(view: (typeof TRANSCRIPT_FIXTURES)[number]): string {
+  if (view.run.status === "done") {
+    const failing =
+      view.scores.some((s) => s.verdict === "FAIL") ||
+      view.scores.some((s) => s.value != null && s.value < 3);
+    return failing ? "failing fixture" : "passing fixture";
+  }
+  return `${view.run.status} fixture`;
 }

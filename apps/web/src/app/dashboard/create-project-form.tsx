@@ -10,8 +10,7 @@ export function CreateProjectForm() {
 
   return (
     <form action={action} className="mt-8 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
-      <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-3">New project</p>
-      <h2 className="mt-2 font-display text-xl font-semibold tracking-tight">
+      <h2 className="font-display text-xl font-semibold tracking-tight">
         Point Humbug at a bot
       </h2>
       <p className="mt-2 text-sm text-ink-2">

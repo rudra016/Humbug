@@ -10,33 +10,33 @@ const VALIDATOR_LABEL: Record<ValidatorId, string> = {
   plain_language: "Plain language",
 };
 
+const STATUS_LABEL: Record<string, string> = {
+  queued: "Queued",
+  running: "Running",
+  done: "Done",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
 export function TranscriptViewer({ view }: { view: RunView }) {
   const { run, scores } = view;
   const evidenceByTurn = indexEvidence(scores);
 
   return (
-    <article className="overflow-hidden rounded-card border border-line bg-card shadow-hairline">
-      <header className="border-b border-line px-4 py-3">
+    <article className="overflow-hidden rounded-card border border-line bg-card p-5 shadow-hairline">
+      <header>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <h2 className="font-display text-lg font-semibold tracking-tight">{run.persona.name}</h2>
-          <span className="font-mono text-[12px] text-ink-3">
-            {run.id} · repeat {run.repeat_index}
-          </span>
           <StatusPill status={run.status} />
+          <span className="font-mono text-[12px] text-ink-3">{run.id}</span>
+          <span className="text-[12px] tabular-nums text-ink-3">repeat {run.repeat_index}</span>
         </div>
 
-        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[12px] text-ink-3">
-          <div>
-            <dt className="inline">tokens </dt>
-            <dd className="inline text-ink-2">
-              {run.input_tokens}/{run.output_tokens}
-            </dd>
-          </div>
-          <div>
-            <dt className="inline">cost </dt>
-            <dd className="inline text-ink-2">{formatCost(run.cost_microusd)}</dd>
-          </div>
-        </dl>
+        <p className="mt-2 text-[13px] tabular-nums text-ink-3">
+          tokens {run.input_tokens} / {run.output_tokens}
+          <span className="text-ink-3"> · </span>
+          cost {formatCost(run.cost_microusd)}
+        </p>
 
         {run.status === "done" && scores.length > 0 ? (
           <ScoresRow scores={scores} />
@@ -47,15 +47,17 @@ export function TranscriptViewer({ view }: { view: RunView }) {
         ) : null}
 
         {run.status === "failed" && run.error ? (
-          <p className="mt-3 font-mono text-[13px] text-fail" role="alert">
+          <p className="mt-3 text-[13px] text-fail" role="alert">
             {run.error}
           </p>
         ) : null}
       </header>
 
-      <ol className="divide-y divide-line">
+      <ol className="mt-5 space-y-4">
         {run.transcript.length === 0 ? (
-          <li className="px-4 py-6 text-sm text-ink-3">No turns yet.</li>
+          <li className="rounded-card border border-dashed border-line px-4 py-6 text-center text-sm text-ink-3">
+            No turns yet.
+          </li>
         ) : (
           run.transcript.map((turn, i) => {
             const marks = evidenceByTurn.get(i) ?? [];
@@ -63,7 +65,7 @@ export function TranscriptViewer({ view }: { view: RunView }) {
             return (
               <li
                 key={`${run.id}-${i}`}
-                className={`px-4 py-3 ${marked ? "bg-accent-wash/40" : ""}`}
+                className={`rounded-control px-1 py-1 ${marked ? "bg-accent-wash/50" : ""}`}
               >
                 {turn.role === "persona" ? (
                   <div className="flex gap-3">
@@ -92,9 +94,11 @@ export function TranscriptViewer({ view }: { view: RunView }) {
                   s.evidence.quote ? (
                     <blockquote
                       key={`${s.validator}-${i}`}
-                      className="mt-2 border-l-2 border-line-strong pl-3 font-mono text-[12px] leading-snug text-ink-2"
+                      className="mt-2 border-l-2 border-line-strong pl-3 text-[13px] leading-snug text-ink-2"
                     >
-                      <span className={verdictClass(s.verdict)}>{scoreLabel(s)}</span>
+                      <span className={`font-medium ${verdictClass(s.verdict)}`}>
+                        {scoreLabel(s)}
+                      </span>
                       <span className="text-ink-3"> · </span>“{s.evidence.quote}”
                     </blockquote>
                   ) : null,
@@ -110,15 +114,15 @@ export function TranscriptViewer({ view }: { view: RunView }) {
 
 function ScoresRow({ scores }: { scores: Score[] }) {
   return (
-    <ul className="mt-3 flex flex-wrap gap-2" aria-label="Scores">
+    <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Scores">
       {scores.map((s) => (
         <li
           key={s.validator}
           title={s.reason}
-          className="rounded-control border border-line bg-paper px-2 py-1 font-mono text-[12px]"
+          className="rounded-control bg-paper-sunk px-2 py-1 text-[12px] font-medium"
         >
           <span className="text-ink-3">{VALIDATOR_LABEL[s.validator]} </span>
-          <span className={verdictClass(s.verdict)}>{scoreLabel(s)}</span>
+          <span className={`tabular-nums ${verdictClass(s.verdict)}`}>{scoreLabel(s)}</span>
         </li>
       ))}
     </ul>
@@ -127,7 +131,10 @@ function ScoresRow({ scores }: { scores: Score[] }) {
 
 function scoreLabel(s: Score): string {
   if (s.value != null) return String(s.value);
-  if (s.verdict) return s.verdict;
+  if (s.verdict === "PASS") return "Pass";
+  if (s.verdict === "FAIL") return "Fail";
+  if (s.verdict === "SAME") return "Same";
+  if (s.verdict === "DIFFERENT") return "Different";
   return "—";
 }
 
@@ -146,13 +153,17 @@ function StatusPill({ status }: { status: string }) {
         ? "text-fail"
         : status === "running"
           ? "text-warn"
-          : "text-ink-3";
-  return <span className={`font-mono text-[12px] uppercase tracking-wide ${tone}`}>{status}</span>;
+          : "text-ink-2";
+  return (
+    <span className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium ${tone}`}>
+      {STATUS_LABEL[status] ?? status}
+    </span>
+  );
 }
 
 function TurnMeta({ at, latencyMs }: { at: string; latencyMs?: number }) {
   return (
-    <p className="mt-1 font-mono text-[11px] text-ink-3">
+    <p className="mt-1 text-[12px] tabular-nums text-ink-3">
       {formatTime(at)}
       {latencyMs != null ? ` · ${latencyMs}ms` : null}
     </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { PersonaFace } from "@humbug/faces";
 import type { Persona } from "@/lib/persona-types";
 
@@ -75,7 +75,7 @@ function PersonaReviewCard({
 
   return (
     <article
-      className={`flex h-full flex-col rounded-card border border-line bg-card p-4 shadow-hairline ${
+      className={`flex h-full flex-col rounded-card border border-line bg-card p-5 shadow-hairline ${
         persona.enabled ? "" : "opacity-70"
       }`}
     >
@@ -87,20 +87,20 @@ function PersonaReviewCard({
           <h2 className="font-display text-lg font-semibold tracking-tight leading-snug">
             {persona.name}
           </h2>
-          <p className="mt-0.5 font-mono text-[12px] text-ink-3">{persona.archetype}</p>
-          <p className="mt-1 font-mono text-[11px] text-ink-3">
-            v{persona.current_version}
-            <span className="text-ink-3"> · </span>
-            <span className={persona.version.source === "edited" ? "text-warn" : "text-ink-2"}>
-              {persona.version.source}
-            </span>
-            <span className="text-ink-3"> · </span>
-            {persona.enabled ? "enabled" : "disabled"}
-          </p>
+          <p className="mt-0.5 text-[13px] text-ink-3">{persona.archetype.replaceAll("_", " ")}</p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <Pill>v{persona.current_version}</Pill>
+            <Pill tone={persona.version.source === "edited" ? "warn" : undefined}>
+              {persona.version.source === "edited" ? "Edited" : "Generated"}
+            </Pill>
+            <Pill tone={persona.enabled ? "pass" : undefined}>
+              {persona.enabled ? "Enabled" : "Disabled"}
+            </Pill>
+          </div>
         </div>
       </div>
 
-      <div className="mt-3 flex-1">
+      <div className="mt-4 flex-1">
         {editing ? (
           <textarea
             value={draft}
@@ -136,7 +136,7 @@ function PersonaReviewCard({
         </ul>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+      <div className="mt-5 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={toggleEnabled}
@@ -175,12 +175,28 @@ function PersonaReviewCard({
         <button
           type="button"
           disabled
-          title="coming soon"
-          className="ml-auto rounded-control border border-line bg-paper px-2.5 py-1.5 text-[13px] text-ink-3 opacity-60"
+          title="Coming soon"
+          className="ml-auto rounded-control bg-paper-sunk px-2.5 py-1.5 text-[13px] font-medium text-ink-3"
         >
           Regenerate
         </button>
       </div>
     </article>
+  );
+}
+
+function Pill({
+  children,
+  tone,
+}: {
+  children: ReactNode;
+  tone?: "pass" | "warn";
+}) {
+  const color =
+    tone === "pass" ? "text-pass" : tone === "warn" ? "text-warn" : "text-ink-2";
+  return (
+    <span className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium tabular-nums ${color}`}>
+      {children}
+    </span>
   );
 }

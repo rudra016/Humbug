@@ -7,8 +7,7 @@ import { CreateProjectForm } from "./create-project-form";
 export default function DashboardPage() {
   return (
     <>
-      <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-3">Dashboard</p>
-      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Projects</h1>
+      <h1 className="font-display text-3xl font-semibold tracking-tight">Projects</h1>
 
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardBody />
@@ -124,18 +123,25 @@ function StatusCard({
   rows: [string, string][];
   tone?: "pass" | "fail";
 }) {
-  const dot = tone === "pass" ? "bg-pass" : tone === "fail" ? "bg-fail" : "bg-ink-3";
   return (
-    <section className="mt-10 max-w-xl rounded-card border border-line bg-card shadow-hairline">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-2.5 text-sm font-medium">
-        <span className={`size-1.5 rounded-full ${dot}`} />
-        {title}
+    <section className="mt-10 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
+      <div className="flex items-center gap-2">
+        <h2 className="text-[15px] font-medium text-ink">{title}</h2>
+        {tone ? (
+          <span
+            className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium ${
+              tone === "pass" ? "text-pass" : "text-fail"
+            }`}
+          >
+            {tone === "pass" ? "Connected" : "Failed"}
+          </span>
+        ) : null}
       </div>
-      <dl className="divide-y divide-line text-sm">
+      <dl className="mt-4 space-y-2.5 text-sm">
         {rows.map(([k, v]) => (
-          <div key={k} className="grid grid-cols-[120px_1fr] gap-4 px-4 py-2.5">
+          <div key={k} className="grid grid-cols-[100px_1fr] gap-3">
             <dt className="text-ink-3">{k}</dt>
-            <dd className="font-mono text-[13px] break-all">{v}</dd>
+            <dd className="break-all text-ink-2 tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>

@@ -25,7 +25,7 @@ async function ProjectBody({ params }: PageProps) {
         <p className="mt-6 text-ink-2">
           Couldn’t load this project{res.status ? ` (${res.status})` : ""}.
         </p>
-        <p className="mt-2 font-mono text-sm text-fail">{res.error}</p>
+        <p className="mt-2 text-sm text-fail">{res.error}</p>
       </>
     );
   }
@@ -36,13 +36,16 @@ async function ProjectBody({ params }: PageProps) {
   return (
     <>
       <BackLink />
-      <p className="mt-6 font-mono text-xs uppercase tracking-[0.14em] text-ink-3">Project</p>
-      <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">{project.name}</h1>
-      <p className="mt-2 font-mono text-sm text-ink-3">{project.slug}</p>
+      <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">{project.name}</h1>
+      <p className="mt-2 text-sm text-ink-2">
+        <span className="font-mono text-ink-3">{project.slug}</span>
+        <span className="text-ink-3"> · </span>
+        Read-only for now
+      </p>
 
-      <section className="mt-10 max-w-xl rounded-card border border-line bg-card shadow-hairline">
-        <div className="border-b border-line px-4 py-2.5 text-sm font-medium">Settings</div>
-        <dl className="divide-y divide-line text-sm">
+      <section className="mt-10 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
+        <h2 className="text-[15px] font-medium text-ink">Settings</h2>
+        <dl className="mt-4 space-y-2.5 text-sm">
           <Row label="Adapter" value={adapterLabel(cfg)} />
           {cfg.type === "http" || cfg.type === "chat_completions" ? (
             <Row label="Endpoint" value={String(cfg.url ?? "—")} mono />
@@ -50,12 +53,10 @@ async function ProjectBody({ params }: PageProps) {
           {cfg.type === "command" ? (
             <Row label="Command" value={String(cfg.command ?? "—")} mono />
           ) : null}
-          <Row label="Created" value={formatDate(project.created_at)} mono />
-          <Row label="Updated" value={formatDate(project.updated_at)} mono />
+          <Row label="Created" value={formatDate(project.created_at)} />
+          <Row label="Updated" value={formatDate(project.updated_at)} />
         </dl>
       </section>
-
-      <p className="mt-4 text-sm text-ink-3">Read-only for now. Editing comes later.</p>
     </>
   );
 }
@@ -87,9 +88,15 @@ function Row({
   mono?: boolean;
 }) {
   return (
-    <div className="grid grid-cols-[120px_1fr] gap-4 px-4 py-2.5">
+    <div className="grid grid-cols-[100px_1fr] gap-3">
       <dt className="text-ink-3">{label}</dt>
-      <dd className={mono ? "font-mono text-[13px] break-all" : "break-all"}>{value}</dd>
+      <dd
+        className={`break-all ${
+          mono ? "font-mono text-[13px] text-ink-2" : "tabular-nums text-ink-2"
+        }`}
+      >
+        {value}
+      </dd>
     </div>
   );
 }

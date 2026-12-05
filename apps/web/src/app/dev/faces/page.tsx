@@ -12,10 +12,7 @@ const SIZES: FaceSize[] = [156, 72, 40];
 export default function DevFacesPage() {
   return (
     <main className="mx-auto max-w-[1180px] px-5 py-8 pb-14">
-      <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-3">
-        Dev · persona faces
-      </p>
-      <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight">
+      <h1 className="font-display text-4xl font-semibold tracking-tight">
         Four faces, three sizes
       </h1>
       <p className="mt-3 max-w-[66ch] text-ink-2">
@@ -29,13 +26,13 @@ export default function DevFacesPage() {
           return (
             <article
               key={id}
-              className="flex flex-col items-stretch gap-3 rounded-card border border-line bg-card p-3.5 shadow-hairline"
+              className="flex flex-col items-stretch gap-3 rounded-card border border-line bg-card p-4 shadow-hairline"
             >
               <div className="rounded-[14px] bg-[#f4efe4] px-2.5 py-3">
                 <div className="flex justify-center">
                   <PersonaFace persona={id} size={156} delay={i * 0.6} />
                 </div>
-                <div className="mt-3 flex items-end justify-center gap-7 border-t border-dashed border-line pt-3">
+                <div className="mt-3 flex items-end justify-center gap-7 pt-3">
                   {SIZES.slice(1).map((size) => (
                     <PersonaFace key={size} persona={id} size={size} delay={i * 0.6} />
                   ))}
