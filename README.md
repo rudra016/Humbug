@@ -37,8 +37,8 @@ All configuration lives in the repo-root `.env` (template: `.env.example`).
 ## Deploy
 
 - **Web**: Vercel, root directory `apps/web`. Set the Clerk keys and `NEXT_PUBLIC_API_URL`.
-- **API and worker**: Railway, or Azure Container Apps. Both use one image (`apps/api/Dockerfile`). API start command `/app/api`, worker `/app/worker`, pre-deploy `/app/migrate`. The worker must use `DATABASE_URL_UNPOOLED`.
+- **API and worker**: Railway, or Azure Container Apps. Both use one image (`docker build -f apps/api/Dockerfile .` from the repo root). API start command `/app/api`, worker `/app/worker`, pre-deploy `/app/migrate`. The worker must use `DATABASE_URL_UNPOOLED`.
 
 ## Layout
 
-`apps/web` Next.js · `apps/api` Go API, workers, migrations · `apps/runner` CLI and local runner · `prototypes/` locked face designs.
+`apps/web` Next.js · `apps/api` Go API, workers, migrations · `apps/runner` CLI and local runner · `packages/core` Go code shared by the API and runner · `prototypes/` locked face designs. Go is one module at the root: `github.com/rudra016/humbug`.

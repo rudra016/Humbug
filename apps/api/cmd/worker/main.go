@@ -12,9 +12,9 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
-	"humbug/api/internal/config"
-	"humbug/api/internal/db"
-	"humbug/api/internal/jobs"
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/jobs"
 )
 
 func main() {

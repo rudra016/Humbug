@@ -107,6 +107,7 @@ Tasks are markdown files in `backlog/tasks/` (ids `hb-1`, `hb-2`, …). Use the 
 - Server code calls the Go API through `src/lib/api.ts` (`apiGet`), which forwards the session token.
 
 **Go API** (`apps/api`): chi, pgx, River, goose and sqlc.
+- Go is **one module** at the repo root (`github.com/rudra016/humbug`). There is no `go.work`. Code shared by the API and the runner goes in `packages/core/...`; `apps/api/internal` cannot be imported by the runner.
 - SQL lives in `internal/store/queries/*.sql`. Run `make sqlc` after changing it, and never hand-edit the generated `internal/store/*.go`.
 - Migrations:
   - New file `internal/db/migrations/NNNNN_name.sql` with `-- +goose Up` and `-- +goose Down`.

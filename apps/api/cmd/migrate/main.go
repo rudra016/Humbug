@@ -7,8 +7,8 @@ import (
 	"log/slog"
 	"os"
 
-	"humbug/api/internal/config"
-	"humbug/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/db"
 )
 
 func main() {

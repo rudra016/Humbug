@@ -18,7 +18,7 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2/organization"
 	"github.com/clerk/clerk-sdk-go/v2/user"
 
-	"humbug/api/internal/store"
+	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
 // Principal is the signed-in person and their active workspace, if any.

@@ -12,10 +12,10 @@ import (
 
 	svix "github.com/svix/svix-webhooks/go"
 
-	"humbug/api/internal/auth"
-	"humbug/api/internal/config"
-	"humbug/api/internal/db"
-	"humbug/api/internal/store"
+	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
 // Needs a migrated database (make db-up migrate). Skips when none is reachable.

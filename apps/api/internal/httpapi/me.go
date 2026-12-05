@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"humbug/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/auth"
 )
 
 type meWorkspace struct {

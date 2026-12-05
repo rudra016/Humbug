@@ -178,13 +178,14 @@ persona-testing-platform/
   backlog/                          # Backlog.md tasks (hb-N), shared by Claude Code and Cursor
   scripts/dev.sh                    # local stack manager (make dev / dev-status / dev-restart)
   package.json                      # npm workspaces (apps/web, later packages/*)
-  go.work                           # apps/api + apps/runner
+  go.mod                            # one Go module: github.com/rudra016/humbug (api, runner, packages/core)
   prototypes/persona-faces.html     # locked visual reference
   apps/web/                         # Next.js 16 (App Router, Tailwind 4, Clerk v7)
   apps/api/                         # Go: cmd/api, cmd/worker (River), cmd/migrate
     internal/db/migrations/         # goose SQL migrations (schema from section 5)
     internal/store/                 # sqlc-generated queries (make sqlc)
   apps/runner/                      # Go CLI + local runner (open source), stub for now
+  packages/core/                    # Go code shared by api and runner (LLM layer, adapters)
   packages/faces/                   # next: face renderer (SVG) extracted from the prototype
   packages/sdk-ts/                  # later: TS SDK
   packages/validators/              # later: prompts, schemas, golden set

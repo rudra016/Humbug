@@ -10,8 +10,8 @@ import (
 	"github.com/clerk/clerk-sdk-go/v2"
 	svix "github.com/svix/svix-webhooks/go"
 
-	"humbug/api/internal/auth"
-	"humbug/api/internal/store"
+	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
 type clerkEvent struct {

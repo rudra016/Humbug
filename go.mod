@@ -1,4 +1,4 @@
-module humbug/api
+module github.com/rudra016/humbug
 
 go 1.27.3
 

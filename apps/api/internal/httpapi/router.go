@@ -13,9 +13,9 @@ import (
 	"github.com/go-chi/cors"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"humbug/api/internal/auth"
-	"humbug/api/internal/config"
-	"humbug/api/internal/store"
+	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
 type server struct {

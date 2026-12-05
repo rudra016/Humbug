@@ -1,0 +1,9 @@
+**/node_modules
+apps/web
+.next
+.logs
+.git
+.env
+.env.*
+backlog
+prototypes

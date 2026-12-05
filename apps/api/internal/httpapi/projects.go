@@ -15,8 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"humbug/api/internal/auth"
-	"humbug/api/internal/store"
+	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
 // Bot adapter types a project can use (plan.md section 4, "Bot adapters").

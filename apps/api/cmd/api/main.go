@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"humbug/api/internal/config"
-	"humbug/api/internal/db"
-	"humbug/api/internal/httpapi"
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/httpapi"
 )
 
 func main() {
