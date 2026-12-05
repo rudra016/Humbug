@@ -7,12 +7,13 @@ import type { ProviderId } from "@/lib/api-types";
 import type { Round } from "@/lib/round-types";
 import { createRound, type CreateRoundState } from "./actions";
 
-const PROVIDER_ORDER: ProviderId[] = ["anthropic", "openai", "gemini"];
+const PROVIDER_ORDER: ProviderId[] = ["anthropic", "openai", "gemini", "groq"];
 
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
+  groq: "Groq",
 };
 
 function orderedFamilies(families: ProviderId[]): ProviderId[] {
@@ -112,9 +113,12 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
     state.values?.family ?? defaultCaller,
   );
 
-  const validatorChoices = available.filter((id) => id !== callerFamily);
-  const defaultValidator = validatorChoices[0] ?? "";
-  const onlyOneKey = available.length === 1;
+  // Same family is allowed only for groq (different model makers on one key).
+  const validatorChoices = available.filter(
+    (id) => id !== callerFamily || (callerFamily === "groq" && id === "groq"),
+  );
+  const defaultValidator = validatorChoices.find((id) => id !== callerFamily) ?? validatorChoices[0] ?? "";
+  const onlyOneKey = available.length === 1 && available[0] !== "groq";
 
   return (
     <form
@@ -218,7 +222,11 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
           <Field
             label="Caller model"
             name="model"
-            placeholder="Optional (required for Gemini)"
+            placeholder={
+              callerFamily === "groq"
+                ? "openai/gpt-oss-20b"
+                : "Optional (required for Gemini)"
+            }
             defaultValue={state.values?.model}
             error={state.fields?.model}
             className="font-mono"
@@ -226,7 +234,11 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
           <Field
             label="Validator model"
             name="validator_model"
-            placeholder="Optional (required for Gemini)"
+            placeholder={
+              callerFamily === "groq" || defaultValidator === "groq"
+                ? "qwen/qwen3.8-27b"
+                : "Optional (required for Gemini)"
+            }
             defaultValue={state.values?.validator_model}
             disabled={onlyOneKey}
             className="font-mono"

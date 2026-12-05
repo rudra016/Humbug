@@ -82,7 +82,9 @@ async function ProjectBody({ params }: PageProps) {
   const keys = keysRes.ok ? keysRes.data.keys : [];
   const families = keys
     .map((k) => k.provider)
-    .filter((p): p is ProviderId => p === "anthropic" || p === "openai" || p === "gemini");
+    .filter((p): p is ProviderId =>
+      p === "anthropic" || p === "openai" || p === "gemini" || p === "groq",
+    );
   const recent = rounds.slice(0, 5);
 
   return (

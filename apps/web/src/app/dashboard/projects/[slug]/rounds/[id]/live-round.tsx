@@ -27,6 +27,7 @@ const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
+  groq: "Groq",
 };
 
 export function LiveRound({

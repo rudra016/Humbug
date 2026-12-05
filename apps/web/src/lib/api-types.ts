@@ -52,7 +52,7 @@ export function adapterLabel(config: BotConfig | null | undefined): string {
   return config.type;
 }
 
-export type ProviderId = "anthropic" | "openai" | "gemini";
+export type ProviderId = "anthropic" | "openai" | "gemini" | "groq";
 
 export type ProviderKey = {
   provider: ProviderId | string;
@@ -66,7 +66,17 @@ export const PROVIDERS: { id: ProviderId; label: string }[] = [
   { id: "anthropic", label: "Anthropic" },
   { id: "openai", label: "OpenAI" },
   { id: "gemini", label: "Gemini" },
+  { id: "groq", label: "Groq" },
 ];
+
+export function isProviderId(value: string): value is ProviderId {
+  return PROVIDERS.some((p) => p.id === value);
+}
+
+/** POST /v1/provider-keys/{provider}/check */
+export type ProviderKeyCheck =
+  | { ok: true; models: string[] }
+  | { ok: false; error: string };
 
 /** GET /v1/usage — docs/api.md Plans and usage */
 export type KeySource = "workspace" | "platform";

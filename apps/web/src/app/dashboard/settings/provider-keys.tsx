@@ -1,14 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Save, Trash2 } from "lucide-react";
+import { Save, Trash2, CircleCheck } from "lucide-react";
 import { ProviderIcon } from "@/components/provider-icon";
 import {
   PROVIDERS,
   type ProviderId,
   type ProviderKey,
 } from "@/lib/api-types";
-import { deleteProviderKey, putProviderKey } from "./actions";
+import { checkProviderKey, deleteProviderKey, putProviderKey } from "./actions";
 
 export function ProviderKeysPanel({
   initial,
@@ -89,6 +89,8 @@ function ProviderRow({
 }) {
   const [draft, setDraft] = useState("");
   const [pending, startTransition] = useTransition();
+  const [checkNote, setCheckNote] = useState<string | null>(null);
+  const [checkFail, setCheckFail] = useState(false);
 
   function save() {
     const key = draft.trim();
@@ -104,6 +106,7 @@ function ProviderRow({
         return;
       }
       setDraft("");
+      setCheckNote(null);
       onSaved(res.key);
     });
   }
@@ -117,7 +120,27 @@ function ProviderRow({
         return;
       }
       setDraft("");
+      setCheckNote(null);
       onRemoved();
+    });
+  }
+
+  function check() {
+    if (pending || !stored) return;
+    startTransition(async () => {
+      const res = await checkProviderKey(provider);
+      if (!res.ok) {
+        setCheckFail(true);
+        setCheckNote(res.error);
+        onError(null);
+        return;
+      }
+      setCheckFail(false);
+      const n = res.models.length;
+      setCheckNote(
+        n === 1 ? "Key works · 1 model available" : `Key works · ${n} models available`,
+      );
+      onError(null);
     });
   }
 
@@ -136,6 +159,14 @@ function ProviderRow({
           ) : (
             <p className="mt-0.5 text-[13px] text-ink-3">Not set</p>
           )}
+          {checkNote ? (
+            <p
+              className={`mt-1 text-[13px] ${checkFail ? "text-fail" : "text-pass"}`}
+              role={checkFail ? "alert" : "status"}
+            >
+              {checkNote}
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -167,15 +198,26 @@ function ProviderRow({
               {pending ? "Saving…" : stored ? "Replace" : "Save"}
             </button>
             {stored ? (
-              <button
-                type="button"
-                onClick={remove}
-                disabled={pending}
-                className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-2 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
-              >
-                <Trash2 className="size-3.5" aria-hidden />
-                Remove
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={check}
+                  disabled={pending}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-2 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
+                >
+                  <CircleCheck className="size-3.5" aria-hidden />
+                  Check key
+                </button>
+                <button
+                  type="button"
+                  onClick={remove}
+                  disabled={pending}
+                  className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-2 text-[13px] text-ink-2 hover:bg-paper-sunk disabled:opacity-60"
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                  Remove
+                </button>
+              </>
             ) : null}
           </div>
         </div>
