@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { apiPatch, apiPost } from "@/lib/api";
 import type { CheckResult } from "@/lib/api-types";
 import { normalizePersona, type Persona, type PersonaList } from "@/lib/persona-types";
@@ -144,8 +145,6 @@ export type CreateRoundState = {
     validator_family?: string;
     validator_model?: string;
   };
-  /** Set on success so the client can navigate. */
-  roundId?: string;
 };
 
 export async function createRound(
@@ -202,7 +201,11 @@ export async function createRound(
     }
     return { error: res.error || "Could not start round.", values };
   }
-  return { roundId: res.data.id, values };
+  // Server redirect (no client push) so Back from the round returns to the project
+  // without re-firing a stale roundId effect.
+  redirect(
+    `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(res.data.id)}`,
+  );
 }
 
 export type RoundActionResult =

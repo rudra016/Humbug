@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { TranscriptViewer } from "@/components/transcript-viewer";
 import { apiGet, type Me } from "@/lib/api";
 import type { RunView } from "@/lib/run-types";
@@ -28,11 +28,16 @@ async function RunBody({ params, searchParams }: PageProps) {
     apiGet<Me>("/v1/me"),
   ]);
 
+  const backHref = roundId
+    ? `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}`
+    : `/dashboard/projects/${encodeURIComponent(slug)}`;
+  const backLabel = roundId ? "Round" : "Project";
+
   if (!viewRes.ok) {
     if (viewRes.status === 404) notFound();
     return (
       <>
-        <BackLink slug={slug} roundId={roundId} />
+        <BackLink href={backHref} label={backLabel} />
         <p className="mt-6 text-sm text-fail" role="alert">
           {viewRes.error || "Couldn’t load this run."}
         </p>
@@ -62,7 +67,7 @@ async function RunBody({ params, searchParams }: PageProps) {
 
   return (
     <>
-      <BackLink slug={slug} roundId={roundId} />
+      <BackLink href={backHref} label={backLabel} />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Run</h1>
       <p className="mt-2 text-sm text-ink-2">
         Transcript for <span className="text-ink">{safeView.run.persona.name}</span>
@@ -84,16 +89,5 @@ async function RunBody({ params, searchParams }: PageProps) {
         )}
       </div>
     </>
-  );
-}
-
-function BackLink({ slug, roundId }: { slug: string; roundId?: string }) {
-  const href = roundId
-    ? `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}`
-    : `/dashboard/projects/${encodeURIComponent(slug)}`;
-  return (
-    <Link href={href} className="text-sm text-ink-2 underline-offset-2 hover:underline">
-      {roundId ? "← Round" : "← Project"}
-    </Link>
   );
 }

@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState, type ComponentProps } from "react";
+import { useActionState, useState, type ComponentProps } from "react";
 import { StatusPill } from "@/components/status-pill";
 import type { ProviderId } from "@/lib/api-types";
 import type { Round } from "@/lib/round-types";
@@ -106,7 +105,6 @@ export function RoundsSection({
 }
 
 function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[] }) {
-  const router = useRouter();
   const [state, action, pending] = useActionState(createRound, {} as CreateRoundState);
   const available = orderedFamilies(families);
   const defaultCaller = available[0] ?? "openai";
@@ -117,15 +115,6 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
   const validatorChoices = available.filter((id) => id !== callerFamily);
   const defaultValidator = validatorChoices[0] ?? "";
   const onlyOneKey = available.length === 1;
-
-  useEffect(() => {
-    if (state.roundId) {
-      router.push(
-        `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(state.roundId)}`,
-      );
-      router.refresh();
-    }
-  }, [state.roundId, slug, router]);
 
   return (
     <form

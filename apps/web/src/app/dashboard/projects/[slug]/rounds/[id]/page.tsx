@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import { apiGet, type Me } from "@/lib/api";
 import type { RoundDetail, RoundReport } from "@/lib/round-types";
 import { LiveRound } from "./live-round";
@@ -31,7 +31,7 @@ async function RoundBody({ params }: PageProps) {
     if (roundRes.status === 404) notFound();
     return (
       <>
-        <BackLink slug={slug} />
+        <ProjectBack slug={slug} />
         <p className="mt-6 text-sm text-fail" role="alert">
           {roundRes.error || "Couldn’t load this round."}
         </p>
@@ -53,7 +53,7 @@ async function RoundBody({ params }: PageProps) {
 
   return (
     <>
-      <BackLink slug={slug} />
+      <ProjectBack slug={slug} />
       <LiveRound
         slug={slug}
         initial={round}
@@ -65,13 +65,11 @@ async function RoundBody({ params }: PageProps) {
   );
 }
 
-function BackLink({ slug }: { slug: string }) {
+function ProjectBack({ slug }: { slug: string }) {
   return (
-    <Link
+    <BackLink
       href={`/dashboard/projects/${encodeURIComponent(slug)}`}
-      className="text-sm text-ink-2 underline-offset-2 hover:underline"
-    >
-      ← Project
-    </Link>
+      label="Project"
+    />
   );
 }

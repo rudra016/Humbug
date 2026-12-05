@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Link from "next/link";
+import { BackLink } from "@/components/back-link";
 import { apiGet, type Me, type ProviderKeyList } from "@/lib/api";
 import { ProviderKeysPanel } from "./provider-keys";
 
@@ -17,7 +17,7 @@ async function SettingsBody() {
   if (!me.ok) {
     return (
       <>
-        <BackLink />
+        <ProjectsBack />
         <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-2 text-sm text-fail" role="alert">
           {me.error || "Couldn’t reach the API."}
@@ -29,7 +29,7 @@ async function SettingsBody() {
   if (!me.data.workspace) {
     return (
       <>
-        <BackLink />
+        <ProjectsBack />
         <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-2 max-w-xl text-ink-2">
           Choose a workspace before managing provider keys.
@@ -44,7 +44,7 @@ async function SettingsBody() {
 
   return (
     <>
-      <BackLink />
+      <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 max-w-xl text-sm text-ink-2">
         Keys are encrypted and only used to run your rounds.
@@ -67,18 +67,14 @@ async function SettingsBody() {
   );
 }
 
-function BackLink() {
-  return (
-    <Link href="/dashboard" className="text-sm text-ink-2 underline-offset-2 hover:underline">
-      ← Projects
-    </Link>
-  );
+function ProjectsBack() {
+  return <BackLink href="/dashboard" label="Projects" />;
 }
 
 function SettingsSkeleton() {
   return (
     <>
-      <BackLink />
+      <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 text-ink-2">Loading…</p>
     </>

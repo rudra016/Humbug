@@ -1,6 +1,6 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BackLink } from "@/components/back-link";
 import {
   adapterLabel,
   apiGet,
@@ -39,7 +39,7 @@ async function ProjectBody({ params }: PageProps) {
     if (projectRes.status === 404) notFound();
     return (
       <>
-        <BackLink />
+        <ProjectsBack />
         <p className="mt-6 text-ink-2">
           Couldn’t load this project{projectRes.status ? ` (${projectRes.status})` : ""}.
         </p>
@@ -68,7 +68,7 @@ async function ProjectBody({ params }: PageProps) {
 
   return (
     <>
-      <BackLink />
+      <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">{project.name}</h1>
       <p className="mt-2 text-sm text-ink-2">
         <span className="font-mono text-ink-3">{project.slug}</span>
@@ -111,18 +111,14 @@ async function ProjectBody({ params }: PageProps) {
   );
 }
 
-function BackLink() {
-  return (
-    <Link href="/dashboard" className="text-sm text-ink-2 underline-offset-2 hover:underline">
-      ← Projects
-    </Link>
-  );
+function ProjectsBack() {
+  return <BackLink href="/dashboard" label="Projects" />;
 }
 
 function ProjectSkeleton() {
   return (
     <>
-      <BackLink />
+      <ProjectsBack />
       <p className="mt-6 text-ink-2">Loading project…</p>
     </>
   );
