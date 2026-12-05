@@ -2,12 +2,21 @@ import type { PersonaId } from "@humbug/faces";
 import type { RunStatus } from "@/lib/run-types";
 
 /** docs/api.md Round */
-export type RoundStatus = "pending" | "running" | "done" | "failed" | "cancelled";
+export type RoundStatus =
+  | "pending"
+  | "running"
+  | "scoring"
+  | "done"
+  | "failed"
+  | "cancelled";
 
-export type RoundCaller = {
+export type RoundModelRef = {
   family: string;
   model: string;
 };
+
+/** @deprecated prefer RoundModelRef */
+export type RoundCaller = RoundModelRef;
 
 export type RoundCounts = {
   queued: number;
@@ -23,7 +32,9 @@ export type Round = {
   status: RoundStatus | string;
   repeats: number;
   max_turns: number;
-  caller: RoundCaller;
+  caller: RoundModelRef;
+  /** Scoring model; different family from caller. */
+  validator?: RoundModelRef | null;
   counts: RoundCounts;
   total: number;
   created_at: string;

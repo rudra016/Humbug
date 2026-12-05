@@ -136,7 +136,14 @@ export async function addStarterPersonas(slug: string): Promise<StarterPersonasR
 export type CreateRoundState = {
   error?: string;
   fields?: Record<string, string>;
-  values?: { label?: string; repeats?: string; family?: string; model?: string };
+  values?: {
+    label?: string;
+    repeats?: string;
+    family?: string;
+    model?: string;
+    validator_family?: string;
+    validator_model?: string;
+  };
   /** Set on success so the client can navigate. */
   roundId?: string;
 };
@@ -150,7 +157,16 @@ export async function createRound(
   const repeatsRaw = String(formData.get("repeats") ?? "3").trim();
   const family = String(formData.get("family") ?? "").trim();
   const model = String(formData.get("model") ?? "").trim();
-  const values = { label, repeats: repeatsRaw, family, model };
+  const validatorFamily = String(formData.get("validator_family") ?? "").trim();
+  const validatorModel = String(formData.get("validator_model") ?? "").trim();
+  const values = {
+    label,
+    repeats: repeatsRaw,
+    family,
+    model,
+    validator_family: validatorFamily,
+    validator_model: validatorModel,
+  };
 
   if (!slug) {
     return { error: "Missing project.", values };
@@ -162,6 +178,12 @@ export async function createRound(
   };
   if (label) body.label = label;
   if (Number.isFinite(repeats)) body.repeats = repeats;
+  if (validatorFamily) {
+    body.validator = {
+      family: validatorFamily,
+      ...(validatorModel ? { model: validatorModel } : {}),
+    };
+  }
 
   const res = await apiPost<Round>(
     `/v1/projects/${encodeURIComponent(slug)}/rounds`,

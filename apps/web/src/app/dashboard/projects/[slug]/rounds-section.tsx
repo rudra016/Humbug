@@ -2,17 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, type ComponentProps } from "react";
+import { useActionState, useEffect, useState, type ComponentProps } from "react";
 import { StatusPill } from "@/components/status-pill";
 import type { ProviderId } from "@/lib/api-types";
 import type { Round } from "@/lib/round-types";
 import { createRound, type CreateRoundState } from "./actions";
+
+const PROVIDER_ORDER: ProviderId[] = ["anthropic", "openai", "gemini"];
 
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic",
   openai: "OpenAI",
   gemini: "Gemini",
 };
+
+function orderedFamilies(families: ProviderId[]): ProviderId[] {
+  return PROVIDER_ORDER.filter((id) => families.includes(id));
+}
 
 export function RoundsSection({
   slug,
@@ -70,11 +76,23 @@ export function RoundsSection({
                   </span>
                 </div>
                 <p className="mt-1 text-[12px] text-ink-3">
-                  {PROVIDER_LABEL[round.caller.family] ?? round.caller.family}
+                  Caller {PROVIDER_LABEL[round.caller.family] ?? round.caller.family}
                   {round.caller.model ? (
                     <>
                       <span> · </span>
                       <span className="font-mono">{round.caller.model}</span>
+                    </>
+                  ) : null}
+                  {round.validator ? (
+                    <>
+                      <span> · </span>
+                      Validator {PROVIDER_LABEL[round.validator.family] ?? round.validator.family}
+                      {round.validator.model ? (
+                        <>
+                          <span> · </span>
+                          <span className="font-mono">{round.validator.model}</span>
+                        </>
+                      ) : null}
                     </>
                   ) : null}
                 </p>
@@ -90,7 +108,15 @@ export function RoundsSection({
 function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[] }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createRound, {} as CreateRoundState);
-  const defaultFamily = families[0] ?? "openai";
+  const available = orderedFamilies(families);
+  const defaultCaller = available[0] ?? "openai";
+  const [callerFamily, setCallerFamily] = useState<string>(
+    state.values?.family ?? defaultCaller,
+  );
+
+  const validatorChoices = available.filter((id) => id !== callerFamily);
+  const defaultValidator = validatorChoices[0] ?? "";
+  const onlyOneKey = available.length === 1;
 
   useEffect(() => {
     if (state.roundId) {
@@ -126,46 +152,98 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
           defaultValue={state.values?.repeats ?? "3"}
           error={state.fields?.repeats}
         />
-        <div>
-          <label htmlFor="round-family" className="block text-sm font-medium text-ink">
-            Caller
-          </label>
-          {families.length === 0 ? (
-            <p className="mt-1.5 text-sm text-ink-2">
-              Add a provider key in{" "}
-              <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
-                Settings
-              </Link>{" "}
-              before starting a round.
-            </p>
-          ) : (
-            <select
-              id="round-family"
-              name="family"
-              defaultValue={state.values?.family ?? defaultFamily}
-              className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
-            >
-              {families.map((id) => (
-                <option key={id} value={id}>
-                  {PROVIDER_LABEL[id] ?? id}
-                </option>
-              ))}
-            </select>
-          )}
-          {state.fields?.caller ? (
-            <p className="mt-1.5 text-sm text-fail" role="alert">
-              {state.fields.caller}
-            </p>
-          ) : null}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="round-family" className="block text-sm font-medium text-ink">
+              Caller
+            </label>
+            {available.length === 0 ? (
+              <p className="mt-1.5 text-sm text-ink-2">
+                Add a provider key in{" "}
+                <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
+                  Settings
+                </Link>{" "}
+                before starting a round.
+              </p>
+            ) : (
+              <select
+                id="round-family"
+                name="family"
+                value={callerFamily}
+                onChange={(e) => setCallerFamily(e.target.value)}
+                className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
+              >
+                {available.map((id) => (
+                  <option key={id} value={id}>
+                    {PROVIDER_LABEL[id] ?? id}
+                  </option>
+                ))}
+              </select>
+            )}
+            {state.fields?.caller ? (
+              <p className="mt-1.5 text-sm text-fail" role="alert">
+                {state.fields.caller}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <label htmlFor="round-validator" className="block text-sm font-medium text-ink">
+              Validator
+            </label>
+            {onlyOneKey ? (
+              <p className="mt-1.5 text-sm text-ink-2">
+                Scoring needs a key for a second provider. Add one in{" "}
+                <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
+                  Settings
+                </Link>
+                .
+              </p>
+            ) : validatorChoices.length > 0 ? (
+              <select
+                id="round-validator"
+                name="validator_family"
+                defaultValue={state.values?.validator_family ?? defaultValidator}
+                key={`validator-${callerFamily}`}
+                className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
+              >
+                {validatorChoices.map((id) => (
+                  <option key={id} value={id}>
+                    {PROVIDER_LABEL[id] ?? id}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <p className="mt-1.5 text-sm text-ink-3">Pick a caller first.</p>
+            )}
+            {state.fields?.validator ? (
+              <p className="mt-1.5 text-sm text-fail" role="alert">
+                {state.fields.validator}
+              </p>
+            ) : null}
+          </div>
         </div>
-        <Field
-          label="Model"
-          name="model"
-          placeholder="Optional (required for Gemini)"
-          defaultValue={state.values?.model}
-          error={state.fields?.model}
-          className="font-mono"
-        />
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field
+            label="Caller model"
+            name="model"
+            placeholder="Optional (required for Gemini)"
+            defaultValue={state.values?.model}
+            error={state.fields?.model}
+            className="font-mono"
+          />
+          <Field
+            label="Validator model"
+            name="validator_model"
+            placeholder="Optional (required for Gemini)"
+            defaultValue={state.values?.validator_model}
+            disabled={onlyOneKey}
+            className="font-mono"
+          />
+        </div>
+
         {state.fields?.personas ? (
           <p className="text-sm text-fail" role="alert">
             {state.fields.personas}
@@ -186,7 +264,7 @@ function NewRoundForm({ slug, families }: { slug: string; families: ProviderId[]
 
       <button
         type="submit"
-        disabled={pending || families.length === 0}
+        disabled={pending || available.length === 0}
         className="mt-4 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
       >
         {pending ? "Starting…" : "Start round"}
@@ -218,7 +296,7 @@ function Field({
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong ${className ?? ""}`}
+        className={`mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong disabled:opacity-60 ${className ?? ""}`}
         {...input}
       />
       {error ? (

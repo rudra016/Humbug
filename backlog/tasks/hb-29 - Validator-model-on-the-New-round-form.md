@@ -1,10 +1,11 @@
 ---
 id: HB-29
 title: Validator model on the New round form
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T12:07:36Z'
+updated_date: '2026-12-05T12:17:41Z'
 labels:
   - web
 dependencies:
@@ -22,14 +23,26 @@ On the New round form (hb-22): a 'Validator' choice next to the caller, listing 
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Validator picker with the different-family rule and the one-key message
-- [ ] #2 Round page shows the validator model
-- [ ] #3 make check passes; pages render with no errors in .logs/web.log
+- [x] #1 Validator picker with the different-family rule and the one-key message
+- [x] #2 Round page shows the validator model
+- [x] #3 make check passes; pages render with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed after hb-30; building against docs/api.md Round.validator until HB-27 lands.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+New round form: Caller + Validator side by side; validator lists only other families with keys; one-key message links to Settings; fields.validator shown. createRound sends validator. Round list + LiveRound header show validator family/model. Round type includes validator + scoring status. Verified: tsc+lint pass.
+<!-- SECTION:FINAL_SUMMARY:END -->

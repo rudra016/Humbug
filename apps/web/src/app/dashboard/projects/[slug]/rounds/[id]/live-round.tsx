@@ -158,6 +158,18 @@ export function LiveRound({
             <span className="font-mono text-ink-2">{round.caller.model}</span>
           </>
         ) : null}
+        {round.validator ? (
+          <>
+            <span> · </span>
+            Validator <span className="text-ink-2">{round.validator.family}</span>
+            {round.validator.model ? (
+              <>
+                <span> · </span>
+                <span className="font-mono text-ink-2">{round.validator.model}</span>
+              </>
+            ) : null}
+          </>
+        ) : null}
         <span> · </span>
         {round.repeats} repeat{round.repeats === 1 ? "" : "s"} · max {round.max_turns} turns
       </p>
