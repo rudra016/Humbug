@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
-import { paperAppearance } from "@/lib/clerk-appearance";
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (
@@ -13,15 +12,11 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           </Link>
           <span className="text-line-strong">/</span>
           <Suspense fallback={<div className="h-8 w-40 rounded-control bg-paper-sunk" aria-hidden />}>
-            <OrganizationSwitcher
-              hidePersonal
-              afterSelectOrganizationUrl="/dashboard"
-              appearance={paperAppearance}
-            />
+            <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl="/dashboard" />
           </Suspense>
           <div className="ml-auto">
             <Suspense fallback={<div className="size-7 rounded-full bg-paper-sunk" aria-hidden />}>
-              <UserButton appearance={paperAppearance} />
+              <UserButton />
             </Suspense>
           </div>
         </div>

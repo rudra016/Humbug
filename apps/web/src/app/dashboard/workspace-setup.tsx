@@ -1,7 +1,6 @@
 "use client";
 
 import { CreateOrganization, OrganizationList } from "@clerk/nextjs";
-import { paperAppearance } from "@/lib/clerk-appearance";
 
 /**
  * Shown when the signed-in user has no active Clerk organization.
@@ -30,7 +29,6 @@ export function WorkspaceSetup() {
               afterSelectOrganizationUrl="/dashboard"
               afterCreateOrganizationUrl="/dashboard"
               skipInvitationScreen
-              appearance={paperAppearance}
             />
           </div>
 
@@ -39,7 +37,6 @@ export function WorkspaceSetup() {
             <CreateOrganization
               afterCreateOrganizationUrl="/dashboard"
               skipInvitationScreen
-              appearance={paperAppearance}
             />
           </div>
         </div>
