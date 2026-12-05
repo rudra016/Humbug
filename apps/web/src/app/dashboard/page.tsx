@@ -1,49 +1,87 @@
 import { Suspense } from "react";
 import { apiGet, type Me } from "@/lib/api";
+import { WorkspaceSetup } from "./workspace-setup";
 
 export default function DashboardPage() {
   return (
     <>
       <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink-3">Dashboard</p>
       <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight">Projects</h1>
-      <p className="mt-2 max-w-xl text-ink-2">
-        No projects yet. Creating one and pointing it at a bot comes next.
-      </p>
 
-      <Suspense fallback={<StatusCard title="Connection" rows={[["API", "checking…"]]} />}>
-        <ApiStatus />
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardBody />
       </Suspense>
     </>
   );
 }
 
-// Proves the whole chain: Clerk session → Go API verifies the token →
-// identity mirrored in Postgres → response.
-async function ApiStatus() {
+async function DashboardBody() {
   const res = await apiGet<Me>("/v1/me");
+
   if (!res.ok) {
     return (
-      <StatusCard
-        title="Connection"
-        tone="fail"
-        rows={[
-          ["API", res.status ? `error ${res.status}` : "unreachable"],
-          ["Detail", res.error],
-        ]}
-      />
+      <>
+        <p className="mt-2 max-w-xl text-ink-2">
+          Couldn’t reach the API to load your workspace.
+        </p>
+        <StatusCard
+          title="Connection"
+          tone="fail"
+          rows={[
+            ["API", res.status ? `error ${res.status}` : "unreachable"],
+            ["Detail", res.error],
+          ]}
+        />
+      </>
     );
   }
+
   const { user, workspace } = res.data;
+
+  if (!workspace) {
+    return (
+      <>
+        <p className="mt-2 max-w-xl text-ink-2">
+          Choose a workspace before creating projects.
+        </p>
+        <WorkspaceSetup />
+        <StatusCard
+          title="Connection"
+          tone="pass"
+          rows={[
+            ["API", "connected"],
+            ["User", user.email ?? user.id],
+            ["Workspace", "none selected"],
+          ]}
+        />
+      </>
+    );
+  }
+
   return (
-    <StatusCard
-      title="Connection"
-      tone="pass"
-      rows={[
-        ["API", "connected"],
-        ["User", user.email ?? user.id],
-        ["Workspace", workspace ? `${workspace.name} (${workspace.role})` : "none selected"],
-      ]}
-    />
+    <>
+      <p className="mt-2 max-w-xl text-ink-2">
+        No projects yet. Creating one and pointing it at a bot comes next.
+      </p>
+      <StatusCard
+        title="Connection"
+        tone="pass"
+        rows={[
+          ["API", "connected"],
+          ["User", user.email ?? user.id],
+          ["Workspace", `${workspace.name} (${workspace.role})`],
+        ]}
+      />
+    </>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <>
+      <p className="mt-2 max-w-xl text-ink-2">Loading your workspace…</p>
+      <StatusCard title="Connection" rows={[["API", "checking…"]]} />
+    </>
   );
 }
 
