@@ -1,19 +1,43 @@
 "use client";
 
+import Link from "next/link";
 import { PersonaFace } from "@humbug/faces";
 import { StatusPill } from "@/components/status-pill";
-import type { RunView, Score, ScoreVerdict, ValidatorId } from "@/lib/run-types";
+import type {
+  FindingSeverity,
+  RunView,
+  Score,
+  ScoreFinding,
+  ScoreVerdict,
+  ValidatorId,
+} from "@/lib/run-types";
 
-const VALIDATOR_LABEL: Record<ValidatorId, string> = {
+/** Plain words only — no validator ids in the UI. */
+const SCORE_LABEL: Record<ValidatorId, string> = {
   understanding: "Understanding",
-  only_asked: "Only asked",
-  same_actions: "Same actions",
+  only_asked: "Only did what was asked",
   plain_language: "Plain language",
+  same_actions: "Same actions",
 };
 
-export function TranscriptViewer({ view }: { view: RunView }) {
+const SCORE_ORDER: ValidatorId[] = [
+  "understanding",
+  "only_asked",
+  "plain_language",
+  "same_actions",
+];
+
+export function TranscriptViewer({
+  view,
+  projectSlug,
+}: {
+  view: RunView;
+  /** When set, same-actions runs link to the other run pages. */
+  projectSlug?: string;
+}) {
   const { run, scores } = view;
-  const evidenceByTurn = indexEvidence(scores);
+  const scored = scores.length > 0;
+  const findingsByTurn = indexFindings(scores, run.repeat_index);
 
   return (
     <article className="overflow-hidden rounded-card border border-line bg-card p-5 shadow-hairline">
@@ -22,7 +46,9 @@ export function TranscriptViewer({ view }: { view: RunView }) {
           <h2 className="font-display text-lg font-semibold tracking-tight">{run.persona.name}</h2>
           <StatusPill status={run.status} />
           <span className="font-mono text-[12px] text-ink-3">{run.id}</span>
-          <span className="text-[12px] tabular-nums text-ink-3">repeat {run.repeat_index}</span>
+          <span className="text-[12px] tabular-nums text-ink-3">
+            repeat {run.repeat_index + 1}
+          </span>
         </div>
 
         <p className="mt-2 text-[13px] tabular-nums text-ink-3">
@@ -31,13 +57,7 @@ export function TranscriptViewer({ view }: { view: RunView }) {
           cost {formatCost(run.cost_microusd)}
         </p>
 
-        {run.status === "done" && scores.length > 0 ? (
-          <ScoresRow scores={scores} />
-        ) : null}
-
-        {run.status === "running" ? (
-          <p className="mt-3 text-sm text-ink-2">Run in progress. Scores appear when it finishes.</p>
-        ) : null}
+        {scored ? <ScoresBlock scores={scores} projectSlug={projectSlug} /> : null}
 
         {run.status === "failed" && run.error ? (
           <p className="mt-3 text-[13px] text-fail" role="alert">
@@ -53,8 +73,8 @@ export function TranscriptViewer({ view }: { view: RunView }) {
           </li>
         ) : (
           run.transcript.map((turn, i) => {
-            const marks = evidenceByTurn.get(i) ?? [];
-            const marked = marks.length > 0;
+            const findings = findingsByTurn.get(i) ?? [];
+            const marked = findings.length > 0;
             return (
               <li
                 key={`${run.id}-${i}`}
@@ -83,19 +103,15 @@ export function TranscriptViewer({ view }: { view: RunView }) {
                   </div>
                 )}
 
-                {marks.map((s) =>
-                  s.evidence.quote ? (
-                    <blockquote
-                      key={`${s.validator}-${i}`}
-                      className="mt-2 border-l-2 border-line-strong pl-3 text-[13px] leading-snug text-ink-2"
-                    >
-                      <span className={`font-medium ${verdictClass(s.verdict)}`}>
-                        {scoreLabel(s)}
-                      </span>
-                      <span className="text-ink-3"> · </span>“{s.evidence.quote}”
-                    </blockquote>
-                  ) : null,
-                )}
+                {findings.length > 0 ? (
+                  <ul className="mt-2 space-y-1.5 pl-[52px]" aria-label="Findings">
+                    {findings.map((f, fi) => (
+                      <li key={`${f.validator}-${i}-${fi}`}>
+                        <FindingNote finding={f.finding} label={SCORE_LABEL[f.validator]} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </li>
             );
           })
@@ -105,24 +121,115 @@ export function TranscriptViewer({ view }: { view: RunView }) {
   );
 }
 
-function ScoresRow({ scores }: { scores: Score[] }) {
+function ScoresBlock({
+  scores,
+  projectSlug,
+}: {
+  scores: Score[];
+  projectSlug?: string;
+}) {
+  const ordered = SCORE_ORDER.map((id) => scores.find((s) => s.validator === id)).filter(
+    (s): s is Score => Boolean(s),
+  );
+
   return (
-    <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Scores">
-      {scores.map((s) => (
-        <li
-          key={s.validator}
-          title={s.reason}
-          className="rounded-control bg-paper-sunk px-2 py-1 text-[12px] font-medium"
-        >
-          <span className="text-ink-3">{VALIDATOR_LABEL[s.validator]} </span>
-          <span className={`tabular-nums ${verdictClass(s.verdict)}`}>{scoreLabel(s)}</span>
+    <ul className="mt-4 space-y-3" aria-label="Scores">
+      {ordered.map((s) => (
+        <li key={s.id} className="rounded-control bg-paper px-3 py-2.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="text-[13px] font-medium text-ink">{SCORE_LABEL[s.validator]}</span>
+            <span className={`text-[13px] font-medium tabular-nums ${verdictClass(s.verdict)}`}>
+              {scoreLabel(s)}
+            </span>
+          </div>
+          <p className="mt-1 text-sm leading-relaxed text-ink-2">{s.reason}</p>
+
+          {s.validator === "only_asked" && s.evidence.actions && s.evidence.actions.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-[12px] font-medium text-ink-3">Actions</p>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[13px] text-ink-2">
+                {s.evidence.actions.map((a, i) => (
+                  <li key={`${s.id}-a-${i}`}>{a}</li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
+
+          {s.validator === "same_actions" && s.evidence.runs && s.evidence.runs.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-[12px] font-medium text-ink-3">By repeat</p>
+              <ul className="mt-1.5 grid gap-2 sm:grid-cols-2">
+                {s.evidence.runs.map((r) => (
+                  <li
+                    key={r.run_id}
+                    className="rounded-control border border-line bg-card px-2.5 py-2"
+                  >
+                    <p className="text-[12px] text-ink-3">
+                      {projectSlug ? (
+                        <Link
+                          href={`/dashboard/projects/${encodeURIComponent(projectSlug)}/runs/${encodeURIComponent(r.run_id)}`}
+                          className="underline-offset-2 hover:underline"
+                        >
+                          Repeat {r.repeat_index + 1}
+                        </Link>
+                      ) : (
+                        <>Repeat {r.repeat_index + 1}</>
+                      )}
+                    </p>
+                    {r.actions.length > 0 ? (
+                      <ol className="mt-1 list-decimal space-y-0.5 pl-4 text-[12px] text-ink-2">
+                        {r.actions.map((a, i) => (
+                          <li key={`${r.run_id}-${i}`}>{a}</li>
+                        ))}
+                      </ol>
+                    ) : (
+                      <p className="mt-1 text-[12px] text-ink-3">No actions listed.</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </li>
       ))}
     </ul>
   );
 }
 
+function FindingNote({
+  finding,
+  label,
+}: {
+  finding: ScoreFinding;
+  label: string;
+}) {
+  return (
+    <div className="border-l-2 border-line-strong pl-3 text-[13px] leading-snug text-ink-2">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <span className="font-medium text-ink">{label}</span>
+        <SeverityPill severity={finding.severity} />
+      </div>
+      <p className="mt-0.5">{finding.note}</p>
+      {finding.quote ? (
+        <p className="mt-0.5 text-[12px] text-ink-3">“{finding.quote}”</p>
+      ) : null}
+    </div>
+  );
+}
+
+function SeverityPill({ severity }: { severity: FindingSeverity }) {
+  const tone =
+    severity === "high" ? "text-fail" : severity === "medium" ? "text-warn" : "text-ink-3";
+  const word = severity === "high" ? "High" : severity === "medium" ? "Medium" : "Low";
+  return (
+    <span className={`rounded-control bg-paper-sunk px-1.5 py-0.5 text-[11px] font-medium ${tone}`}>
+      {word}
+    </span>
+  );
+}
+
 function scoreLabel(s: Score): string {
+  if (s.validator === "understanding" && s.value != null) return `${s.value}/5`;
   if (s.value != null) return String(s.value);
   if (s.verdict === "PASS") return "Pass";
   if (s.verdict === "FAIL") return "Fail";
@@ -150,7 +257,6 @@ function TurnMeta({ at, latencyMs }: { at: string; latencyMs?: number }) {
 function formatTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  // Fixed UTC so SSR and client match (avoids hydration mismatch).
   return d.toISOString().slice(11, 19) + "Z";
 }
 
@@ -161,14 +267,26 @@ function formatCost(microusd: number): string {
   return `$${usd.toFixed(3)}`;
 }
 
-function indexEvidence(scores: Score[]): Map<number, Score[]> {
-  const map = new Map<number, Score[]>();
+type IndexedFinding = { validator: ValidatorId; finding: ScoreFinding };
+
+/** Findings for this run's transcript indices. same_actions only when finding.run matches. */
+function indexFindings(
+  scores: Score[],
+  repeatIndex: number,
+): Map<number, IndexedFinding[]> {
+  const map = new Map<number, IndexedFinding[]>();
   for (const s of scores) {
-    const t = s.evidence.turn;
-    if (t == null) continue;
-    const list = map.get(t) ?? [];
-    list.push(s);
-    map.set(t, list);
+    const findings = s.evidence.findings;
+    if (!findings?.length) continue;
+    for (const f of findings) {
+      if (f.turn == null) continue;
+      if (s.validator === "same_actions" && f.run != null && f.run !== repeatIndex) {
+        continue;
+      }
+      const list = map.get(f.turn) ?? [];
+      list.push({ validator: s.validator, finding: f });
+      map.set(f.turn, list);
+    }
   }
   return map;
 }

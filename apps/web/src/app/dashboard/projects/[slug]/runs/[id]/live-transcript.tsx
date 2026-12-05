@@ -151,5 +151,5 @@ export function LiveTranscript({
     };
   }, [getToken, roundId, runId, slug]);
 
-  return <TranscriptViewer view={view} />;
+  return <TranscriptViewer view={view} projectSlug={slug} />;
 }

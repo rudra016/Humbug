@@ -1,6 +1,6 @@
 import type { PersonaId } from "@humbug/faces";
 
-/** Matches the runs table / hb-9 transcript shape. */
+/** Matches the runs table / docs/api.md. */
 export type RunStatus = "queued" | "running" | "done" | "failed" | "cancelled";
 
 export type Turn = {
@@ -40,15 +40,52 @@ export type ValidatorId =
 
 export type ScoreVerdict = "PASS" | "FAIL" | "SAME" | "DIFFERENT" | null;
 
+export type FindingSeverity = "high" | "medium" | "low";
+
+export type ScoreFinding = {
+  /** Transcript index; omitted when the model got the turn wrong. */
+  turn?: number;
+  quote?: string;
+  note: string;
+  severity: FindingSeverity;
+  /** same_actions: which repeat the turn belongs to. */
+  run?: number;
+};
+
+export type ScoreRunActions = {
+  run_id: string;
+  repeat_index: number;
+  actions: string[];
+};
+
+export type ScoreEvidence = {
+  /** Most important finding, for a one-line display. */
+  turn?: number;
+  quote?: string;
+  findings?: ScoreFinding[];
+  /** only_asked: what the bot did or claimed, in order. */
+  actions?: string[];
+  /** same_actions: actions of each run compared. */
+  runs?: ScoreRunActions[];
+};
+
+/** docs/api.md Score */
 export type Score = {
+  id: string;
+  run_id: string | null;
+  persona_id: string;
   validator: ValidatorId;
   verdict: ScoreVerdict;
   value: number | null;
   reason: string;
-  evidence: { turn?: number; quote?: string };
+  evidence: ScoreEvidence;
+  model: string;
+  prompt_version: string;
+  created_at: string;
 };
 
 export type RunView = {
   run: Run;
+  /** This run's scores plus the persona's same_actions score when present. */
   scores: Score[];
 };

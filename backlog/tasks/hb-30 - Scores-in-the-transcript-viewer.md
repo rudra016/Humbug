@@ -1,10 +1,11 @@
 ---
 id: HB-30
 title: Scores in the transcript viewer
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T12:07:36Z'
+updated_date: '2026-12-05T12:17:16Z'
 labels:
   - web
 dependencies:
@@ -22,14 +23,26 @@ On the run page: the run's scores from RunView (docs/api.md, Scores): understand
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Run page shows the four scores with reasons, and findings next to their turns
-- [ ] #2 Unscored, failed and running runs render cleanly
-- [ ] #3 make check passes; pages render with no errors in .logs/web.log
+- [x] #1 Run page shows the four scores with reasons, and findings next to their turns
+- [x] #2 Unscored, failed and running runs render cleanly
+- [x] #3 make check passes; pages render with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed by @cursor; building against docs/api.md Scores + fixtures until HB-27 lands.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Updated Score shape to docs/api.md (findings, actions, runs, model/prompt_version). Transcript viewer shows four plain-language scores with reasons; only_asked actions list; same_actions runs side-by-side with links; findings with severity beside turns. Unscored runs show no score UI. Fixtures refreshed. Verified: make check passes; /dev/transcript 200.
+<!-- SECTION:FINAL_SUMMARY:END -->

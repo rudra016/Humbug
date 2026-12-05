@@ -11,7 +11,7 @@ export default function DevTranscriptPage() {
       </h1>
       <p className="mt-3 max-w-[66ch] text-ink-2">
         Fixture runs against the runs/scores contract. Persona turns carry a 40px face;
-        scores sit in the header; evidence marks the turn it quotes.
+        scores and reasons sit above the transcript; findings sit beside their turns.
       </p>
 
       <div className="mt-10 space-y-8">

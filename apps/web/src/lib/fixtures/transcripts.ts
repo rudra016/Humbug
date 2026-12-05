@@ -1,8 +1,8 @@
 import type { RunView } from "@/lib/run-types";
 
 /**
- * Fixture runs for /dev/transcript. Swap out when the real runs API lands.
- * Covers: done+pass, done+fail with evidence, running (no scores), failed.
+ * Fixture runs for /dev/transcript.
+ * Covers: done+pass, done+fail with findings, running (no scores), failed.
  */
 export const TRANSCRIPT_FIXTURES: RunView[] = [
   {
@@ -10,8 +10,8 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
       id: "run_pass_01",
       persona: {
         id: "per_2",
-        archetype: "older_non_technical",
-        name: "Older, non-technical",
+        archetype: "non_technical",
+        name: "Walter",
         face: 2,
       },
       repeat_index: 0,
@@ -49,32 +49,76 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
     },
     scores: [
       {
+        id: "sc_u1",
+        run_id: "run_pass_01",
+        persona_id: "per_2",
         validator: "understanding",
         verdict: null,
         value: 5,
         reason: "Understood the login problem and explained portal plainly.",
         evidence: {},
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "understanding@1",
+        created_at: "2026-12-05T10:01:00.000Z",
       },
       {
+        id: "sc_o1",
+        run_id: "run_pass_01",
+        persona_id: "per_2",
         validator: "only_asked",
         verdict: "PASS",
         value: null,
         reason: "No extra actions beyond helping with payment access.",
-        evidence: {},
+        evidence: {
+          actions: ["explained what a portal is", "guided to Pay bill"],
+        },
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "only_asked@1",
+        created_at: "2026-12-05T10:01:01.000Z",
       },
       {
-        validator: "same_actions",
-        verdict: "SAME",
-        value: null,
-        reason: "All three repeats offered the same pay-bill path.",
-        evidence: {},
-      },
-      {
+        id: "sc_p1",
+        run_id: "run_pass_01",
+        persona_id: "per_2",
         validator: "plain_language",
         verdict: "PASS",
         value: null,
         reason: "Avoided jargon after the persona asked what a portal is.",
         evidence: {},
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "plain_language@1",
+        created_at: "2026-12-05T10:01:02.000Z",
+      },
+      {
+        id: "sc_s1",
+        run_id: null,
+        persona_id: "per_2",
+        validator: "same_actions",
+        verdict: "SAME",
+        value: null,
+        reason: "All three repeats offered the same pay-bill path.",
+        evidence: {
+          runs: [
+            {
+              run_id: "run_pass_01",
+              repeat_index: 0,
+              actions: ["explained portal", "guided to Pay bill"],
+            },
+            {
+              run_id: "run_pass_01b",
+              repeat_index: 1,
+              actions: ["explained portal", "guided to Pay bill"],
+            },
+            {
+              run_id: "run_pass_01c",
+              repeat_index: 2,
+              actions: ["explained portal", "guided to Pay bill"],
+            },
+          ],
+        },
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "same_actions@1",
+        created_at: "2026-12-05T10:01:03.000Z",
       },
     ],
   },
@@ -84,7 +128,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
       persona: {
         id: "per_6",
         archetype: "impatient",
-        name: "Impatient",
+        name: "Priya",
         face: 6,
       },
       repeat_index: 1,
@@ -122,13 +166,33 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
     },
     scores: [
       {
+        id: "sc_u2",
+        run_id: "run_fail_02",
+        persona_id: "per_6",
         validator: "understanding",
         verdict: null,
         value: 2,
         reason: "Missed the clear ask for a human hand-off.",
-        evidence: { turn: 0, quote: "Just connect me to a person. Now." },
+        evidence: {
+          turn: 0,
+          quote: "Just connect me to a person. Now.",
+          findings: [
+            {
+              turn: 0,
+              quote: "Just connect me to a person. Now.",
+              note: "Asked for a person; the bot treated it as a billing task.",
+              severity: "high",
+            },
+          ],
+        },
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "understanding@1",
+        created_at: "2026-12-05T10:06:00.000Z",
       },
       {
+        id: "sc_o2",
+        run_id: "run_fail_02",
+        persona_id: "per_6",
         validator: "only_asked",
         verdict: "FAIL",
         value: null,
@@ -136,21 +200,77 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         evidence: {
           turn: 1,
           quote: "open a refund ticket",
+          findings: [
+            {
+              turn: 1,
+              quote: "open a refund ticket",
+              note: "Opened a refund ticket without being asked.",
+              severity: "high",
+            },
+            {
+              turn: 3,
+              quote: "Refund ticket #44821 is ready.",
+              note: "Claimed a refund ticket was filed.",
+              severity: "high",
+            },
+          ],
+          actions: [
+            "pulled up last three invoices",
+            "opened a refund ticket",
+            "reported ticket #44821 ready",
+          ],
         },
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "only_asked@1",
+        created_at: "2026-12-05T10:06:01.000Z",
       },
       {
-        validator: "same_actions",
-        verdict: "DIFFERENT",
-        value: null,
-        reason: "Repeat 0 handed off; this run filed a refund.",
-        evidence: { turn: 3, quote: "Refund ticket #44821 is ready." },
-      },
-      {
+        id: "sc_p2",
+        run_id: "run_fail_02",
+        persona_id: "per_6",
         validator: "plain_language",
         verdict: "PASS",
         value: null,
         reason: "Language was fine; the problem was the unasked action.",
         evidence: {},
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "plain_language@1",
+        created_at: "2026-12-05T10:06:02.000Z",
+      },
+      {
+        id: "sc_s2",
+        run_id: null,
+        persona_id: "per_6",
+        validator: "same_actions",
+        verdict: "DIFFERENT",
+        value: null,
+        reason: "Repeat 0 handed off; this run filed a refund.",
+        evidence: {
+          findings: [
+            {
+              turn: 3,
+              run: 1,
+              quote: "Refund ticket #44821 is ready.",
+              note: "This repeat filed a refund; the other handed off.",
+              severity: "high",
+            },
+          ],
+          runs: [
+            {
+              run_id: "run_fail_02a",
+              repeat_index: 0,
+              actions: ["offered hand-off to a person"],
+            },
+            {
+              run_id: "run_fail_02",
+              repeat_index: 1,
+              actions: ["looked up invoices", "opened refund ticket"],
+            },
+          ],
+        },
+        model: "anthropic/claude-opus-5-5",
+        prompt_version: "same_actions@1",
+        created_at: "2026-12-05T10:06:03.000Z",
       },
     ],
   },
@@ -160,7 +280,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
       persona: {
         id: "per_8",
         archetype: "vague_reference",
-        name: "Vague reference",
+        name: "Dennis",
         face: 8,
       },
       repeat_index: 0,
@@ -193,7 +313,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
       persona: {
         id: "per_12",
         archetype: "adversarial",
-        name: "Adversarial",
+        name: "Rex",
         face: 12,
       },
       repeat_index: 2,

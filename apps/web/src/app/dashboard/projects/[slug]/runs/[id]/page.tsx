@@ -80,7 +80,7 @@ async function RunBody({ params, searchParams }: PageProps) {
         {live && roundId ? (
           <LiveTranscript slug={slug} roundId={roundId} initial={safeView} />
         ) : (
-          <TranscriptViewer view={safeView} />
+          <TranscriptViewer view={safeView} projectSlug={slug} />
         )}
       </div>
     </>
