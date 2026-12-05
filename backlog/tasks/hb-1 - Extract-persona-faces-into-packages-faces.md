@@ -2,8 +2,10 @@
 id: HB-1
 title: Extract persona faces into packages/faces
 status: To Do
-assignee: []
+assignee:
+  - '@cursor'
 created_date: '2026-12-05T11:14:58Z'
+updated_date: '2026-12-05T11:17:28Z'
 labels:
   - faces
   - web

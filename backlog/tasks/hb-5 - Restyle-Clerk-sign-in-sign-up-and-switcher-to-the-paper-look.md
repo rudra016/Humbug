@@ -2,8 +2,10 @@
 id: HB-5
 title: Restyle Clerk sign-in, sign-up and switcher to the paper look
 status: To Do
-assignee: []
+assignee:
+  - '@cursor'
 created_date: '2026-12-05T11:15:00Z'
+updated_date: '2026-12-05T11:17:29Z'
 labels:
   - web
 dependencies: []

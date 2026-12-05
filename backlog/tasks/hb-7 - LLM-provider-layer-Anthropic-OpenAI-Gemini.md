@@ -2,8 +2,10 @@
 id: HB-7
 title: 'LLM provider layer: Anthropic, OpenAI, Gemini'
 status: To Do
-assignee: []
+assignee:
+  - '@claude'
 created_date: '2026-12-05T11:15:10Z'
+updated_date: '2026-12-05T11:17:30Z'
 labels:
   - api
 dependencies:

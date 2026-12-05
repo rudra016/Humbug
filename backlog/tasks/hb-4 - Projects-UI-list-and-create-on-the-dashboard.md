@@ -2,8 +2,10 @@
 id: HB-4
 title: 'Projects UI: list and create on the dashboard'
 status: To Do
-assignee: []
+assignee:
+  - '@cursor'
 created_date: '2026-12-05T11:14:59Z'
+updated_date: '2026-12-05T11:17:29Z'
 labels:
   - web
 dependencies:

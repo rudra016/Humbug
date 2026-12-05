@@ -2,8 +2,10 @@
 id: HB-6
 title: 'Go module paths: github.com/rudra016/humbug plus a shared module'
 status: To Do
-assignee: []
+assignee:
+  - '@claude'
 created_date: '2026-12-05T11:15:10Z'
+updated_date: '2026-12-05T11:17:30Z'
 labels:
   - infra
   - api

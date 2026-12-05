@@ -1,9 +1,11 @@
 ---
 id: HB-3
 title: 'Projects API: create, list and get'
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@claude'
 created_date: '2026-12-05T11:14:59Z'
+updated_date: '2026-12-05T11:17:31Z'
 labels:
   - api
   - db

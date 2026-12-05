@@ -2,8 +2,10 @@
 id: HB-2
 title: 'Dashboard: prompt to create a workspace when none is active'
 status: To Do
-assignee: []
+assignee:
+  - '@cursor'
 created_date: '2026-12-05T11:14:59Z'
+updated_date: '2026-12-05T11:17:28Z'
 labels:
   - web
 dependencies: []

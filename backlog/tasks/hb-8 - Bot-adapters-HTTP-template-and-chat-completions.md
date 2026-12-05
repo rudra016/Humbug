@@ -2,8 +2,10 @@
 id: HB-8
 title: 'Bot adapters: HTTP template and chat-completions'
 status: To Do
-assignee: []
+assignee:
+  - '@claude'
 created_date: '2026-12-05T11:15:11Z'
+updated_date: '2026-12-05T11:17:30Z'
 labels:
   - api
 dependencies:
