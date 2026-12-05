@@ -81,7 +81,7 @@ export function RoundReportPanel({
           {report.errors.map((e, i) => (
             <li key={`${e.validator}-${i}`} className="text-sm text-fail">
               {VALIDATOR_LABEL[e.validator] ?? e.validator}
-              {e.run_id ? (
+              {e.run_id != null ? (
                 <span className="font-mono text-[12px] text-ink-3"> · {e.run_id}</span>
               ) : null}
               <span className="text-ink-2"> — {e.error}</span>
@@ -212,10 +212,12 @@ function IssueRow({
   issue: ReportIssue;
   personaName: string;
 }) {
-  const href =
-    issue.turn != null
-      ? `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id)}?round=${encodeURIComponent(roundId)}#turn-${issue.turn}`
-      : `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id)}?round=${encodeURIComponent(roundId)}`;
+  const hasRun = Boolean(issue.run_id);
+  const href = hasRun
+    ? issue.turn != null
+      ? `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id!)}?round=${encodeURIComponent(roundId)}#turn-${issue.turn}`
+      : `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id!)}?round=${encodeURIComponent(roundId)}`
+    : null;
 
   return (
     <li className="rounded-control border border-line bg-card px-3 py-2.5 shadow-hairline">
@@ -223,8 +225,12 @@ function IssueRow({
         <SeverityPill severity={issue.severity} />
         <span className="text-[13px] font-medium text-ink">{personaName}</span>
         <span className="text-[12px] text-ink-3">
-          repeat {issue.repeat_index + 1}
-          <span> · </span>
+          {issue.repeat_index != null ? (
+            <>
+              repeat {issue.repeat_index}
+              <span> · </span>
+            </>
+          ) : null}
           {VALIDATOR_LABEL[issue.validator] ?? issue.validator}
         </span>
       </div>
@@ -232,12 +238,14 @@ function IssueRow({
       {issue.quote ? (
         <p className="mt-0.5 text-[12px] text-ink-3">“{issue.quote}”</p>
       ) : null}
-      <Link
-        href={href}
-        className="mt-1.5 inline-block text-[12px] text-ink-3 underline-offset-2 hover:underline"
-      >
-        {issue.turn != null ? `Open turn ${issue.turn + 1}` : "Open run"}
-      </Link>
+      {href ? (
+        <Link
+          href={href}
+          className="mt-1.5 inline-block text-[12px] text-ink-3 underline-offset-2 hover:underline"
+        >
+          {issue.turn != null ? `Open turn ${issue.turn + 1}` : "Open run"}
+        </Link>
+      ) : null}
     </li>
   );
 }

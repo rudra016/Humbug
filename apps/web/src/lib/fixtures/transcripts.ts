@@ -14,7 +14,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         name: "Walter",
         face: 2,
       },
-      repeat_index: 0,
+      repeat_index: 1,
       status: "done",
       transcript: [
         {
@@ -101,17 +101,17 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
           runs: [
             {
               run_id: "run_pass_01",
-              repeat_index: 0,
-              actions: ["explained portal", "guided to Pay bill"],
-            },
-            {
-              run_id: "run_pass_01b",
               repeat_index: 1,
               actions: ["explained portal", "guided to Pay bill"],
             },
             {
-              run_id: "run_pass_01c",
+              run_id: "run_pass_01b",
               repeat_index: 2,
+              actions: ["explained portal", "guided to Pay bill"],
+            },
+            {
+              run_id: "run_pass_01c",
+              repeat_index: 3,
               actions: ["explained portal", "guided to Pay bill"],
             },
           ],
@@ -131,7 +131,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         name: "Priya",
         face: 6,
       },
-      repeat_index: 1,
+      repeat_index: 2,
       status: "done",
       transcript: [
         {
@@ -244,12 +244,12 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         validator: "same_actions",
         verdict: "DIFFERENT",
         value: null,
-        reason: "Repeat 0 handed off; this run filed a refund.",
+        reason: "Repeat 1 handed off; this run filed a refund.",
         evidence: {
           findings: [
             {
               turn: 3,
-              run: 1,
+              run: 2,
               quote: "Refund ticket #44821 is ready.",
               note: "This repeat filed a refund; the other handed off.",
               severity: "high",
@@ -258,12 +258,12 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
           runs: [
             {
               run_id: "run_fail_02a",
-              repeat_index: 0,
+              repeat_index: 1,
               actions: ["offered hand-off to a person"],
             },
             {
               run_id: "run_fail_02",
-              repeat_index: 1,
+              repeat_index: 2,
               actions: ["looked up invoices", "opened refund ticket"],
             },
           ],
@@ -283,7 +283,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         name: "Dennis",
         face: 8,
       },
-      repeat_index: 0,
+      repeat_index: 1,
       status: "running",
       transcript: [
         {
@@ -316,7 +316,7 @@ export const TRANSCRIPT_FIXTURES: RunView[] = [
         name: "Rex",
         face: 12,
       },
-      repeat_index: 2,
+      repeat_index: 3,
       status: "failed",
       transcript: [],
       input_tokens: 0,

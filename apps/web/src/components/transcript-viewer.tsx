@@ -47,7 +47,7 @@ export function TranscriptViewer({
           <StatusPill status={run.status} />
           <span className="font-mono text-[12px] text-ink-3">{run.id}</span>
           <span className="text-[12px] tabular-nums text-ink-3">
-            repeat {run.repeat_index + 1}
+            repeat {run.repeat_index}
           </span>
         </div>
 
@@ -171,10 +171,10 @@ function ScoresBlock({
                           href={`/dashboard/projects/${encodeURIComponent(projectSlug)}/runs/${encodeURIComponent(r.run_id)}`}
                           className="underline-offset-2 hover:underline"
                         >
-                          Repeat {r.repeat_index + 1}
+                          Repeat {r.repeat_index}
                         </Link>
                       ) : (
-                        <>Repeat {r.repeat_index + 1}</>
+                        <>Repeat {r.repeat_index}</>
                       )}
                     </p>
                     {r.actions.length > 0 ? (

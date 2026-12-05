@@ -67,7 +67,7 @@ async function RunBody({ params, searchParams }: PageProps) {
       <p className="mt-2 text-sm text-ink-2">
         Transcript for <span className="text-ink">{safeView.run.persona.name}</span>
         <span className="text-ink-3"> · </span>
-        repeat {safeView.run.repeat_index + 1}
+        repeat {safeView.run.repeat_index}
       </p>
 
       {retryable ? (

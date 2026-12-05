@@ -245,7 +245,7 @@ export function LiveRound({
                   <div className="min-w-0 flex-1">
                     <p className="font-medium leading-snug text-ink">{run.persona.name}</p>
                     <p className="mt-0.5 text-[12px] text-ink-3">
-                      Repeat {run.repeat_index + 1}
+                      Repeat {run.repeat_index}
                       <span> · </span>
                       <span className="tabular-nums">{run.turns} turns</span>
                     </p>

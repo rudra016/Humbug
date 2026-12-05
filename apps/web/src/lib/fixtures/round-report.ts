@@ -50,7 +50,7 @@ export const ROUND_REPORT_FIXTURE: RoundReport = {
       issues: [
         {
           run_id: "run_fail_02",
-          repeat_index: 1,
+          repeat_index: 2,
           validator: "only_asked",
           turn: 1,
           quote: "open a refund ticket",
@@ -59,12 +59,21 @@ export const ROUND_REPORT_FIXTURE: RoundReport = {
         },
         {
           run_id: "run_fail_02",
-          repeat_index: 1,
+          repeat_index: 2,
           validator: "understanding",
           turn: 0,
           quote: "Just connect me to a person. Now.",
           note: "Missed the ask for a human hand-off.",
           severity: "medium",
+        },
+        {
+          run_id: null,
+          repeat_index: null,
+          validator: "same_actions",
+          turn: null,
+          quote: null,
+          note: "Runs took different action paths.",
+          severity: "high",
         },
       ],
     },

@@ -67,11 +67,13 @@ export type RunSummary = {
 export type RoundDetail = Round & { runs: RunSummary[] };
 
 export type ReportIssue = {
-  run_id: string;
-  repeat_index: number;
+  /** null for same_actions findings that name no run. */
+  run_id: string | null;
+  repeat_index: number | null;
   validator: string;
-  turn?: number;
-  quote?: string;
+  /** null when the model didn't name a turn (JSON null, not omitted). */
+  turn: number | null;
+  quote?: string | null;
   note: string;
   severity: "high" | "medium" | "low";
 };
@@ -94,7 +96,9 @@ export type PersonaReport = {
 };
 
 export type ReportError = {
-  run_id?: string;
+  persona_id?: string | null;
+  /** null for same_actions, or when no validator could run. */
+  run_id: string | null;
   validator: string;
   error: string;
 };
