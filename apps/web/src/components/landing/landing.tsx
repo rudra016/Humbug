@@ -87,7 +87,8 @@ const NAV = [
 ];
 
 const HEADLINE = "Find out who your chatbot leaves behind.";
-const SUBLINE = "Simulated customers talk to your bot, three times each. See who left helped and who got stuck.";
+const SUBLINE =
+  "Simulated customers talk to your bot, up to ten times each. See who left helped, who got stuck, and whether it acts the same every time.";
 
 function Hero() {
   return (
@@ -283,7 +284,7 @@ reply   data.reply`}
             </div>
           </div>
         </Step>
-        <Step n={3} title="Run a round, read the report" line="Each persona talks three times. You get every transcript and a plain verdict for each run.">
+        <Step n={3} title="Run a round, read the report" line="Each persona talks to your bot as many times as you set, up to ten. You get every transcript and a plain verdict for each run.">
           <div className="rounded-control bg-paper p-4 text-[13px]">
             <div className="mb-3 flex items-center gap-3">
               <BotFace size={40} aria-label="" />
