@@ -120,13 +120,24 @@ function angryBrows(y = 36): Stroke[] {
 function worriedBrows(y = 37): Stroke[] {
   return pair([[30, y + 1.5], [38, y - 0.5], [45, y - 3]], 0, "bd");
 }
-function lenses(lx: number, ly: number, r: number, bridge = 1.5): Stroke[] {
-  return [
+/** Round lenses and a bridge; with earX, arms from each lens back to the
+ * side of the head at x = earX (else round lenses over dot eyes read as
+ * eyeballs). */
+function lenses(lx: number, ly: number, r: number, bridge = 1.5, earX?: number): Stroke[] {
+  const out = [
     S(circ(lx, ly, r, 10), 1, "m", "lens"),
     S(circ(100 - lx, ly, r, 10), 1, "m", "lens"),
     S([[lx + r, ly - 0.5], [50, ly - bridge], [100 - lx - r, ly - 0.5]], 0, "m"),
   ];
+  if (earX !== undefined) out.push(...pair([[lx - r, ly - 0.8], [earX, ly - 2]], 0, "m"));
+  return out;
 }
+
+// Face 5's hood, from the left shoulder over the head to the right.
+const KAI_HOOD: Pt[] = [
+  [33, 86], [24, 74], [19, 58], [17.5, 41], [20, 24], [28, 12], [39, 5], [50, 3.5],
+  [61, 5], [72, 12], [80, 24], [82.5, 41], [81, 58], [76, 74], [67, 86],
+];
 
 // The first four faces' shapes (prototypes/persona-faces.html, locked v6).
 const HAIR6: Pt[] = [
@@ -180,7 +191,7 @@ export const PERSONAS: Record<number, PersonaDef> = {
       ],
       [S([[58.5, 30.5], [61, 33.5], [58.8, 34], [61.4, 37]], 0, "f")],
       brows(37, 2),
-      lenses(38, 47, 7.4),
+      lenses(38, 47, 7.4, 1.5, 23.6),
       NOSE_SMALL,
     ),
     eyes: { t: "dot", pos: [[38, 47], [62, 47]] },
@@ -285,16 +296,19 @@ export const PERSONAS: Record<number, PersonaDef> = {
     trk: 2.3,
     col: { skin: "#e8b892", main: "#4a5568", hair: "#2c2420" },
     hat: { skin: "#d09870", main: "#3a4555", hair: "#3c322c" },
-    torso: hoodieTorso(false),
+    torso: cat(hoodieTorso(false), pair([[45.5, 89.5], [45, 97]], 0, "f")),
     head: cat(
       [
-        S([[14, 92], [16, 64], [21, 38], [30, 18], [42, 8], [50, 6.5], [58, 8], [70, 18], [79, 38], [84, 64], [86, 92]], 1, "n", "main"),
-        S([[14, 92], [16, 64], [21, 38], [30, 18], [42, 8], [50, 6.5], [58, 8], [70, 18], [79, 38], [84, 64], [86, 92]], 0, "m"),
+        // The hood: one fill behind the head, open round the neck, and its
+        // outer edge as a line.
+        S([...KAI_HOOD, [61, 86], [60, 71], [40, 71], [39, 86]], 1, "n", "main"),
+        S(KAI_HOOD, 0, "m"),
       ],
-      face(HEAD_NARROW, 50),
+      face(HEAD_NARROW, 34),
       [
-        cap(HEAD_NARROW, 50, 4, sym([[71, 50], [70.5, 40], [68, 31], [60, 26], [50, 24.5]]), "main"),
         cap(HEAD_NARROW, 34, 0.5, sym([[69.5, 34], [64, 29], [57, 31], [50, 29]]), "hair", "f"),
+        // The rim of the hood round the face.
+        S(puff(split(HEAD_NARROW, 60).top, 3.2), 0, "m"),
       ],
       brows(36, 1.2),
       NOSE_SHORT,
