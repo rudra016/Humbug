@@ -249,10 +249,6 @@ function Checks() {
           </li>
         ))}
       </ol>
-      <p className="mt-8 max-w-2xl text-[15px] text-ink-3">
-        Unusual words on their own never fail a run. And each persona talks three times, so you see
-        when the bot does something different.
-      </p>
     </section>
   );
 }
