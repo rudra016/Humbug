@@ -73,7 +73,7 @@ func TestRoundsCreateGetCancelRetry(t *testing.T) {
 	}
 	first := runs[0].(map[string]any)
 	persona := first["persona"].(map[string]any)
-	if persona["face"] != float64(2) || persona["name"] != "Walter" || first["repeat_index"] != float64(1) || first["turns"] != float64(0) {
+	if persona["face"] != float64(2) || persona["name"] != "Gerald" || first["repeat_index"] != float64(1) || first["turns"] != float64(0) {
 		t.Errorf("first run = %v", first)
 	}
 	if runs[1].(map[string]any)["repeat_index"] != float64(2) {

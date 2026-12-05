@@ -124,64 +124,27 @@ func analysisInput(info store.GetAnalysisForWorkRow) analyze.Input {
 	return in
 }
 
-// Faces are the persona faces drawn so far (packages/faces); a persona must
-// use one. archetypeFaces are the archetypes each was drawn for, and
-// FaceLooks how each reads (packages/faces/src/catalog.ts), so a persona's
-// name, age and pronouns fit its face.
-var (
-	Faces          = []int{2, 6, 8, 12}
-	archetypeFaces = map[string]int{"non_technical": 2, "impatient": 6, "vague_reference": 8, "adversarial": 12}
-	FaceLooks      = map[int]analyze.Look{
-		2:  {Gender: "male", AgeMin: 70, AgeMax: 82},
-		6:  {Gender: "male", AgeMin: 38, AgeMax: 48},
-		8:  {Gender: "male", AgeMin: 40, AgeMax: 50},
-		12: {Gender: "neutral", AgeMin: 20, AgeMax: 40},
-	}
-)
-
-// pickFaces gives each archetype its own face where one is drawn, and the
-// least-used face otherwise.
-func pickFaces(archetypes []string) []int {
-	used := map[int]int{}
-	out := make([]int, len(archetypes))
-	for i, a := range archetypes {
-		if f, ok := archetypeFaces[a]; ok {
-			out[i] = f
-			used[f]++
-		}
-	}
-	for i := range archetypes {
-		if out[i] != 0 {
-			continue
-		}
-		best := Faces[0]
-		for _, f := range Faces {
-			if used[f] < used[best] {
-				best = f
-			}
-		}
-		out[i] = best
-		used[best]++
+// Faces are the persona faces (packages/faces), one per library preset. A
+// persona must use one.
+var Faces = func() []int {
+	out := make([]int, len(analyze.Library))
+	for i, p := range analyze.Library {
+		out[i] = p.Face
 	}
 	return out
-}
+}()
 
-// addPersonas writes profile-based personas when the project has none, and
-// returns how many it added. The adversarial persona starts disabled, as in
-// the starter set.
+// addPersonas writes library personas when the project has none, and
+// returns how many it added.
 func (w *AnalyzeWorker) addPersonas(ctx context.Context, q *store.Queries, model llm.Model, info store.GetAnalysisForWorkRow, res *analyze.Result) (int, error) {
 	projectID := info.ProjectAnalysis.ProjectID
 	if have, err := q.ListPersonaArchetypes(ctx, projectID); err != nil || len(have) > 0 {
 		return 0, err
 	}
-	// Faces are chosen first, so each persona is written to fit its face.
-	archetypes := analyze.PersonaArchetypes(res.Profile)
-	faces := pickFaces(archetypes)
-	faceOf, looks := map[string]int{}, map[string]analyze.Look{}
-	for i, a := range archetypes {
-		faceOf[a], looks[a] = faces[i], FaceLooks[faces[i]]
-	}
-	personas, dropped, usage, err := analyze.Personas(ctx, model, res.Profile, analysisInput(info), looks)
+	// People come from the library: one preset per archetype the profile
+	// wants, and only their briefs are written for this bot.
+	presets := analyze.PickPresets(analyze.PersonaArchetypes(res.Profile), projectID.String())
+	personas, dropped, usage, err := analyze.Personas(ctx, model, res.Profile, analysisInput(info), presets)
 	res.Usage.InputTokens += usage.InputTokens
 	res.Usage.OutputTokens += usage.OutputTokens
 	for _, d := range dropped {
@@ -202,17 +165,7 @@ func (w *AnalyzeWorker) addPersonas(ctx context.Context, q *store.Queries, model
 		return 0, err
 	}
 	for _, p := range personas {
-		row, err := qt.CreatePersona(ctx, store.CreatePersonaParams{
-			ProjectID: projectID, Archetype: p.Archetype, Name: p.Name, Enabled: p.Archetype != "adversarial",
-		})
-		if err != nil {
-			return 0, err
-		}
-		face, _ := json.Marshal(map[string]int{"face": faceOf[p.Archetype]})
-		if _, err := qt.CreatePersonaVersion(ctx, store.CreatePersonaVersionParams{
-			PersonaID: row.ID, Version: 1, Brief: p.Brief, Expected: p.Expected, Traits: []byte("{}"),
-			UnknownTerms: p.UnknownTerms, FaceSpec: face, Source: "generated", CreatedBy: info.ProjectAnalysis.CreatedBy,
-		}); err != nil {
+		if err := createPersona(ctx, qt, projectID, p, info.ProjectAnalysis.CreatedBy); err != nil {
 			return 0, err
 		}
 	}

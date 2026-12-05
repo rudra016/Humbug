@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rudra016/humbug/apps/api/internal/jobs"
+	"github.com/rudra016/humbug/packages/core/analyze"
 )
 
-// Each starter persona's age and pronouns fit the face it's shown with.
+// Each starter persona is its face's library preset: the same name, an age
+// in the face's range, and pronouns that fit.
 func TestStarterPersonasFitTheirFaces(t *testing.T) {
 	age := regexp.MustCompile(`^You are \w+, (\d+),`)
 	pronouns := map[string]*regexp.Regexp{
@@ -17,9 +18,9 @@ func TestStarterPersonasFitTheirFaces(t *testing.T) {
 		"female": regexp.MustCompile(`\b(he|him|his)\b`),
 	}
 	for _, p := range starterPersonas {
-		look, ok := jobs.FaceLooks[p.face]
-		if !ok {
-			t.Errorf("%s: face %d has no look", p.name, p.face)
+		look, ok := analyze.PresetByFace(p.face)
+		if !ok || look.Name != p.name || look.Archetype != p.archetype {
+			t.Errorf("%s: face %d is preset %+v", p.name, p.face, look)
 			continue
 		}
 		if m := age.FindStringSubmatch(p.brief); m != nil {

@@ -80,7 +80,7 @@ func TestPersonasCreateAndValidation(t *testing.T) {
 		field string
 	}{
 		"bad archetype":  {map[string]any{"archetype": "Changes Mind", "name": "S", "face": 6, "brief": "x"}, "archetype"},
-		"face not drawn": {map[string]any{"archetype": "x", "name": "S", "face": 3, "brief": "x"}, "face"},
+		"face not drawn": {map[string]any{"archetype": "x", "name": "S", "face": 27, "brief": "x"}, "face"},
 		"no brief":       {map[string]any{"archetype": "x", "name": "S", "face": 6}, "brief"},
 		"no name":        {map[string]any{"archetype": "x", "face": 6, "brief": "x"}, "name"},
 	} {

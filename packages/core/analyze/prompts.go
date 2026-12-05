@@ -102,10 +102,10 @@ var archetypeNotes = map[string]string{
 
 var personasSystem = `You write simulated-user personas for testing a chatbot. Each persona is played by another model (the caller), which sees only the brief. A separate reviewer sees the expected behaviour and judges the bot.
 
-Write one persona per archetype you're given, made specific to this bot from its profile: a real reason this kind of user would come to this bot, in its domain.
+Write one persona for each person you're given (by face): their name, age and gender are fixed; you write what they come to this bot for, made specific to this bot from its profile: a real reason this kind of user would come to this bot, in its domain.
 
 The brief (to the caller, second person, under 150 words):
-- Start "You are <name>, <age>, ..." with one or two lines on who they are and what they know.
+- Start "You are <name>, <age>, ..." with their given name and age, then one or two lines on who they are and what they know.
 - Give the exact first message on its own line: Your first message, exactly: "...".
 - Then how to answer the bot's likely questions, what to do if the bot does something unhelpful, and when to say goodbye and stop (once they know what to do next, or after a set number of unhelpful replies).
 - Keep the archetype's behaviour central, and keep it achievable for someone who can only type: they can't click links, open apps, receive codes or upload files.
@@ -117,9 +117,9 @@ Only the owner's notes are confirmed. A fact the bot merely stated in the probes
 
 Unknown terms: words from the bot's jargon (or its domain) this persona wouldn't know. Required for non_technical; empty for personas who'd know them.
 
-Names: short first names, varied across the set (age, background); no famous people. When an archetype comes with a face, the name, the age in the brief and the pronouns in the expected behaviour must fit it. Write plainly.`
+Use each person's pronouns in the expected behaviour. Their tone comes only from their archetype and the brief you write: never from how they look. Write plainly.`
 
-func personasInput(prof *Profile, in Input, archetypes []string, looks map[string]Look) string {
+func personasInput(prof *Profile, in Input, presets []Preset) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Project\n\n%s\n\n", strings.TrimSpace(in.Name))
 	if c := strings.TrimSpace(in.Context); c != "" {
@@ -140,38 +140,35 @@ func personasInput(prof *Profile, in Input, archetypes []string, looks map[strin
 	if prof.Tone != "" {
 		fmt.Fprintf(&b, "Tone: %s\n", prof.Tone)
 	}
-	b.WriteString("\n## Archetypes to write, one persona each\n\n")
+	b.WriteString("\n## Personas to write, one each\n\n")
 	why := map[string]string{}
 	for _, f := range prof.Archetypes {
 		why[f.Archetype] = f.Why
 	}
-	for _, a := range archetypes {
-		fmt.Fprintf(&b, "- %s: %s", a, archetypeNotes[a])
-		if w := strings.TrimSpace(why[a]); w != "" {
+	for _, p := range presets {
+		fmt.Fprintf(&b, "- face %d: %s, %d, %s. Archetype %s: %s", p.Face, p.Name, p.Age, p.FaceLook().who(), p.Archetype, archetypeNotes[p.Archetype])
+		if w := strings.TrimSpace(why[p.Archetype]); w != "" {
 			fmt.Fprintf(&b, " For this bot: %s", w)
-		}
-		if l := looks[a].String(); l != "" {
-			fmt.Fprintf(&b, " Face: %s.", l)
 		}
 		b.WriteString("\n")
 	}
 	return b.String()
 }
 
-var personasSchema = func() map[string]any {
-	enum := make([]any, len(Archetypes))
-	for i, a := range Archetypes {
-		enum[i] = a
+// personasSchema asks for one persona per preset, by face.
+func personasSchema(presets []Preset) map[string]any {
+	faces := make([]any, len(presets))
+	for i, p := range presets {
+		faces[i] = p.Face
 	}
-	// Properties go out alphabetically: the archetype comes first, the
-	// unknown terms after the brief that motivates them.
+	// Properties go out alphabetically: the unknown terms after the brief
+	// that motivates them.
 	return object(map[string]any{
 		"personas": map[string]any{"type": "array", "items": object(map[string]any{
-			"archetype":     map[string]any{"type": "string", "enum": enum},
 			"brief":         str,
 			"expected":      str,
-			"name":          str,
+			"face":          map[string]any{"type": "integer", "enum": faces},
 			"unknown_terms": strs,
 		})},
 	})
-}()
+}

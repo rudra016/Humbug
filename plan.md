@@ -59,7 +59,7 @@ Reference file: `prototypes/persona-faces.html`. It is a self-contained page and
 
 The remaining nine archetypes still need faces in the same style: cooperative baseline, own words, side question, changes mind, questions only, fix didn't work, asks something the bot can't do, two requests, short/broken messages. Vary age, head shape and hair across the set.
 
-Because personas are generated per project (section 6), the face system must work for **generated** personas too. Proposed approach: a small library of face parts (head shapes, hair, brows, eyes, mouths, accessories, clothing colors) assembled from a persona's attributes, with the 13 hand-tuned archetypes as presets.
+Because personas are generated per project (section 6), the face system must work for **generated** personas too. Decided (hb-58, 2026-12-05): a **persona library** of 26 hand-tuned faces, two per archetype, each with a fixed name, gender and age (`analyze.Library` in Go, `packages/faces/src/catalog.ts` for the faces; a test keeps them in step). Projects get presets and only the briefs are written per bot. Hair is built from each head's own contour (`packages/faces/src/hair.ts`). Seven faces are subtle lookalike nods (signature traits only, owner-approved); no character is named in the product or the code, and a persona's tone always comes from its brief.
 
 ## 3a. UI direction (locked)
 

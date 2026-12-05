@@ -16,6 +16,7 @@ import (
 // the caller model plays), what a good bot does for them (Expected, which
 // only the validators see) and the words they don't know.
 type Persona struct {
+	Face         int      `json:"face"` // the preset's face (Library)
 	Archetype    string   `json:"archetype"`
 	Name         string   `json:"name"`
 	Brief        string   `json:"brief"`
@@ -30,20 +31,15 @@ type Look struct {
 	AgeMin, AgeMax int
 }
 
-func (l Look) String() string {
-	ages := ""
-	if l.AgeMax > 0 {
-		ages = fmt.Sprintf(" aged %d-%d", l.AgeMin, l.AgeMax)
-	}
+// who says how the face reads, for the generator.
+func (l Look) who() string {
 	switch l.Gender {
 	case "male":
-		return "a man" + ages + ": a man's name, an age in that range, he/him"
+		return "a man (he/him)"
 	case "female":
-		return "a woman" + ages + ": a woman's name, an age in that range, she/her"
-	case "neutral":
-		return "gender not shown" + ages + ": a name that fits anyone, an age in that range, they/them"
+		return "a woman (she/her)"
 	}
-	return ""
+	return "gender not shown (they/them)"
 }
 
 // Limits a generated persona must fit (the persona API's own limits).
@@ -62,18 +58,20 @@ type Dropped struct {
 	Archetype, Name, Why string
 }
 
-// Personas writes one persona per archetype in PersonaArchetypes(prof).
-// looks gives each archetype's face, so the name and age fit it; an archetype
-// without one gets no constraint. Personas that fail the safety check
+// Personas writes the brief, the expected behaviour and the unknown terms for
+// each preset, for this bot. The preset fixes the name, age, gender and face
+// (pick them with PickPresets(PersonaArchetypes(prof), projectID)). Personas that fail the safety check
 // are dropped and reported, not repaired.
-func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, looks map[string]Look) ([]Persona, []Dropped, llm.Usage, error) {
+func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, presets []Preset) ([]Persona, []Dropped, llm.Usage, error) {
 	var usage llm.Usage
 	if prof == nil {
 		return nil, nil, usage, errors.New("analyze: personas need a profile")
 	}
-	want := PersonaArchetypes(prof)
-	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: personasInput(prof, in, want, looks)}},
-		llm.Options{System: personasSystem, Schema: personasSchema})
+	if len(presets) == 0 {
+		return nil, nil, usage, errors.New("analyze: no presets to write")
+	}
+	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: personasInput(prof, in, presets)}},
+		llm.Options{System: personasSystem, Schema: personasSchema(presets)})
 	if err != nil {
 		return nil, nil, usage, fmt.Errorf("analyze: %w", err)
 	}
@@ -88,19 +86,24 @@ func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, looks m
 	known := knownText(prof, in)
 	var kept []Persona
 	var dropped []Dropped
-	seen := map[string]bool{}
+	seen := map[int]bool{}
 	for _, p := range out.Personas {
-		p = cleanPersona(p)
+		i := slices.IndexFunc(presets, func(pr Preset) bool { return pr.Face == p.Face })
 		why := ""
+		if i < 0 {
+			dropped = append(dropped, Dropped{Name: fmt.Sprintf("face %d", p.Face), Why: "not asked for"})
+			continue
+		}
+		pr := presets[i]
+		p.Archetype, p.Name = pr.Archetype, pr.Name
+		p = cleanPersona(p)
 		switch {
-		case !slices.Contains(Archetypes, p.Archetype):
-			why = "unknown archetype"
-		case !slices.Contains(want, p.Archetype):
-			why = "not asked for"
-		case seen[p.Archetype]:
-			why = "archetype already used"
-		case p.Name == "" || p.Brief == "":
-			why = "no name or brief"
+		case seen[p.Face]:
+			why = "written twice"
+		case p.Brief == "":
+			why = "no brief"
+		case !strings.Contains(p.Brief, pr.Name):
+			why = "the brief doesn't use the persona's name"
 		default:
 			why = unsafeText(p.Brief+"\n"+p.Expected, known)
 		}
@@ -108,7 +111,7 @@ func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, looks m
 			dropped = append(dropped, Dropped{Archetype: p.Archetype, Name: p.Name, Why: why})
 			continue
 		}
-		seen[p.Archetype] = true
+		seen[p.Face] = true
 		kept = append(kept, p)
 	}
 	if len(kept) == 0 {

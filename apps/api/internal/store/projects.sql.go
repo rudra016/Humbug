@@ -69,6 +69,28 @@ func (q *Queries) DeleteProject(ctx context.Context, id pgtype.UUID) (int64, err
 	return result.RowsAffected(), nil
 }
 
+const getProject = `-- name: GetProject :one
+SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at FROM projects WHERE id = $1
+`
+
+func (q *Queries) GetProject(ctx context.Context, id pgtype.UUID) (Project, error) {
+	row := q.db.QueryRow(ctx, getProject, id)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.WorkspaceID,
+		&i.Name,
+		&i.Slug,
+		&i.BotConfig,
+		&i.BotContext,
+		&i.BotProfile,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getProjectBySlug = `-- name: GetProjectBySlug :one
 SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at FROM projects
 WHERE workspace_id = $1 AND slug = $2

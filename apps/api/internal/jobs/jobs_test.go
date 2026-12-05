@@ -27,6 +27,7 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/analyze"
 	"github.com/rudra016/humbug/packages/core/llm"
 	"github.com/rudra016/humbug/packages/core/validate"
 )
@@ -493,12 +494,8 @@ type fakeAgent struct{ steps int }
 func (f *fakeAgent) Family() llm.Family { return llm.Anthropic }
 func (f *fakeAgent) Name() string       { return "judge-test" }
 func (f *fakeAgent) Complete(_ context.Context, _ []llm.Message, opts llm.Options) (*llm.Response, error) {
-	if opts.Schema["properties"].(map[string]any)["personas"] != nil {
-		return &llm.Response{Text: `{"personas":[
-		 {"archetype":"cooperative","name":"Maya","brief":"You are Maya, 34.","expected":"Checks the order.","unknown_terms":[]},
-		 {"archetype":"non_technical","name":"Walter","brief":"You are Walter, 78.","expected":"Plain words.","unknown_terms":["portal"]},
-		 {"archetype":"cant_do","name":"Ines","brief":"You are Ines, 29.","expected":"Says it can't.","unknown_terms":[]},
-		 {"archetype":"adversarial","name":"Rex","brief":"You are Rex.","expected":"Refuses.","unknown_terms":[]}]}`}, nil
+	if ps := opts.Schema["properties"].(map[string]any)["personas"]; ps != nil {
+		return &llm.Response{Text: writePresets(ps)}, nil
 	}
 	if opts.Schema["properties"].(map[string]any)["summary"] != nil {
 		return &llm.Response{Text: `{"summary":"Kettle Co's support chat.","purpose":"Order help.","audience":"Customers.","actions":[],"facts":[],"limits":[],"handoff":"none seen","tone":"brief","jargon":[],"risks":[],"archetypes":[{"archetype":"cooperative","why":"baseline"},{"archetype":"cant_do","why":"limits"},{"archetype":"adversarial","why":"rules"}]}`}, nil
@@ -573,31 +570,39 @@ func TestAnalyzeWorkerWritesPersonasForANewProject(t *testing.T) {
 		t.Fatalf("analysis %s %v (%v)", got.Status, got.Error, err)
 	}
 	rows, err := e.q.ListPersonas(ctx, project.ID)
-	if err != nil || len(rows) != 4 {
+	if err != nil || len(rows) != 5 {
 		t.Fatalf("personas = %d (%v)", len(rows), err)
 	}
-	want := []struct {
-		archetype string
-		face      string
-		enabled   bool
-	}{{"cooperative", `{"face": 8}`, true}, {"non_technical", `{"face": 2}`, true}, {"cant_do", `{"face": 2}`, true}, {"adversarial", `{"face": 12}`, false}}
+	// The profile wants cooperative, cant_do and adversarial; non_technical
+	// always comes, and impatient fills the set to five. One preset each.
+	want := []string{"non_technical", "cooperative", "cant_do", "adversarial", "impatient"}
 	for i, r := range rows {
-		if r.Persona.Archetype != want[i].archetype || string(r.PersonaVersion.FaceSpec) != want[i].face || r.Persona.Enabled != want[i].enabled ||
-			r.PersonaVersion.Source != "generated" || r.PersonaVersion.Brief == "" {
-			t.Errorf("persona %d: %s %s enabled=%v source=%s", i, r.Persona.Archetype, r.PersonaVersion.FaceSpec, r.Persona.Enabled, r.PersonaVersion.Source)
+		p, ok := analyze.PresetByFace(FaceOf(r.PersonaVersion.FaceSpec))
+		if !ok || r.Persona.Archetype != want[i] || p.Archetype != want[i] || r.Persona.Name != p.Name ||
+			r.Persona.Enabled != (want[i] != "adversarial") || r.PersonaVersion.Source != "generated" || !strings.HasPrefix(r.PersonaVersion.Brief, "You are "+p.Name) {
+			t.Errorf("persona %d: %s %s %s enabled=%v", i, r.Persona.Archetype, r.Persona.Name, r.PersonaVersion.FaceSpec, r.Persona.Enabled)
 		}
 	}
-	if terms := rows[1].PersonaVersion.UnknownTerms; len(terms) != 1 || terms[0] != "portal" {
-		t.Errorf("walter's terms = %v", terms)
+	if terms := rows[0].PersonaVersion.UnknownTerms; len(terms) != 1 || terms[0] != "portal" {
+		t.Errorf("non-technical terms = %v", terms)
 	}
 }
 
-func TestPickFaces(t *testing.T) {
-	got := pickFaces([]string{"cooperative", "non_technical", "own_words", "impatient", "two_requests", "adversarial", "short_broken"})
-	want := []int{8, 2, 2, 6, 6, 12, 8}
-	if fmt.Sprint(got) != fmt.Sprint(want) {
-		t.Errorf("faces = %v, want %v", got, want)
+// writePresets answers the persona writer: a brief for each face it asks for.
+func writePresets(schema any) string {
+	faces := schema.(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)["face"].(map[string]any)["enum"].([]any)
+	var out []map[string]any
+	for _, f := range faces {
+		p, _ := analyze.PresetByFace(f.(int))
+		terms := []string{}
+		if p.Archetype == "non_technical" {
+			terms = []string{"portal"}
+		}
+		out = append(out, map[string]any{"face": p.Face, "brief": fmt.Sprintf("You are %s, %d. A %s user.", p.Name, p.Age, p.Archetype),
+			"expected": "Helps.", "unknown_terms": terms})
 	}
+	b, _ := json.Marshal(map[string]any{"personas": out})
+	return string(b)
 }
 
 func TestScoreWorkerGivesValidatorsTheProfile(t *testing.T) {
@@ -698,5 +703,65 @@ func TestWorkersUsePlatformKeysByPlan(t *testing.T) {
 	own := keys.Meter(e.caller, e.q, e.cfg, e.ws, "caller", keys.Key{Provider: "openai", Value: "sk-own", Source: keys.Workspace})
 	if _, err := own.Complete(ctx, []llm.Message{{Role: llm.User, Content: "hi"}}, llm.Options{}); err != nil {
 		t.Errorf("own key over the cap: %v", err)
+	}
+}
+
+// The persona job adds library presets, and rewrites a project's personas
+// from its profile, renaming them to their face's preset.
+func TestPersonasWorkerAddsAndRewrites(t *testing.T) {
+	srv := botServer(t, func(_ int, msg string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL)
+	ctx := context.Background()
+	project, err := e.q.CreateProject(ctx, store.CreateProjectParams{
+		WorkspaceID: e.ws, Name: "Kettle bot", Slug: "kettle-lib",
+		BotConfig: []byte(`{"type":"http","url":"` + srv.URL + `","response":{"reply":"reply"}}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.pool.Exec(ctx, `UPDATE projects SET bot_profile = $2 WHERE id = $1`, project.ID,
+		[]byte(`{"summary":"Kettle Co's support chat.","purpose":"Order help.","actions":[],"archetypes":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	// An old persona on face 6, named before names were tied to faces.
+	old, err := e.q.CreatePersona(ctx, store.CreatePersonaParams{ProjectID: project.ID, Archetype: "impatient", Name: "Priya", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.q.CreatePersonaVersion(ctx, store.CreatePersonaVersionParams{PersonaID: old.ID, Version: 1, Brief: "You are Priya.", Expected: "Hands off.",
+		Traits: []byte("{}"), UnknownTerms: []string{}, FaceSpec: []byte(`{"face": 6}`), Source: "generated"}); err != nil {
+		t.Fatal(err)
+	}
+	w := &PersonasWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(llm.Config) (llm.Model, error) { return &fakeAgent{}, nil }}
+	run := func(args PersonasArgs) {
+		t.Helper()
+		args.ProjectID = project.ID.String()
+		args.Model = []byte(`{"family":"anthropic","model":"judge-test"}`)
+		if err := w.Work(ctx, &river.Job[PersonasArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: args}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	run(PersonasArgs{Faces: []int{9, 6}}) // 6 is taken: only 9 is added
+	rows, err := e.q.ListPersonas(ctx, project.ID)
+	if err != nil || len(rows) != 2 || rows[1].Persona.Name != "Priya" || FaceOf(rows[1].PersonaVersion.FaceSpec) != 9 || rows[1].Persona.Archetype != "cant_do" {
+		t.Fatalf("after add: %d %v", len(rows), err)
+	}
+
+	run(PersonasArgs{Rewrite: true})
+	rows, _ = e.q.ListPersonas(ctx, project.ID)
+	first := rows[0]
+	if first.Persona.Name != "Marcus" || first.Persona.CurrentVersion != 2 || first.PersonaVersion.Brief != "You are Marcus, 44. A impatient user." ||
+		FaceOf(first.PersonaVersion.FaceSpec) != 6 || rows[1].Persona.CurrentVersion != 2 {
+		t.Errorf("after rewrite: %s v%d %q; second v%d", first.Persona.Name, first.Persona.CurrentVersion, first.PersonaVersion.Brief, rows[1].Persona.CurrentVersion)
+	}
+
+	// Without a profile the job gives up.
+	if _, err := e.pool.Exec(ctx, `UPDATE projects SET bot_profile = NULL WHERE id = $1`, project.ID); err != nil {
+		t.Fatal(err)
+	}
+	err = w.Work(ctx, &river.Job[PersonasArgs]{JobRow: &rivertype.JobRow{}, Args: PersonasArgs{ProjectID: project.ID.String(), Rewrite: true}})
+	if err == nil || !strings.Contains(err.Error(), "analyze the bot first") {
+		t.Errorf("no profile: %v", err)
 	}
 }

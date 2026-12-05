@@ -15,6 +15,9 @@ ORDER BY created_at DESC, id;
 SELECT * FROM projects
 WHERE workspace_id = $1 AND slug = $2;
 
+-- name: GetProject :one
+SELECT * FROM projects WHERE id = $1;
+
 -- name: UpdateProject :one
 -- Unset fields keep their value; set_context distinguishes "leave bot_context"
 -- from "set it" (an empty string clears it).
