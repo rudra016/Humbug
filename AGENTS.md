@@ -22,7 +22,7 @@ Two agents work **in the same checkout at the same time**. Most rules below exis
 
 ## 2. Tasks: Backlog.md
 
-Tasks are markdown files in `backlog/tasks/` (ids `hb-1`, `hb-2`, …). Use the pinned CLI: `npx backlog …` (never install it globally). Add `--plain` for agent-readable output. `npx backlog <command> --help` lists every option.
+Tasks are markdown files in `backlog/tasks/` (ids `hb-1`, `hb-2`, …). **`backlog/` is local only**: it is gitignored, never committed and never pushed. Use the pinned CLI: `npx backlog …` (never install it globally). Add `--plain` for agent-readable output. `npx backlog <command> --help` lists every option.
 
 - **Statuses:** `To Do` → `In Progress` → `Done`, plus `Blocked`.
 - **Labels are areas:** `web`, `api`, `db`, `worker`, `runner`, `faces`, `infra`, `docs`.
@@ -69,9 +69,9 @@ Tasks are markdown files in `backlog/tasks/` (ids `hb-1`, `hb-2`, …). Use the 
 ## 3. Git: shared working tree
 
 - **Never** run `git add -A`, `git add .`, `git commit -a`, `git stash`, `git reset`, `git checkout -- <file>`, `git restore`, `git clean`, a rebase or a branch switch. All of these touch the other agent's uncommitted work.
-- Commit **only the files you changed for your task**, plus your task file. Start the message with the task id:
+- Commit **only the files you changed for your task**. Start the message with the task id. Never commit anything under `backlog/` (it's gitignored; don't force-add it).
   ```sh
-  git add apps/api/internal/httpapi/projects.go backlog/tasks/hb-12*.md
+  git add apps/api/internal/httpapi/projects.go
   git commit -m "hb-12: projects API (create, list)"
   ```
 - Don't reformat or tidy files outside your task.

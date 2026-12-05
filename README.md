@@ -30,7 +30,7 @@ Run `go run ./apps/runner/cmd/humbug converse --help` for every flag.
 
 ## Working with agents
 
-Claude Code and Cursor share this checkout. `AGENTS.md` has the rules: Claude Code owns the dev servers, there is one Backlog.md task per agent at a time, bugs get filed as tasks, and commits contain only the agent's own files. Tasks live in `backlog/tasks/`; use `npx backlog task list` or `make board`.
+Claude Code and Cursor share this checkout. `AGENTS.md` has the rules: Claude Code owns the dev servers, there is one Backlog.md task per agent at a time, bugs get filed as tasks, and commits contain only the agent's own files. Tasks live in `backlog/tasks/`, which is kept on this machine only (gitignored); use `npx backlog task list` or `make board`.
 
 All configuration lives in the repo-root `.env` (template: `.env.example`).
 `apps/web/.env.local` is a symlink to it.

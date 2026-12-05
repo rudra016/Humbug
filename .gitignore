@@ -26,3 +26,6 @@ coverage.out
 
 # dev stack
 .logs/
+
+# tasks: Backlog.md is kept on this machine only, never pushed
+backlog/
