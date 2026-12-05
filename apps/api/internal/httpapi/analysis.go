@@ -1,16 +1,20 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -44,26 +48,40 @@ func toAnalysisJSON(a store.ProjectAnalysis) analysisJSON {
 }
 
 var (
-	errNoAnalysisKey  = errors.New("add a provider key in settings so the bot can be analyzed")
 	errAnalysisActive = errors.New("an analysis is already running")
 )
 
+// modelProblem is why the analysis model can't be used (the fields.model
+// message).
+type modelProblem string
+
+func (e modelProblem) Error() string { return string(e) }
+
 // queueAnalysis creates the next analysis of project and its job, in one tx.
-func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *string) (store.ProjectAnalysis, error) {
-	sources, _, err := keys.Sources(r.Context(), s.q, s.cfg, project.WorkspaceID)
+// The model is the one asked for when the plan offers it, else the plan's
+// first analysis model with a key.
+func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *string, want *callerJSON) (store.ProjectAnalysis, error) {
+	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, project.WorkspaceID)
 	if err != nil {
 		return store.ProjectAnalysis{}, err
 	}
-	var model callerJSON
-	for _, f := range providers {
-		if sources[f] != "" && !manualOnly[f] {
-			model = callerJSON{Family: f, Model: defaultValidatorModel[f]}
-			break
+	var m models.Model
+	if want != nil && strings.TrimSpace(want.Family) != "" {
+		var problem string
+		m, problem = s.cfg.Models.Find(allowance.Plan, models.Analysis, strings.TrimSpace(want.Family), strings.TrimSpace(want.Model))
+		switch {
+		case problem != "":
+			return store.ProjectAnalysis{}, modelProblem(problem)
+		case sources[m.Family] == "":
+			return store.ProjectAnalysis{}, modelProblem(keys.Problem(s.cfg, m.Family, allowance))
+		}
+	} else {
+		var ok bool
+		if m, ok = s.cfg.Models.Pick(allowance.Plan, models.Analysis, hasKey(sources), nil); !ok {
+			return store.ProjectAnalysis{}, modelProblem(noKeyProblem(s, allowance, models.Analysis))
 		}
 	}
-	if model.Family == "" {
-		return store.ProjectAnalysis{}, errNoAnalysisKey
-	}
+	model := asCaller(m)
 	raw, _ := json.Marshal(model)
 	var out store.ProjectAnalysis
 	err = s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
@@ -90,7 +108,8 @@ func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *s
 
 // analyzeAfterCreate starts the first analysis of a new project, if it can.
 func (s *server) analyzeAfterCreate(r *http.Request, project store.Project, userID *string) {
-	if _, err := s.queueAnalysis(r, project, userID); err != nil && !errors.Is(err, errNoAnalysisKey) {
+	var problem modelProblem
+	if _, err := s.queueAnalysis(r, project, userID, nil); err != nil && !errors.As(err, &problem) {
 		slog.ErrorContext(r.Context(), "queue first analysis", "project", project.Slug, "err", err)
 	}
 }
@@ -100,10 +119,28 @@ func (s *server) startAnalysis(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a, err := s.queueAnalysis(r, project, &p.UserID)
+	// The body is optional: {model?: {family, model?}}.
+	var req struct {
+		Model *callerJSON `json:"model"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 4<<10))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "could not read the body")
+		return
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&req) != nil {
+			writeError(w, http.StatusBadRequest, "invalid JSON body")
+			return
+		}
+	}
+	a, err := s.queueAnalysis(r, project, &p.UserID, req.Model)
+	var problem modelProblem
 	switch {
-	case errors.Is(err, errNoAnalysisKey):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid analysis", "fields": map[string]string{"model": err.Error()}})
+	case errors.As(err, &problem):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid analysis", "fields": map[string]string{"model": string(problem)}})
 	case errors.Is(err, errAnalysisActive):
 		writeError(w, http.StatusConflict, err.Error())
 	case err != nil:

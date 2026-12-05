@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 	"github.com/rudra016/humbug/packages/core/llm"
 )
 
@@ -66,9 +67,9 @@ func TestGroqKeysAndCheck(t *testing.T) {
 	}
 }
 
-// Separation goes by who made the model: Groq's gpt-oss is OpenAI's, Qwen isn't.
-// Groq is never picked on its own as a validator; it has to be asked for.
-func TestGroqRoundsPickValidatorsByMaker(t *testing.T) {
+// Groq models are offered only in local development, and separation by
+// maker counts the model's maker: Groq's gpt-oss is OpenAI's, Qwen isn't.
+func TestGroqIsLocalOnly(t *testing.T) {
 	e := newProjectsEnv(t)
 	master := make([]byte, 32)
 	_, _ = rand.Read(master)
@@ -88,34 +89,29 @@ func TestGroqRoundsPickValidatorsByMaker(t *testing.T) {
 		v, _ := m[k].(map[string]any)
 		return fmt.Sprintf("%v/%v", v["family"], v["model"])
 	}
+	groq := map[string]any{"caller": map[string]any{"family": "groq"}, "validator": map[string]any{"family": "groq"}}
 
-	// OpenAI-made callers have no automatic validator: gpt-4.1 is the same
-	// maker and Groq is manual only.
-	for _, c := range []map[string]any{{"family": "openai"}, {"family": "groq"}} {
-		code, r := e.do(admin, "POST", base, map[string]any{"caller": c})
-		if f, _ := r["fields"].(map[string]any); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(f["validator"]), "different model maker") {
-			t.Errorf("%v caller: %d %v", c, code, r)
-		}
+	if code, r := e.do(admin, "POST", base, groq); code != http.StatusBadRequest {
+		t.Errorf("groq outside local dev: %d %v", code, r)
 	}
-	code, r := e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "groq"}, "validator": map[string]any{"family": "groq"}})
+
+	e.s.cfg.Models = models.Default(true)
+	e.s.cfg.Models.Separation = models.SeparateMaker
+	// With an OpenAI key, OpenAI stays the default; Groq only when asked for.
+	code, r := e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "qroq"}})
+	if code != http.StatusBadRequest {
+		t.Errorf("unknown family: %d %v", code, r)
+	}
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "groq", "model": "qwen/qwen3.8-27b"}})
+	if code != http.StatusBadRequest {
+		t.Errorf("qwen isn't a caller model: %d %v", code, r)
+	}
+	code, r = e.do(admin, "POST", base, groq)
 	if code != http.StatusCreated || model(r, "caller") != "groq/openai/gpt-oss-20b" || model(r, "validator") != "groq/qwen/qwen3.8-27b" {
 		t.Errorf("groq caller, groq validator: %d caller %s validator %s", code, model(r, "caller"), model(r, "validator"))
 	}
-	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "groq", "model": "qwen/qwen3.8-27b"}})
-	if code != http.StatusCreated || model(r, "validator") != "openai/gpt-4.1" {
-		t.Errorf("groq qwen caller: %d validator %s", code, model(r, "validator"))
-	}
-	// Asking for groq picks its best model that isn't the caller's maker.
-	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "groq", "model": "qwen/qwen3.8-27b"}, "validator": map[string]any{"family": "groq"}})
-	if code != http.StatusCreated || model(r, "validator") != "groq/openai/gpt-oss-120b" {
-		t.Errorf("groq qwen caller, groq validator: %d validator %s", code, model(r, "validator"))
-	}
-	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "groq"}})
-	if code != http.StatusCreated || model(r, "validator") != "groq/qwen/qwen3.8-27b" {
-		t.Errorf("openai caller, groq validator: %d validator %s", code, model(r, "validator"))
-	}
-	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "groq", "model": "openai/gpt-oss-120b"}})
-	if f, _ := r["fields"].(map[string]any); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(f["validator"]), "different model maker") {
-		t.Errorf("gpt-oss judging gpt-4.1-mini: %d %v", code, r)
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "groq"}, "validator": map[string]any{"family": "groq", "model": "openai/gpt-oss-120b"}})
+	if f, _ := r["fields"].(map[string]any); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(f["validator"]), "both are made by openai") {
+		t.Errorf("gpt-oss judging gpt-oss: %d %v", code, r)
 	}
 }

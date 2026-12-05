@@ -43,7 +43,7 @@ When the project has no personas yet, the analysis then writes them from the pro
 ```
 `Profile`: `{summary, purpose, audience, actions: [{name, description, needs_confirmation}], facts: [], limits: [], handoff, tone, jargon: [], risks: [], archetypes: [{archetype, why}]}`. A probe with `message: ""` is the bot's opening line.
 
-- `POST /v1/projects/{slug}/analyze` → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the workspace has no provider key. Model: the first family with a key (anthropic, openai, gemini; never groq), with the validator default model.
+- `POST /v1/projects/{slug}/analyze` `{model?: {family, model?}}` (body optional) → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the plan doesn't offer the model asked for, or the workspace has no key for it (or, without `model`, for any of the plan's analysis models). Model: the one asked for, else the plan's first analysis model with a key (see Models).
 - `GET /v1/projects/{slug}/analysis` → the latest `Analysis`, `404` before the first. Poll it every second or two while `queued` or `running`: `probes` grow as the agent goes.
 
 ## Personas
@@ -95,6 +95,33 @@ Every model call (caller, validator, analysis) is recorded with its workspace, p
 ```
 `sources` says which key each provider would use now (`null`: none, or the allowance is used). `usage` is this month (UTC), by provider and key source; `allowance.used` counts platform keys only.
 
+## Models
+
+Which models a workspace may use comes from the **model scheme** (`apps/api/internal/models`): for each plan, the models offered per role, best first. The first one the workspace has a key for (its own or the platform's) is the default. A plan the scheme doesn't name gets the free plan's models.
+
+| Plan | Caller | Validator | Analysis |
+|---|---|---|---|
+| free, pro | openai `gpt-4.1-mini`, gemini `gemini-3.5-flash-lite` | openai `gpt-4.1` | openai `gpt-4.1-mini` |
+| premium | openai `gpt-4.1-mini`, openai `gpt-4.1`, gemini `gemini-3.5-flash-lite` | anthropic `claude-opus-5-5`, openai `gpt-4.1` | openai `gpt-4.1`, openai `gpt-4.1-mini` |
+
+- Groq models (caller `openai/gpt-oss-20b`; validators `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`; analysis `openai/gpt-oss-120b`) are **local only**: offered after the others, and only when `ALLOW_PRIVATE_BOT_URLS=true` (local development), for testing and the demo bot.
+- **Separation** between a round's caller and validator: `none` (now: any validator, even the caller's model), `model` (never the same model; the setting for release) or `maker` (different model makers; on groq the model's own maker counts, so `openai/gpt-oss-*` is OpenAI's).
+- `MODELS_FILE` (a path; relative to the repo root) replaces the defaults without a code change; restart the API to apply. Same shape as the scheme; plans it names replace the built-in ones, a `free` plan must exist, and a bad file stops the API from starting:
+```json
+{"separation": "model", "plans": {"premium": {
+  "caller": [{"family": "openai", "model": "gpt-4.1-mini"}],
+  "validator": [{"family": "anthropic", "model": "claude-opus-5-5"}, {"family": "openai", "model": "gpt-4.1"}],
+  "analysis": [{"family": "openai", "model": "gpt-4.1"}]}}}
+```
+
+- `GET /v1/models` → (any role) the scheme as it applies to the workspace. `key`: the workspace can run it now. `default`: what a round or analysis uses when none is chosen (the validator default is the first one apart from the default caller).
+```json
+{"plan": "free", "separation": "none",
+ "caller": [{"family": "openai", "model": "gpt-4.1-mini", "key": true, "default": true}, {"family": "gemini", "model": "gemini-3.5-flash-lite", "key": false, "default": false}],
+ "validator": [{"family": "openai", "model": "gpt-4.1", "key": true, "default": true}],
+ "analysis": [{"family": "openai", "model": "gpt-4.1-mini", "key": true, "default": true}]}
+```
+
 ## Rounds and runs
 
 A round runs every enabled persona `repeats` times (one run = one conversation), pinning each persona's current version.
@@ -113,9 +140,8 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 
 `Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
-- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}, validator?: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`, gemini `gemini-3.5-flash-lite`, groq `openai/gpt-oss-20b`.
-  - Default validator models: anthropic `claude-opus-5-5`, openai `gpt-4.1` (a stronger judge than the caller default; see the golden set), gemini `gemini-3.5-flash-lite`, groq `openai/gpt-oss-120b` (or `qwen/qwen3.8-27b` for an OpenAI-made caller). Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 and groq 1 at a time by default, for their free tiers), and an out-of-quota key gives a plain validator error instead of retries.
-  - The validator must come from a **different model maker** than the caller, so a model never grades its own kind of output. The maker is the provider for anthropic, openai and gemini (Google); on groq it is the model's own maker, so `openai/gpt-oss-*` counts as OpenAI's and `qwen/*` as Qwen's. A groq validator can therefore judge a groq caller from another maker. Without `validator`, the API picks the first family with a key in the order anthropic, openai, gemini whose default validator model has a different maker. Groq is never picked on its own (it is for local testing and the demo bot); ask for it with `validator: {family: "groq"}`. `400` with `fields.validator` when the makers match or the family has no key, including when the workspace has only one usable key ("Validators must come from a different model maker than the caller. Add a key for another provider.").
+- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller?: {family, model?}, validator?: {family, model?}}` → `201 Round`. Models come from the workspace plan's scheme (see Models): without `caller` or `validator`, the plan's defaults; with a family and no model, the plan's best model in that family. `400` with `fields.caller` or `fields.validator` when the plan doesn't offer the model ("the free plan's caller models are openai/gpt-4.1-mini, ..."), the workspace has no key for it, or the validator breaks the scheme's separation; `fields.personas` when no persona is enabled.
+  - Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 and groq 1 at a time by default, for their free tiers), and an out-of-quota key gives a plain validator error instead of retries.
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
 - `GET /v1/projects/{slug}/rounds/{id}` → `Round` plus `runs: RunSummary[]` (persona order, then repeat)
 - `POST /v1/projects/{slug}/rounds/{id}/cancel` → `Round`: queued and running runs become `cancelled`.

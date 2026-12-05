@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 )
 
 // A workspace with no keys of its own runs on platform keys until its plan's
@@ -20,6 +21,17 @@ func TestPlatformKeysByPlan(t *testing.T) {
 	cfg := *e.s.cfg
 	cfg.PlatformKeys = map[string]string{"openai": "sk-platform-openai", "anthropic": "sk-platform-anthropic"}
 	cfg.PlanTokenCaps = map[string]int64{"free": 1000}
+	// A scheme whose free plan grades and analyses on Anthropic, so both
+	// platform keys are in play.
+	opus := models.Model{Family: "anthropic", Model: "claude-opus-5-5"}
+	cfg.Models = models.Default(false)
+	cfg.Models.Plans["free"] = models.Plan{
+		Caller:    []models.Model{{Family: "openai", Model: "gpt-4.1-mini"}},
+		Validator: []models.Model{opus, {Family: "openai", Model: "gpt-4.1"}},
+		Analysis:  []models.Model{opus},
+	}
+	cfg.Models.Plans["pro"] = cfg.Models.Plans["free"]
+	cfg.Models.Separation = models.SeparateMaker
 	e.s.cfg = &cfg
 	admin := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "admin"}
 	viewer := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "viewer"}

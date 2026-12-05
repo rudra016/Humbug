@@ -17,6 +17,7 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -40,6 +41,7 @@ func newProjectsEnv(t *testing.T) *projectsEnv {
 		t.Skip("no config:", err)
 	}
 	cfg.PlatformKeys = map[string]string{} // tests that want them set their own
+	cfg.Models = models.Default(false)     // the built-in scheme, whatever MODELS_FILE says
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		t.Skip("no database:", err)

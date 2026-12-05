@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
+
+	"github.com/rudra016/humbug/apps/api/internal/models"
 )
 
 type Config struct {
@@ -36,6 +38,9 @@ type Config struct {
 	// PlanTokenCaps is each plan's monthly allowance of tokens on platform
 	// keys. A plan that isn't listed gets none.
 	PlanTokenCaps map[string]int64
+	// Models is the model scheme: which models each plan offers per role.
+	// MODELS_FILE replaces the built-in defaults (models.Default).
+	Models *models.Scheme
 }
 
 // DefaultPlanTokenCaps: a round of 3 personas, 2 repeats, 6 turns uses about
@@ -51,7 +56,7 @@ var DefaultLLMConcurrency = map[string]int{"anthropic": 8, "openai": 8, "gemini"
 // malformed, or on what every process needs (a database URL). Features whose
 // secrets are missing are disabled at their own call sites with a clear error.
 func Load() (*Config, error) {
-	loadDotEnv()
+	envDir := loadDotEnv()
 
 	c := &Config{
 		Addr:                env("API_ADDR", ":8080"),
@@ -117,6 +122,16 @@ func Load() (*Config, error) {
 		}
 		c.EncryptionKey = key
 	}
+	// A relative MODELS_FILE is read from the .env's folder (the repo root).
+	modelsFile := strings.TrimSpace(os.Getenv("MODELS_FILE"))
+	if modelsFile != "" && !filepath.IsAbs(modelsFile) && envDir != "" {
+		modelsFile = filepath.Join(envDir, modelsFile)
+	}
+	scheme, err := models.Load(modelsFile, c.AllowPrivateBotURLs)
+	if err != nil {
+		return nil, fmt.Errorf("MODELS_FILE: %w", err)
+	}
+	c.Models = scheme
 	return c, nil
 }
 
@@ -129,21 +144,22 @@ func env(key, fallback string) string {
 
 // loadDotEnv walks up from the working directory and loads the first .env it
 // finds, so `go run ./cmd/api` works from apps/api or from the repo root.
-func loadDotEnv() {
+func loadDotEnv() (dir string) {
 	dir, err := os.Getwd()
 	if err != nil {
-		return
+		return ""
 	}
 	for range 5 {
 		p := filepath.Join(dir, ".env")
 		if _, err := os.Stat(p); err == nil {
 			_ = godotenv.Load(p)
-			return
+			return dir
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return
+			return ""
 		}
 		dir = parent
 	}
+	return ""
 }

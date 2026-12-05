@@ -3,11 +3,14 @@ package httpapi
 import (
 	"context"
 	"crypto/rand"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 )
 
 // roundsEnv is a project with the starter personas (3 enabled), and OpenAI
@@ -43,7 +46,7 @@ func TestRoundsCreateGetCancelRetry(t *testing.T) {
 	counts := round["counts"].(map[string]any)
 	if round["label"] != "Round 1" || round["status"] != "pending" || round["total"] != float64(6) || counts["queued"] != float64(6) ||
 		caller["model"] != "gpt-4.1-mini" || round["max_turns"] != float64(16) || round["repeats"] != float64(2) ||
-		round["validator"].(map[string]any)["model"] != "claude-opus-5-5" {
+		round["validator"].(map[string]any)["model"] != "gpt-4.1" {
 		t.Fatalf("round = %v", round)
 	}
 	id := round["id"].(string)
@@ -111,12 +114,13 @@ func TestRoundsValidation(t *testing.T) {
 		body  map[string]any
 		field string
 	}{
-		"no key for family":     {map[string]any{"caller": map[string]any{"family": "gemini", "model": "g"}}, "caller"},
-		"validator same family": {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "openai"}}, "validator"},
-		"validator without key": {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "gemini", "model": "g"}}, "validator"},
-		"unknown family":        {map[string]any{"caller": map[string]any{"family": "mistral"}}, "caller"},
-		"repeats too high":      {map[string]any{"caller": map[string]any{"family": "openai"}, "repeats": 11}, "repeats"},
-		"turns too low":         {map[string]any{"caller": map[string]any{"family": "openai"}, "max_turns": 1}, "max_turns"},
+		"no key for family":      {map[string]any{"caller": map[string]any{"family": "gemini", "model": "g"}}, "caller"},
+		"caller not on the plan": {map[string]any{"caller": map[string]any{"family": "openai", "model": "gpt-4.1"}}, "caller"},
+		"validator not on plan":  {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "anthropic"}}, "validator"},
+		"validator without key":  {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "gemini", "model": "g"}}, "validator"},
+		"unknown family":         {map[string]any{"caller": map[string]any{"family": "mistral"}}, "caller"},
+		"repeats too high":       {map[string]any{"caller": map[string]any{"family": "openai"}, "repeats": 11}, "repeats"},
+		"turns too low":          {map[string]any{"caller": map[string]any{"family": "openai"}, "max_turns": 1}, "max_turns"},
 	} {
 		code, body := e.do(admin, "POST", base, tc.body)
 		if fields, _ := body["fields"].(map[string]any); code != http.StatusBadRequest || fields[tc.field] == nil {
@@ -141,27 +145,63 @@ func TestRoundsValidation(t *testing.T) {
 	}
 }
 
-func TestRoundValidatorChoice(t *testing.T) {
+func TestRoundModelChoice(t *testing.T) {
 	e, admin, slug := roundsEnv(t)
 	base := "/projects/" + slug + "/rounds"
-
-	// Default: the first other family with a key; an Anthropic caller gets OpenAI's judge.
-	_, round := e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "anthropic"}})
-	if v := round["validator"].(map[string]any); v["family"] != "openai" || v["model"] != "gpt-4.1" {
-		t.Errorf("validator = %v", v)
+	model := func(m map[string]any, k string) string {
+		v, _ := m[k].(map[string]any)
+		return fmt.Sprintf("%v/%v", v["family"], v["model"])
 	}
-	_, round = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "anthropic", "model": "claude-x"}})
-	if v := round["validator"].(map[string]any); v["family"] != "anthropic" || v["model"] != "claude-x" {
-		t.Errorf("explicit validator = %v", v)
+	field := func(body map[string]any, k string) string {
+		f, _ := body["fields"].(map[string]any)
+		return fmt.Sprint(f[k])
 	}
 
-	// With one key there's no valid validator.
+	// Free plan: the plan's defaults, and only its models.
+	code, r := e.do(admin, "POST", base, map[string]any{})
+	if code != http.StatusCreated || model(r, "caller") != "openai/gpt-4.1-mini" || model(r, "validator") != "openai/gpt-4.1" {
+		t.Errorf("free defaults: %d %v", code, r)
+	}
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "anthropic"}})
+	if code != http.StatusBadRequest || !strings.Contains(field(r, "caller"), "free plan's caller models are openai/gpt-4.1-mini") {
+		t.Errorf("anthropic caller on free: %d %v", code, r)
+	}
+
+	// Premium grades on Opus when it has an Anthropic key, and may ask for gpt-4.1.
+	if _, err := e.s.pool.Exec(context.Background(), `UPDATE workspaces SET plan = 'premium' WHERE id = $1`, e.wsA); err != nil {
+		t.Fatal(err)
+	}
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}})
+	if code != http.StatusCreated || model(r, "validator") != "anthropic/claude-opus-5-5" {
+		t.Errorf("premium default validator: %d %v", code, r)
+	}
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai", "model": "gpt-4.1"}, "validator": map[string]any{"family": "openai"}})
+	if code != http.StatusCreated || model(r, "caller") != "openai/gpt-4.1" || model(r, "validator") != "openai/gpt-4.1" {
+		t.Errorf("premium, same model allowed while separation is none: %d %v", code, r)
+	}
+
+	// Separation "model" (the release setting): never the same model.
+	e.s.cfg.Models.Separation = models.SeparateModel
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai", "model": "gpt-4.1"}, "validator": map[string]any{"family": "openai"}})
+	if code != http.StatusBadRequest || !strings.Contains(field(r, "validator"), "same model as the caller") {
+		t.Errorf("same model under separation model: %d %v", code, r)
+	}
+	// Separation "maker": without the Anthropic key, an OpenAI caller has no validator.
+	e.s.cfg.Models.Separation = models.SeparateMaker
 	if code, _ := e.do(admin, "DELETE", "/provider-keys/anthropic", nil); code != http.StatusNoContent && code != http.StatusOK {
 		t.Fatalf("delete key: %d", code)
 	}
-	code, body := e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}})
-	if fields, _ := body["fields"].(map[string]any); code != http.StatusBadRequest || fields["validator"] != errOneFamily {
-		t.Errorf("one key: %d %v", code, body)
+	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}})
+	if code != http.StatusBadRequest || !strings.Contains(field(r, "validator"), "both are made by openai") {
+		t.Errorf("one maker under separation maker: %d %v", code, r)
+	}
+	// No key at all for the plan's models: the key problem of the best one.
+	if code, _ := e.do(admin, "DELETE", "/provider-keys/openai", nil); code != http.StatusNoContent && code != http.StatusOK {
+		t.Fatalf("delete key: %d", code)
+	}
+	code, r = e.do(admin, "POST", base, map[string]any{})
+	if code != http.StatusBadRequest || !strings.Contains(field(r, "caller"), "no openai key") {
+		t.Errorf("no keys: %d %v", code, r)
 	}
 }
 
@@ -225,5 +265,43 @@ func TestRunScoresAndRetryAfterScoring(t *testing.T) {
 	}
 	if _, after := e.do(admin, "GET", base+"/rounds/"+id, nil); after["status"] != "running" {
 		t.Errorf("round after retry = %v", after["status"])
+	}
+}
+
+// GET /models is the plan's models per role, which can run, and the defaults.
+func TestModelsEndpoint(t *testing.T) {
+	e, admin, _ := roundsEnv(t)
+	viewer := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "viewer"}
+	code, m := e.do(viewer, "GET", "/models", nil)
+	if code != http.StatusOK || m["plan"] != "free" || m["separation"] != "none" {
+		t.Fatalf("models: %d %v", code, m)
+	}
+	pick := func(m map[string]any, role string) (def string, n int) {
+		for _, x := range m[role].([]any) {
+			o := x.(map[string]any)
+			n++
+			if o["default"] == true {
+				def = fmt.Sprintf("%v/%v key=%v", o["family"], o["model"], o["key"])
+			}
+		}
+		return def, n
+	}
+	if def, n := pick(m, "caller"); def != "openai/gpt-4.1-mini key=true" || n != 2 {
+		t.Errorf("caller: %s (%d offered)", def, n)
+	}
+	if def, n := pick(m, "validator"); def != "openai/gpt-4.1 key=true" || n != 1 {
+		t.Errorf("validator: %s (%d offered; groq is local only)", def, n)
+	}
+	if def, _ := pick(m, "analysis"); def != "openai/gpt-4.1-mini key=true" {
+		t.Errorf("analysis: %s", def)
+	}
+	if _, err := e.s.pool.Exec(context.Background(), `UPDATE workspaces SET plan = 'premium' WHERE id = $1`, e.wsA); err != nil {
+		t.Fatal(err)
+	}
+	if _, m = e.do(admin, "GET", "/models", nil); m["plan"] != "premium" {
+		t.Fatalf("premium: %v", m)
+	}
+	if def, _ := pick(m, "validator"); def != "anthropic/claude-opus-5-5 key=true" {
+		t.Errorf("premium validator: %s", def)
 	}
 }

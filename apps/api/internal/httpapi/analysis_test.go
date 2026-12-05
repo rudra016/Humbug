@@ -2,7 +2,10 @@ package httpapi
 
 import (
 	"context"
+	"crypto/rand"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
@@ -30,7 +33,7 @@ func TestAnalysisEndpoints(t *testing.T) {
 	}
 	code, a := e.do(admin, "POST", "/projects/"+slug+"/analyze", nil)
 	if code != http.StatusAccepted || a["status"] != "queued" || a["version"] != float64(1) ||
-		a["model"].(map[string]any)["model"] != "gpt-4.1" || a["profile"] != nil || len(a["probes"].([]any)) != 0 {
+		a["model"].(map[string]any)["model"] != "gpt-4.1-mini" || a["profile"] != nil || len(a["probes"].([]any)) != 0 {
 		t.Fatalf("start: %d %v", code, a)
 	}
 	if code, _ := e.do(admin, "POST", "/projects/"+slug+"/analyze", nil); code != http.StatusConflict {
@@ -48,5 +51,38 @@ func TestAnalysisEndpoints(t *testing.T) {
 	other := e.createProject(admin, "Second bot", httpBot)
 	if code, latest := e.do(viewer, "GET", "/projects/"+other+"/analysis", nil); code != http.StatusOK || latest["status"] != "queued" {
 		t.Errorf("auto analysis: %d %v", code, latest)
+	}
+}
+
+// POST /analyze may name a model from the plan's analysis models.
+func TestAnalysisModelChoice(t *testing.T) {
+	e := newProjectsEnv(t)
+	master := make([]byte, 32)
+	_, _ = rand.Read(master)
+	e.withMasterKey(master)
+	admin := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "admin"}
+	slug := e.createProject(admin, "Kettle bot", httpBot) // no key yet: not analyzed
+	if code, _ := e.do(admin, "PUT", "/provider-keys/openai", map[string]any{"key": "sk-test-not-real-0000"}); code != http.StatusOK {
+		t.Fatal("put key")
+	}
+	path := "/projects/" + slug + "/analyze"
+	for name, tc := range map[string]struct {
+		body map[string]any
+		want string
+	}{
+		"not on the free plan": {map[string]any{"model": map[string]any{"family": "openai", "model": "gpt-4.1"}}, "free plan's analysis models are openai/gpt-4.1-mini"},
+		"family not offered":   {map[string]any{"model": map[string]any{"family": "anthropic"}}, "free plan's analysis models"},
+	} {
+		code, body := e.do(admin, "POST", path, tc.body)
+		if f, _ := body["fields"].(map[string]any); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(f["model"]), tc.want) {
+			t.Errorf("%s: %d %v", name, code, body)
+		}
+	}
+	if code, _ := e.do(admin, "POST", path, map[string]any{"modle": "x"}); code != http.StatusBadRequest {
+		t.Errorf("unknown field: %d", code)
+	}
+	code, a := e.do(admin, "POST", path, map[string]any{"model": map[string]any{"family": "openai"}})
+	if code != http.StatusAccepted || a["model"].(map[string]any)["model"] != "gpt-4.1-mini" {
+		t.Errorf("openai: %d %v", code, a)
 	}
 }

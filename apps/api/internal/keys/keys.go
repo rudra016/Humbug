@@ -62,15 +62,14 @@ func Sources(ctx context.Context, q *store.Queries, cfg *config.Config, workspac
 	for _, r := range rows {
 		out[r.Provider] = Workspace
 	}
-	var al Allowance
-	if len(cfg.PlatformKeys) > 0 {
-		if al, err = GetAllowance(ctx, q, cfg, workspaceID); err != nil {
-			return nil, Allowance{}, err
-		}
-		for provider := range cfg.PlatformKeys {
-			if out[provider] == "" && al.Left() {
-				out[provider] = Platform
-			}
+	// The allowance carries the plan, which the model scheme needs too.
+	al, err := GetAllowance(ctx, q, cfg, workspaceID)
+	if err != nil {
+		return nil, Allowance{}, err
+	}
+	for provider := range cfg.PlatformKeys {
+		if out[provider] == "" && al.Left() {
+			out[provider] = Platform
 		}
 	}
 	return out, al, nil

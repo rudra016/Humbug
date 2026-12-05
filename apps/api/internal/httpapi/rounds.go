@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -17,47 +16,13 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
+	"github.com/rudra016/humbug/apps/api/internal/models"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/converse"
-	"github.com/rudra016/humbug/packages/core/llm"
 )
 
-// Default caller models per family.
-var defaultCallerModel = map[string]string{
-	"anthropic": "claude-opus-5-5",
-	"openai":    "gpt-4.1-mini",
-	"gemini":    "gemini-3.5-flash-lite",
-	"groq":      "openai/gpt-oss-20b",
-}
-
-// Validator models per family, best first, from the golden set
-// (packages/core/validate/testdata/golden). A round takes the first whose
-// maker differs from the caller's: on Groq, OpenAI's gpt-oss-120b judges
-// everyone but OpenAI-made callers, which get Qwen. Gemini's isn't measured.
-var validatorModels = map[string][]string{
-	"anthropic": {"claude-opus-5-5"},
-	"openai":    {"gpt-4.1"},
-	"gemini":    {"gemini-3.5-flash-lite"},
-	"groq":      {"openai/gpt-oss-120b", "qwen/qwen3.8-27b"},
-}
-
-// defaultValidatorModel is each family's best validator model (also the
-// analysis model).
-var defaultValidatorModel = func() map[string]string {
-	out := map[string]string{}
-	for f, ms := range validatorModels {
-		out[f] = ms[0]
-	}
-	return out
-}()
-
-// manualOnly families are never picked on their own as a validator or for
-// analysis: Groq is for local testing and the demo bot, and validators stay
-// on strong models (owner, 2026-12-05). Ask for one by name to use it. The
-// full per-tier policy is hb-56.
-var manualOnly = map[string]bool{"groq": true}
-
-const errOneFamily = "Validators must come from a different model maker than the caller. Add a key for another provider."
+// Which models a round may use, and their defaults, come from the model
+// scheme (internal/models, s.cfg.Models), per the workspace's plan.
 
 const (
 	defaultRoundTurns = 16
@@ -210,27 +175,16 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 	if maxTurns < 2 || maxTurns > 40 {
 		fields["max_turns"] = "between 2 and 40"
 	}
-	caller := callerJSON{Family: strings.TrimSpace(req.Caller.Family), Model: strings.TrimSpace(req.Caller.Model)}
 	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, p.WorkspaceID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not check provider keys")
 		return
 	}
-	switch {
-	case !slices.Contains(providers, caller.Family):
-		fields["caller"] = "family must be one of " + strings.Join(providers, ", ")
-	case caller.Model == "" && defaultCallerModel[caller.Family] == "":
-		fields["caller"] = "name a " + caller.Family + " model"
-	default:
-		if caller.Model == "" {
-			caller.Model = defaultCallerModel[caller.Family]
-		}
-		if sources[caller.Family] == "" {
-			fields["caller"] = keys.Problem(s.cfg, caller.Family, allowance)
-		}
-	}
-	validator, problem := s.pickValidator(sources, allowance, caller, req.Validator)
+	caller, problem := s.pickCaller(sources, allowance, req.Caller)
+	var validator callerJSON
 	if problem != "" {
+		fields["caller"] = problem
+	} else if validator, problem = s.pickValidator(sources, allowance, caller, req.Validator); problem != "" {
 		fields["validator"] = problem
 	}
 	if len(fields) > 0 {
@@ -286,54 +240,86 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, out)
 }
 
-// pickValidator chooses the round's validator model: the one asked for, or
-// the first family with a usable key (anthropic, openai, gemini; the
-// workspace's own or the platform's; never a manualOnly one) that has a
-// validator model from another maker than the caller's. problem is the fields.validator message when
-// there's no valid choice.
-func (s *server) pickValidator(sources map[string]keys.Source, allowance keys.Allowance, caller callerJSON, req *callerJSON) (v callerJSON, problem string) {
-	apart := func(v callerJSON) bool {
-		return llm.CheckSeparation(llm.Family(caller.Family), caller.Model, llm.Family(v.Family), v.Model) == nil
-	}
-	// firstApart is the family's best validator model from another maker, or "".
-	firstApart := func(family string) string {
-		for _, m := range validatorModels[family] {
-			if apart(callerJSON{Family: family, Model: m}) {
-				return m
-			}
+// pickCaller resolves the round's caller from the model scheme: the family
+// and model asked for when the plan offers them (the family's best model when
+// model is empty), else the plan's first caller with a usable key (the
+// workspace's own or the platform's). problem is the fields.caller message.
+func (s *server) pickCaller(sources map[string]keys.Source, allowance keys.Allowance, req callerJSON) (callerJSON, string) {
+	scheme := s.cfg.Models
+	family, model := strings.TrimSpace(req.Family), strings.TrimSpace(req.Model)
+	if family == "" {
+		if m, ok := scheme.Pick(allowance.Plan, models.Caller, hasKey(sources), nil); ok {
+			return asCaller(m), ""
 		}
-		return ""
+		return callerJSON{}, noKeyProblem(s, allowance, models.Caller)
 	}
+	m, problem := scheme.Find(allowance.Plan, models.Caller, family, model)
+	switch {
+	case problem != "":
+		return asCaller(m), problem
+	case sources[m.Family] == "":
+		return asCaller(m), keys.Problem(s.cfg, m.Family, allowance)
+	}
+	return asCaller(m), ""
+}
+
+// pickValidator resolves the round's validator the same way, keeping the
+// scheme's separation from the caller (models.Scheme.Apart). problem is the
+// fields.validator message.
+func (s *server) pickValidator(sources map[string]keys.Source, allowance keys.Allowance, caller callerJSON, req *callerJSON) (callerJSON, string) {
+	scheme := s.cfg.Models
+	from := models.Model{Family: caller.Family, Model: caller.Model}
+	apart := func(m models.Model) bool { return scheme.Apart(from, m) == nil }
 	if req != nil && strings.TrimSpace(req.Family) != "" {
-		v = callerJSON{Family: strings.TrimSpace(req.Family), Model: strings.TrimSpace(req.Model)}
-		switch {
-		case !slices.Contains(providers, v.Family):
-			return v, "family must be one of " + strings.Join(providers, ", ")
-		case v.Model == "" && len(validatorModels[v.Family]) == 0:
-			return v, "name a " + v.Family + " model"
-		}
-		if v.Model == "" {
-			if v.Model = firstApart(v.Family); v.Model == "" {
-				v.Model = defaultValidatorModel[v.Family]
+		family, model := strings.TrimSpace(req.Family), strings.TrimSpace(req.Model)
+		m, problem := scheme.Find(allowance.Plan, models.Validator, family, model)
+		if model == "" {
+			// The family's best validator that's apart from the caller.
+			for _, o := range scheme.Offered(allowance.Plan, models.Validator) {
+				if o.Family == family && apart(o) {
+					m = o
+					break
+				}
 			}
 		}
 		switch {
-		case !apart(v):
-			return v, errOneFamily
-		case sources[v.Family] == "":
-			return v, keys.Problem(s.cfg, v.Family, allowance)
+		case problem != "":
+			return asCaller(m), problem
+		case !apart(m):
+			return asCaller(m), separationProblem(scheme.Apart(from, m))
+		case sources[m.Family] == "":
+			return asCaller(m), keys.Problem(s.cfg, m.Family, allowance)
 		}
-		return v, ""
+		return asCaller(m), ""
 	}
-	for _, f := range providers {
-		if sources[f] == "" || manualOnly[f] {
-			continue
-		}
-		if m := firstApart(f); m != "" {
-			return callerJSON{Family: f, Model: m}, ""
-		}
+	if m, ok := scheme.Pick(allowance.Plan, models.Validator, hasKey(sources), apart); ok {
+		return asCaller(m), ""
 	}
-	return v, errOneFamily
+	if m, ok := scheme.Pick(allowance.Plan, models.Validator, hasKey(sources), nil); ok {
+		return callerJSON{}, separationProblem(scheme.Apart(from, m))
+	}
+	return callerJSON{}, noKeyProblem(s, allowance, models.Validator)
+}
+
+func hasKey(sources map[string]keys.Source) func(string) bool {
+	return func(f string) bool { return sources[f] != "" }
+}
+
+func asCaller(m models.Model) callerJSON { return callerJSON{Family: m.Family, Model: m.Model} }
+
+// noKeyProblem explains why none of the plan's models for role can run: the
+// key (or allowance) problem of its best one.
+func noKeyProblem(s *server, allowance keys.Allowance, r models.Role) string {
+	offered := s.cfg.Models.Offered(allowance.Plan, r)
+	if len(offered) == 0 {
+		return fmt.Sprintf("the %s plan offers no %s models", s.cfg.Models.PlanName(allowance.Plan), r)
+	}
+	return keys.Problem(s.cfg, offered[0].Family, allowance)
+}
+
+func separationProblem(err error) string {
+	msg := err.Error()
+	return strings.ToUpper(msg[:1]) + msg[1:] + ". Choose another validator model."
 }
 
 // enqueueRuns adds one converse job per run inside tx, so jobs exist only if
