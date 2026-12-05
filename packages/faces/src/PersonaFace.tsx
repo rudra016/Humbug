@@ -12,7 +12,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { fillD, wob, type Pt, type Stroke } from "./geometry";
+import { circ, fillD, jit, rng, wob, type Pt, type Stroke } from "./geometry";
 import { getPersona, type PersonaId } from "./personas";
 import "./faces.css";
 
@@ -168,7 +168,20 @@ function PartLines({
   );
 }
 
-function Eyes({ kind, pos }: { kind: string; pos: Pt[] }) {
+/** An open eye drawn by hand (hb-76): a slightly uneven, wobbled ring with
+ * a small irregular pupil, seeded per face and side so it never changes
+ * between renders. Perfect circles looked machine-made next to the lines. */
+function ringEye(personaId: number, side: number): { ring: string; pupil: string } {
+  const seed = personaId * 1000 + 700 + side * 31;
+  const r = rng(seed);
+  const rx = 5.2 + (r() - 0.5) * 0.6;
+  const ry = 4.9 + (r() - 0.5) * 0.6;
+  const ring = circ(0, 0, 1, 8).map(([x, y]): Pt => [x * rx, y * ry]);
+  const pupil = jit(circ(0, 0.2, 1.9, 6), 0.28, rng(seed + 1));
+  return { ring: wob(ring, true, 0.32, seed + 2), pupil: fillD(pupil) };
+}
+
+function Eyes({ kind, pos, personaId }: { kind: string; pos: Pt[]; personaId: number }) {
   return (
     <g className="eyes">
       {pos.map((pt, i) => {
@@ -176,15 +189,17 @@ function Eyes({ kind, pos }: { kind: string; pos: Pt[] }) {
         if (kind === "dot") inner = <circle className="ef" r={2.3} />;
         else if (kind === "dotv") inner = <circle className="efv" r={2.1} />;
         else if (kind === "bar") inner = <path className="eb" d="M-5 0 H5" />;
-        else
+        else {
+          const eye = ringEye(personaId, i);
           inner = (
             <>
-              <circle className="er" r={5.2} />
+              <path className="er" d={eye.ring} />
               <g className="pup">
-                <circle className="ef" r={1.8} />
+                <path className="ef" d={eye.pupil} />
               </g>
             </>
           );
+        }
         return (
           <g key={i} transform={`translate(${pt[0]} ${pt[1]})`}>
             <g className={`eye ${i ? "r" : "l"}`}>{inner}</g>
@@ -490,7 +505,7 @@ export function PersonaFace({
         <PartFills strokes={def.head} hat={def.hat} personaId={def.id} uid={uid} />
         <PartLines strokes={def.head} pathsRef={pathsRef} startIndex={torsoVari.length} />
         <g className="track" ref={trackRef}>
-          <Eyes kind={def.eyes.t} pos={def.eyes.pos} />
+          <Eyes kind={def.eyes.t} pos={def.eyes.pos} personaId={def.id} />
         </g>
         <path className={`ln mo${mouthVl}`} ref={mouthARef} />
         <path className={`ln p2 mo${mouthVl}`} ref={mouthBRef} />
