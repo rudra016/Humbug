@@ -5,9 +5,11 @@ status: To Do
 assignee:
   - '@claude'
 created_date: '2026-12-05T14:14:48Z'
+updated_date: '2026-12-05T14:25:58Z'
 labels:
   - api
-dependencies: []
+dependencies:
+  - HB-56
 priority: medium
 type: bug
 ordinal: 54000
@@ -33,3 +35,9 @@ Fix: a separate analysis model per family (openai gpt-4.1-mini; the others uncha
 - [ ] #2 Implementation notes say what changed and how it was verified
 - [ ] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner (2026-12-05): fold into the model scheme (hb-56); close when hb-56 sets openai gpt-4.1-mini as the analysis default.
+<!-- SECTION:NOTES:END -->
