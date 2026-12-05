@@ -11,3 +11,4 @@ You are `@cursor`. In short:
 - File bugs outside your task as new `bug` tasks instead of fixing them inline.
 - Commit only your own files, with the task id in the message. Never `git add -A`, stash, reset or restore. Never push.
 - Never read or print `.env`.
+- UI: follow `plan.md` section 3a. Mono only for literal machine values (ids, URLs, config, CLI), no uppercase/mono eyebrow labels, spacing instead of dividers.

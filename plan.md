@@ -68,13 +68,20 @@ Taste references: openside.pro, lunel.dev, autosend.com. They were used for rest
 1. **The product is the illustration.** No gradient blobs, 3D renders, stock photos or icons in circles. Marketing sections show real product UI rebuilt in HTML: a transcript with a persona face speaking, inline scores, a before/after diff row.
 2. **The faces are the only drawn illustration.** Everything else stays quiet so they stand out.
 3. **Neutral-heavy palette with one accent.** Warm paper neutrals (in the spirit of autosend's warm grey "stone" palette), near-black ink and one accent, burnt orange `#d9480f` (on trial, may change). Status colors (PASS/FAIL, SAME/DIFFERENT) are muted pencil tones, never neon green or red.
-4. **Type**, kept from the prototype: Bricolage Grotesque for display (semibold, tight tracking), Hanken Grotesk for body, IBM Plex Mono for data (scores, run ids, CLI).
-5. **Quiet surfaces.** 1px hairline borders, near-invisible shadows, 6px radius for controls and 12 to 16px for cards. No glass effects or glow.
-6. **Section rhythm:** eyebrow label, short sentence-case heading, one line of copy, then a demo.
+4. **Type**: Bricolage Grotesque for display (semibold, tight tracking) and Hanken Grotesk for everything else. IBM Plex Mono is **only for literal machine values** a user might copy: ids, slugs, URLs, JSON/config, CLI commands, code. Scores, counts, tokens, cost, latency and dates use the body font with `tabular-nums`. Revised 2026-12-05, see item 11.
+5. **Quiet surfaces.** 1px hairline borders, near-invisible shadows, 6px radius for controls and 12 to 16px for cards. No glass effects or glow. **Space separates, lines don't:** group with whitespace and cards, not dividers. No bordered header bar inside a card, no `divide-y` on short lists or key/value blocks; a table may keep faint row lines and nothing else.
+6. **Section rhythm:** short sentence-case heading, one line of muted copy, then the content or demo. **No eyebrow labels** (no small uppercase, letter-spaced or mono kicker above a heading).
 7. **Specific copy.** Real numbers and real limits. Honest empty states.
 8. **Little motion.** One staggered rise on page load. Nothing loops except the faces' own line boil on hover.
 9. **Light mode first.** Dark mode later.
-10. **App vs marketing.** The app is dense and calm (tables, hairlines, faces at 40 and 72 px). Marketing uses 156 px faces and more space.
+10. **App vs marketing.** The app is dense and calm (tables, faces at 40 and 72 px). Marketing uses 156 px faces and more space.
+11. **App patterns (decided 2026-12-05, reference: Openside's dashboard).** Clean without mono or dividers:
+    - Page header: one display heading (for example a greeting or the project name) and one muted line under it. Nothing above it.
+    - Section header: sentence-case sans title (medium weight, ink, about 15 to 16 px), an optional muted qualifier on the same line ("Recent rounds  ·  Saturday, December 5"), and a quiet text action on the right ("View all ›").
+    - Empty state: a dashed hairline panel with one centred muted sentence that says what will appear there.
+    - Cards: white on paper, hairline border, generous padding, title plus one muted line. Spacing does the grouping.
+    - Status, roles and tags: a soft pill (body font, 12 to 13 px, medium, `bg-paper-sunk`), sentence case. Never mono or uppercase.
+    - Metadata (tokens, cost, latency, dates): body font, muted, `tabular-nums`, joined with a middle dot.
 
 Tokens live in `apps/web/src/app/globals.css` (`--paper`, `--ink`, `--accent` and so on).
 

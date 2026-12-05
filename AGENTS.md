@@ -117,6 +117,7 @@ Tasks are markdown files in `backlog/tasks/` (ids `hb-1`, `hb-2`, …). Use the 
 **UI.**
 - Follow `plan.md` section 3a. Use the tokens in `apps/web/src/app/globals.css` (`bg-paper`, `bg-card`, `text-ink`, `text-ink-2`, `border-line`, `bg-accent`, `text-pass`, `text-fail`, `rounded-control`, `rounded-card`).
 - No new colours, gradients, glows or icon-in-a-circle decorations.
+- Mono font only for literal machine values (ids, slugs, URLs, config, CLI). No uppercase or mono eyebrow labels, and let spacing separate things rather than dividers. Details: `plan.md` section 3a, items 4 to 6 and 11.
 - Persona faces: `prototypes/persona-faces.html` is the source of truth. **Do not redesign them or add detail.**
 
 **Naming.** The product is "Humbug" in prose and `humbug` in code, the CLI and packages.
