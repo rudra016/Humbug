@@ -14,6 +14,20 @@ make check      # all checks
 make board      # task board on :6420
 ```
 
+## Try one conversation (CLI)
+
+`humbug converse` plays one persona against your bot and prints the transcript. It needs a caller key in the environment (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`); it never reads `.env`.
+
+```sh
+export ANTHROPIC_API_KEY=...
+go run ./apps/runner/cmd/humbug converse --persona p1.md --bot bot.json --about "Kettle Co's support chat" --out run.json
+```
+
+- `p1.md` is a brief in the PERSONAS.md format from the persona-testing skill. Only the part above the `---` line reaches the caller model.
+- `bot.json` is the skill's bot config (`references/adapter-config.md`), or `{"type": "chat_completions", "url": "...", "model": "..."}` for an OpenAI-compatible bot.
+
+Run `go run ./apps/runner/cmd/humbug converse --help` for every flag.
+
 ## Working with agents
 
 Claude Code and Cursor share this checkout. `AGENTS.md` has the rules: Claude Code owns the dev servers, there is one Backlog.md task per agent at a time, bugs get filed as tasks, and commits contain only the agent's own files. Tasks live in `backlog/tasks/`; use `npx backlog task list` or `make board`.
