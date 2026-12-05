@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -17,11 +16,8 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/bot"
 )
-
-// Bot adapter types a project can use (plan.md section 4, "Bot adapters").
-// The agent adapter is configured through the SDK, not here.
-var adapterTypes = map[string]bool{"http": true, "chat_completions": true, "command": true}
 
 const (
 	maxProjectName  = 80
@@ -190,31 +186,46 @@ func validateCreateProject(req createProjectRequest) map[string]string {
 	return fields
 }
 
-// normalizeBotConfig checks the adapter-specific required fields and returns
-// the config re-encoded as compact JSON. Secrets (API keys, auth headers) must
-// not be stored here; they get their own encrypted storage later.
+// normalizeBotConfig validates a bot config with the same parser the workers
+// and runner use (packages/core/bot) and returns it re-encoded as compact JSON.
+// ${NAME} secrets stay as written: they are resolved when the bot is called.
+// Plain secrets (API keys, auth headers) must not be stored here.
 func normalizeBotConfig(raw json.RawMessage) ([]byte, error) {
 	var cfg map[string]any
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return nil, errors.New("must be a JSON object")
 	}
 	typ, _ := cfg["type"].(string)
-	if !adapterTypes[typ] {
-		return nil, errors.New(`type must be "http", "chat_completions" or "command"`)
+	if typ == "" {
+		typ, _ = cfg["adapter"].(string)
 	}
-	switch typ {
-	case "http", "chat_completions":
-		u, _ := cfg["url"].(string)
-		parsed, err := url.Parse(u)
-		if u == "" || err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-			return nil, errors.New("url must be an absolute http or https URL")
-		}
-	case "command":
-		if c, _ := cfg["command"].(string); strings.TrimSpace(c) == "" {
+	if typ == "command" {
+		// Runner-only: the hosted side never runs it, so only check it's there.
+		if !hasCommand(cfg["command"]) {
 			return nil, errors.New("command is required")
 		}
+		return json.Marshal(cfg)
+	}
+	anySecret := func(string) (string, bool) { return "secret", true }
+	if _, err := bot.New(raw, bot.Options{Env: anySecret}); err != nil {
+		return nil, errors.New(strings.TrimPrefix(err.Error(), "bot: "))
 	}
 	return json.Marshal(cfg)
+}
+
+// hasCommand accepts "node bot.js" or ["node", "bot.js"].
+func hasCommand(v any) bool {
+	switch c := v.(type) {
+	case string:
+		return strings.TrimSpace(c) != ""
+	case []any:
+		if len(c) == 0 {
+			return false
+		}
+		first, _ := c[0].(string)
+		return strings.TrimSpace(first) != ""
+	}
+	return false
 }
 
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)

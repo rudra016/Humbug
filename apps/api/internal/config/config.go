@@ -23,6 +23,9 @@ type Config struct {
 	ClerkSecretKey      string
 	ClerkWebhookSecret  string
 	EncryptionKey       []byte
+	// AllowPrivateBotURLs lets bot requests (the connection check, later the
+	// workers) reach loopback and private addresses. Local development only.
+	AllowPrivateBotURLs bool
 }
 
 // Load reads the environment. It fails only on values that are present but
@@ -37,6 +40,7 @@ func Load() (*Config, error) {
 		DatabaseURLUnpooled: os.Getenv("DATABASE_URL_UNPOOLED"),
 		ClerkSecretKey:      os.Getenv("CLERK_SECRET_KEY"),
 		ClerkWebhookSecret:  os.Getenv("CLERK_WEBHOOK_SIGNING_SECRET"),
+		AllowPrivateBotURLs: os.Getenv("ALLOW_PRIVATE_BOT_URLS") == "true",
 	}
 	// Railway and similar platforms inject PORT.
 	if p := os.Getenv("PORT"); p != "" && os.Getenv("API_ADDR") == "" {
