@@ -300,10 +300,13 @@ function Field({
 function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString(undefined, {
+  // UTC so SSR and the client agree (avoids hydration mismatch).
+  return d.toLocaleString("en-GB", {
+    timeZone: "UTC",
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
 }

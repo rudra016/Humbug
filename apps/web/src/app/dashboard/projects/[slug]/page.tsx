@@ -14,10 +14,11 @@ import {
   type ProviderId,
   type ProviderKeyList,
 } from "@/lib/api";
+import type { Analysis } from "@/lib/analysis-types";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
-import { PersonasSection } from "./personas-section";
+import { ProjectInsights } from "./project-insights";
 import { RoundsSection } from "./rounds-section";
 import { TestConnection } from "./test-connection";
 
@@ -33,13 +34,15 @@ export default function ProjectPage({ params }: PageProps) {
 
 async function ProjectBody({ params }: PageProps) {
   const { slug } = await params;
-  const [projectRes, meRes, personasRes, roundsRes, keysRes] = await Promise.all([
-    apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
-    apiGet<Me>("/v1/me"),
-    apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
-    apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
-    apiGet<ProviderKeyList>("/v1/provider-keys"),
-  ]);
+  const [projectRes, meRes, personasRes, roundsRes, keysRes, analysisRes] =
+    await Promise.all([
+      apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
+      apiGet<Me>("/v1/me"),
+      apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
+      apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
+      apiGet<ProviderKeyList>("/v1/provider-keys"),
+      apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
+    ]);
 
   if (!projectRes.ok) {
     if (projectRes.status === 404) notFound();
@@ -65,6 +68,13 @@ async function ProjectBody({ params }: PageProps) {
   const personasError = personasRes.ok
     ? undefined
     : personasRes.error || "Couldn’t load personas.";
+  const analysis: Analysis | null = analysisRes.ok
+    ? {
+        ...analysisRes.data,
+        probes: Array.isArray(analysisRes.data.probes) ? analysisRes.data.probes : [],
+        profile: analysisRes.data.profile ?? null,
+      }
+    : null;
   const rounds = roundsRes.ok ? roundsRes.data.rounds : [];
   const roundsError = roundsRes.ok
     ? undefined
@@ -97,19 +107,22 @@ async function ProjectBody({ params }: PageProps) {
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="min-w-0 space-y-2">
-          <PersonasSection
+          <ProjectInsights
             slug={project.slug}
-            initial={personas}
+            initialAnalysis={analysis}
+            initialPersonas={personas}
             canWrite={canWrite}
-            loadError={personasError}
+            personasLoadError={personasError}
           />
-          <RoundsSection
-            slug={project.slug}
-            initial={rounds}
-            canWrite={canWrite}
-            families={families}
-            loadError={roundsError}
-          />
+          <div className="mt-10">
+            <RoundsSection
+              slug={project.slug}
+              initial={rounds}
+              canWrite={canWrite}
+              families={families}
+              loadError={roundsError}
+            />
+          </div>
         </div>
 
         <aside className="space-y-6 lg:sticky lg:top-6">

@@ -1,10 +1,11 @@
 ---
 id: HB-48
 title: 'Project page: bot analysis progress, profile and generated personas'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T13:24:21Z'
+updated_date: '2026-12-05T13:26:40Z'
 labels:
   - web
 dependencies: []
@@ -30,15 +31,27 @@ On the project page (/dashboard/projects/{slug}):
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Analysis states (none, running with live probes, done, failed) render on the project page
-- [ ] #2 Writers can start and re-run an analysis; key-missing and already-running errors are explained
-- [ ] #3 Personas appear once the analysis finishes, without a manual reload
-- [ ] #4 make check passes; page loads with no errors in .logs/web.log
+- [x] #1 Analysis states (none, running with live probes, done, failed) render on the project page
+- [x] #2 Writers can start and re-run an analysis; key-missing and already-running errors are explained
+- [x] #3 Personas appear once the analysis finishes, without a manual reload
+- [x] #4 make check passes; page loads with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed. HB-38/39 Done; building against docs/api.md Project analysis.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Project page shows Bot analysis: none/queued/running (poll 1.5s with live probes)/done profile/failed+retry. Writers can analyze/re-analyze; fields.model links to Settings; 409 shown plainly. Personas show 'being written' during first analysis and reload when it finishes. Also UTC dates on rounds list to avoid hydration noise. Verified: tsc+lint; project page 200.
+<!-- SECTION:FINAL_SUMMARY:END -->

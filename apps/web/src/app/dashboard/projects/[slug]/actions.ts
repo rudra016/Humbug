@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { apiPatch, apiPost } from "@/lib/api";
+import { apiGet, apiPatch, apiPost } from "@/lib/api";
+import type { Analysis } from "@/lib/analysis-types";
 import type { CheckResult } from "@/lib/api-types";
 import { normalizePersona, type Persona, type PersonaList } from "@/lib/persona-types";
 import type { Round, RunSummary } from "@/lib/round-types";
@@ -262,4 +263,87 @@ export async function retryRun(slug: string, runId: string): Promise<RetryRunRes
     return { ok: false, error: res.error || "Could not retry run.", status: res.status };
   }
   return { ok: true, run: res.data };
+}
+
+export type AnalysisResult =
+  | { ok: true; analysis: Analysis }
+  | { ok: false; status: number; error: string; fields?: Record<string, string> };
+
+function normalizeAnalysis(raw: Analysis): Analysis {
+  return {
+    ...raw,
+    probes: Array.isArray(raw.probes) ? raw.probes : [],
+    profile: raw.profile ?? null,
+    model:
+      raw.model && typeof raw.model === "object"
+        ? raw.model
+        : { family: "unknown", model: "" },
+  };
+}
+
+export async function getProjectAnalysis(slug: string): Promise<AnalysisResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, status: 0, error: "Missing project." };
+
+  const res = await apiGet<Analysis>(`/v1/projects/${encodeURIComponent(s)}/analysis`);
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      error: res.error || "Could not load analysis.",
+    };
+  }
+  return { ok: true, analysis: normalizeAnalysis(res.data) };
+}
+
+export async function startProjectAnalysis(slug: string): Promise<AnalysisResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, status: 0, error: "Missing project." };
+
+  const res = await apiPost<Analysis>(`/v1/projects/${encodeURIComponent(s)}/analyze`, {});
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        status: 400,
+        error: res.error || "Could not start analysis.",
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        status: 403,
+        error: "You need write access to analyze the bot.",
+      };
+    }
+    if (res.status === 409) {
+      return {
+        ok: false,
+        status: 409,
+        error: res.error || "An analysis is already running.",
+      };
+    }
+    return {
+      ok: false,
+      status: res.status,
+      error: res.error || "Could not start analysis.",
+    };
+  }
+  return { ok: true, analysis: normalizeAnalysis(res.data) };
+}
+
+export async function listProjectPersonas(slug: string): Promise<StarterPersonasResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+
+  const res = await apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(s)}/personas`);
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Couldn’t load personas.",
+      status: res.status,
+    };
+  }
+  return { ok: true, personas: res.data.personas.map(normalizePersona) };
 }
