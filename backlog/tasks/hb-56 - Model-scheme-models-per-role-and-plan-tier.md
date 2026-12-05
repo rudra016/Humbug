@@ -5,6 +5,7 @@ status: To Do
 assignee:
   - '@claude'
 created_date: '2026-12-05T14:25:56Z'
+updated_date: '2026-12-05T14:30:27Z'
 labels:
   - api
   - worker
@@ -39,3 +40,9 @@ Owner (2026-12-05): validators must always be a strong model (OpenAI for now). G
 - [ ] #2 Implementation notes say what changed and how it was verified
 - [ ] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Owner decisions (2026-12-05): validator gpt-4.1 on free and pro, a stronger one on premium (e.g. claude-opus-5-5), swappable. Caller gpt-4.1-mini on every plan; premium may pick any allowed caller; groq only in local dev. Defaults live in Go; an optional models.json (path from env) overrides them; change and restart the API. Order: hb-57, then hb-56, then hb-58.
+<!-- SECTION:NOTES:END -->

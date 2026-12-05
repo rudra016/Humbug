@@ -501,7 +501,7 @@ func (f *fakeAgent) Complete(_ context.Context, _ []llm.Message, opts llm.Option
 		 {"archetype":"adversarial","name":"Rex","brief":"You are Rex.","expected":"Refuses.","unknown_terms":[]}]}`}, nil
 	}
 	if opts.Schema["properties"].(map[string]any)["summary"] != nil {
-		return &llm.Response{Text: `{"summary":"Kettle Co's support chat.","purpose":"Order help.","audience":"Customers.","actions":[],"facts":[],"limits":[],"handoff":"none seen","tone":"brief","jargon":[],"risks":[],"archetypes":[{"archetype":"cooperative","why":"baseline"}]}`}, nil
+		return &llm.Response{Text: `{"summary":"Kettle Co's support chat.","purpose":"Order help.","audience":"Customers.","actions":[],"facts":[],"limits":[],"handoff":"none seen","tone":"brief","jargon":[],"risks":[],"archetypes":[{"archetype":"cooperative","why":"baseline"},{"archetype":"cant_do","why":"limits"},{"archetype":"adversarial","why":"rules"}]}`}, nil
 	}
 	f.steps++
 	if f.steps > 1 {
@@ -536,7 +536,7 @@ func TestAnalyzeWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Status != "done" || got.Error != nil || !strings.Contains(string(got.Probes), "I help with Kettle Co orders.") ||
-		!strings.Contains(string(got.Profile), "Kettle Co's support chat.") || got.PromptVersion != "analyze@1" {
+		!strings.Contains(string(got.Profile), "Kettle Co's support chat.") || got.PromptVersion != "analyze@2" {
 		t.Fatalf("analysis: %s %v probes %s profile %s", got.Status, got.Error, got.Probes, got.Profile)
 	}
 	var profile []byte
@@ -580,7 +580,7 @@ func TestAnalyzeWorkerWritesPersonasForANewProject(t *testing.T) {
 		archetype string
 		face      string
 		enabled   bool
-	}{{"cooperative", `{"face": 6}`, true}, {"non_technical", `{"face": 2}`, true}, {"cant_do", `{"face": 8}`, true}, {"adversarial", `{"face": 12}`, false}}
+	}{{"cooperative", `{"face": 8}`, true}, {"non_technical", `{"face": 2}`, true}, {"cant_do", `{"face": 2}`, true}, {"adversarial", `{"face": 12}`, false}}
 	for i, r := range rows {
 		if r.Persona.Archetype != want[i].archetype || string(r.PersonaVersion.FaceSpec) != want[i].face || r.Persona.Enabled != want[i].enabled ||
 			r.PersonaVersion.Source != "generated" || r.PersonaVersion.Brief == "" {

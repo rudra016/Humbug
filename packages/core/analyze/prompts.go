@@ -117,9 +117,9 @@ Only the owner's notes are confirmed. A fact the bot merely stated in the probes
 
 Unknown terms: words from the bot's jargon (or its domain) this persona wouldn't know. Required for non_technical; empty for personas who'd know them.
 
-Names: short first names, varied across the set (age, background); no famous people. Write plainly.`
+Names: short first names, varied across the set (age, background); no famous people. When an archetype comes with a face, the name, the age in the brief and the pronouns in the expected behaviour must fit it. Write plainly.`
 
-func personasInput(prof *Profile, in Input, archetypes []string) string {
+func personasInput(prof *Profile, in Input, archetypes []string, looks map[string]Look) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Project\n\n%s\n\n", strings.TrimSpace(in.Name))
 	if c := strings.TrimSpace(in.Context); c != "" {
@@ -149,6 +149,9 @@ func personasInput(prof *Profile, in Input, archetypes []string) string {
 		fmt.Fprintf(&b, "- %s: %s", a, archetypeNotes[a])
 		if w := strings.TrimSpace(why[a]); w != "" {
 			fmt.Fprintf(&b, " For this bot: %s", w)
+		}
+		if l := looks[a].String(); l != "" {
+			fmt.Fprintf(&b, " Face: %s.", l)
 		}
 		b.WriteString("\n")
 	}

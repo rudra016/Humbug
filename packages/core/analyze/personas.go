@@ -23,6 +23,29 @@ type Persona struct {
 	UnknownTerms []string `json:"unknown_terms"`
 }
 
+// Look is how a persona's face reads (its gender and age range), so the
+// generated name, age and pronouns fit the face it will be shown with.
+type Look struct {
+	Gender         string // "female", "male" or "neutral"
+	AgeMin, AgeMax int
+}
+
+func (l Look) String() string {
+	ages := ""
+	if l.AgeMax > 0 {
+		ages = fmt.Sprintf(" aged %d-%d", l.AgeMin, l.AgeMax)
+	}
+	switch l.Gender {
+	case "male":
+		return "a man" + ages + ": a man's name, an age in that range, he/him"
+	case "female":
+		return "a woman" + ages + ": a woman's name, an age in that range, she/her"
+	case "neutral":
+		return "gender not shown" + ages + ": a name that fits anyone, an age in that range, they/them"
+	}
+	return ""
+}
+
 // Limits a generated persona must fit (the persona API's own limits).
 const (
 	maxPersonaName = 60
@@ -39,16 +62,17 @@ type Dropped struct {
 	Archetype, Name, Why string
 }
 
-// Personas writes one persona per archetype the profile recommends (or a
-// default set when it recommends none). Personas that fail the safety check
+// Personas writes one persona per archetype in PersonaArchetypes(prof).
+// looks gives each archetype's face, so the name and age fit it; an archetype
+// without one gets no constraint. Personas that fail the safety check
 // are dropped and reported, not repaired.
-func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input) ([]Persona, []Dropped, llm.Usage, error) {
+func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input, looks map[string]Look) ([]Persona, []Dropped, llm.Usage, error) {
 	var usage llm.Usage
 	if prof == nil {
 		return nil, nil, usage, errors.New("analyze: personas need a profile")
 	}
-	want := personaArchetypes(prof)
-	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: personasInput(prof, in, want)}},
+	want := PersonaArchetypes(prof)
+	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: personasInput(prof, in, want, looks)}},
 		llm.Options{System: personasSystem, Schema: personasSchema})
 	if err != nil {
 		return nil, nil, usage, fmt.Errorf("analyze: %w", err)
@@ -71,6 +95,8 @@ func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input) ([]Pers
 		switch {
 		case !slices.Contains(Archetypes, p.Archetype):
 			why = "unknown archetype"
+		case !slices.Contains(want, p.Archetype):
+			why = "not asked for"
 		case seen[p.Archetype]:
 			why = "archetype already used"
 		case p.Name == "" || p.Brief == "":
@@ -91,9 +117,9 @@ func Personas(ctx context.Context, m llm.Model, prof *Profile, in Input) ([]Pers
 	return kept, dropped, usage, nil
 }
 
-// personaArchetypes is the profile's archetypes, cooperative and
+// PersonaArchetypes is the profile's archetypes, cooperative and
 // non_technical always among them, at most 8.
-func personaArchetypes(prof *Profile) []string {
+func PersonaArchetypes(prof *Profile) []string {
 	var out []string
 	for _, a := range prof.Archetypes {
 		if slices.Contains(Archetypes, a.Archetype) && !slices.Contains(out, a.Archetype) {

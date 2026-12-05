@@ -159,7 +159,7 @@ Validators run on the round's `validator` model after the conversations, one cal
 `PersonaReport`:
 ```json
 {
-  "persona": {"id": "uuid", "archetype": "impatient", "name": "Priya", "face": 6},
+  "persona": {"id": "uuid", "archetype": "impatient", "name": "Marcus", "face": 6},
   "runs": 3, "done": 3, "scored": true,
   "understanding": 3, "only_asked": "FAIL", "same_actions": "SAME", "plain_language": "PASS",
   "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}]

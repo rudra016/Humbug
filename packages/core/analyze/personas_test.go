@@ -43,7 +43,7 @@ func TestPersonas(t *testing.T) {
 	 {"archetype":"cant_do","name":"","brief":"You are nobody.","expected":"","unknown_terms":[]}
 	]}`
 	w := &writer{answer: answer}
-	got, dropped, usage, err := Personas(context.Background(), w, testProfile(t), Input{Name: "Kettle Co support", Context: "Returns: 14 days."})
+	got, dropped, usage, err := Personas(context.Background(), w, testProfile(t), Input{Name: "Kettle Co support", Context: "Returns: 14 days."}, map[string]Look{"impatient": {Gender: "male", AgeMin: 38, AgeMax: 48}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestPersonas(t *testing.T) {
 		t.Errorf("usage %+v", usage)
 	}
 	// The input names the profile and the archetypes to write.
-	for _, want := range []string{"## The owner's notes (confirmed)\n\nReturns: 14 days.", "## Bot profile", "reship order", "Risks worth testing", "- cooperative:", "- non_technical:", "For this bot: portal"} {
+	for _, want := range []string{"## The owner's notes (confirmed)\n\nReturns: 14 days.", "## Bot profile", "reship order", "Risks worth testing", "- cooperative:", "- non_technical:", "For this bot: portal", "Face: a man aged 38-48: a man's name"} {
 		if !strings.Contains(w.input, want) {
 			t.Errorf("input lacks %q:\n%s", want, w.input)
 		}
@@ -73,21 +73,21 @@ func TestPersonas(t *testing.T) {
 	}
 
 	w.answer = `{"personas":[{"archetype":"wizard","name":"Merlin","brief":"x","expected":"","unknown_terms":[]}]}`
-	if _, _, _, err := Personas(context.Background(), w, testProfile(t), Input{}); err != ErrNoPersonas {
+	if _, _, _, err := Personas(context.Background(), w, testProfile(t), Input{}, nil); err != ErrNoPersonas {
 		t.Errorf("all dropped: %v", err)
 	}
 }
 
 func TestPersonaArchetypes(t *testing.T) {
 	p := testProfile(t) // cooperative, non_technical
-	if got := personaArchetypes(p); !slices.Equal(got, []string{"cooperative", "non_technical", "impatient", "vague_reference", "cant_do"}) {
+	if got := PersonaArchetypes(p); !slices.Equal(got, []string{"cooperative", "non_technical", "impatient", "vague_reference", "cant_do"}) {
 		t.Errorf("filled = %v", got)
 	}
 	p.Archetypes = nil
 	for _, a := range Archetypes {
 		p.Archetypes = append(p.Archetypes, ArchetypeFit{Archetype: a})
 	}
-	if got := personaArchetypes(p); len(got) != 8 || got[0] != "cooperative" || got[1] != "non_technical" {
+	if got := PersonaArchetypes(p); len(got) != 8 || got[0] != "cooperative" || got[1] != "non_technical" {
 		t.Errorf("capped = %v", got)
 	}
 	for _, a := range Archetypes {

@@ -125,10 +125,18 @@ func analysisInput(info store.GetAnalysisForWorkRow) analyze.Input {
 }
 
 // Faces are the persona faces drawn so far (packages/faces); a persona must
-// use one. archetypeFaces are the archetypes each was drawn for.
+// use one. archetypeFaces are the archetypes each was drawn for, and
+// FaceLooks how each reads (packages/faces/src/catalog.ts), so a persona's
+// name, age and pronouns fit its face.
 var (
 	Faces          = []int{2, 6, 8, 12}
 	archetypeFaces = map[string]int{"non_technical": 2, "impatient": 6, "vague_reference": 8, "adversarial": 12}
+	FaceLooks      = map[int]analyze.Look{
+		2:  {Gender: "male", AgeMin: 70, AgeMax: 82},
+		6:  {Gender: "male", AgeMin: 38, AgeMax: 48},
+		8:  {Gender: "male", AgeMin: 40, AgeMax: 50},
+		12: {Gender: "neutral", AgeMin: 20, AgeMax: 40},
+	}
 )
 
 // pickFaces gives each archetype its own face where one is drawn, and the
@@ -166,7 +174,14 @@ func (w *AnalyzeWorker) addPersonas(ctx context.Context, q *store.Queries, model
 	if have, err := q.ListPersonaArchetypes(ctx, projectID); err != nil || len(have) > 0 {
 		return 0, err
 	}
-	personas, dropped, usage, err := analyze.Personas(ctx, model, res.Profile, analysisInput(info))
+	// Faces are chosen first, so each persona is written to fit its face.
+	archetypes := analyze.PersonaArchetypes(res.Profile)
+	faces := pickFaces(archetypes)
+	faceOf, looks := map[string]int{}, map[string]analyze.Look{}
+	for i, a := range archetypes {
+		faceOf[a], looks[a] = faces[i], FaceLooks[faces[i]]
+	}
+	personas, dropped, usage, err := analyze.Personas(ctx, model, res.Profile, analysisInput(info), looks)
 	res.Usage.InputTokens += usage.InputTokens
 	res.Usage.OutputTokens += usage.OutputTokens
 	for _, d := range dropped {
@@ -186,19 +201,14 @@ func (w *AnalyzeWorker) addPersonas(ctx context.Context, q *store.Queries, model
 	if have, err := qt.ListPersonaArchetypes(ctx, projectID); err != nil || len(have) > 0 {
 		return 0, err
 	}
-	archetypes := make([]string, len(personas))
-	for i, p := range personas {
-		archetypes[i] = p.Archetype
-	}
-	faces := pickFaces(archetypes)
-	for i, p := range personas {
+	for _, p := range personas {
 		row, err := qt.CreatePersona(ctx, store.CreatePersonaParams{
 			ProjectID: projectID, Archetype: p.Archetype, Name: p.Name, Enabled: p.Archetype != "adversarial",
 		})
 		if err != nil {
 			return 0, err
 		}
-		face, _ := json.Marshal(map[string]int{"face": faces[i]})
+		face, _ := json.Marshal(map[string]int{"face": faceOf[p.Archetype]})
 		if _, err := qt.CreatePersonaVersion(ctx, store.CreatePersonaVersionParams{
 			PersonaID: row.ID, Version: 1, Brief: p.Brief, Expected: p.Expected, Traits: []byte("{}"),
 			UnknownTerms: p.UnknownTerms, FaceSpec: face, Source: "generated", CreatedBy: info.ProjectAnalysis.CreatedBy,
