@@ -134,6 +134,16 @@ Same shapes as `bot.json` in the skill, plus agent support:
 - `Diff`: derived comparison between two rounds, per persona and per validator.
 - `Integration`: GitHub app install, a webhook per project and API tokens (including runner tokens).
 
+## 5a. Project understanding drives personas and validators (Locked direction, 2026-12-05)
+
+The owner's direction: **shape the validators and the personas around the connected project**, rather than relying on a fixed golden set.
+
+- **Project setup runs an analysis agent (20-30 s is fine).** It makes a few safe probe calls to the bot, reads the responses plus anything the user supplied (system prompt, docs, tool schemas), and writes a structured **project profile**: what the bot is for, who uses it, the actions it can take, its facts and limits (hours, channels, hand-offs), its tone and the jargon it uses, and the risks that matter for this project.
+- **Personas come from the profile** (section 6): the archetypes are matched to the project and given domain-specific briefs, expected behaviour and unknown terms.
+- **Validators get the profile as context**: what counts as an action for this bot, its known limits (so harness and data limits aren't blamed on the bot), the jargon to watch for, and the project's own idea of "expected". Validator prompts stay generic; the profile makes them project-specific.
+- **The golden set stays only as an internal regression check** on validator prompts and models (`make golden`). It is not a product feature and not a gate for users.
+- **Premium plus open source.** Users can bring their own provider keys (workspace settings). Without keys, the platform still works on **platform-provided keys, limited by the pricing plan** (usage caps per plan). Plans and metering are later work; the code should already pick "workspace key, else platform key if the plan allows" in one place.
+
 ## 6. Persona generation (Locked direction, details Proposed)
 
 The user does **not** write personas. Flow:
