@@ -68,7 +68,7 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
   "created_at": "...", "started_at": null, "finished_at": null
 }
 ```
-`RunSummary`: `{id, persona: {id, archetype, name, face}, repeat_index, status, turns, input_tokens, output_tokens, error, started_at, finished_at}` (`turns` is the transcript length).
+`RunSummary`: `{id, persona: {id, archetype, name, face}, repeat_index, status, turns, input_tokens, output_tokens, error, started_at, finished_at}` (`turns` is the transcript length; `repeat_index` counts from 1, so show it as is: "Repeat 1" is `repeat_index: 1`).
 
 `Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
