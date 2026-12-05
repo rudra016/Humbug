@@ -87,12 +87,15 @@ type Round struct {
 	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
 	Caller          []byte             `json:"caller"`
 	MaxTurns        int32              `json:"max_turns"`
+	Validator       []byte             `json:"validator"`
 }
 
 type RoundPersona struct {
-	RoundID        pgtype.UUID `json:"round_id"`
-	PersonaID      pgtype.UUID `json:"persona_id"`
-	PersonaVersion int32       `json:"persona_version"`
+	RoundID        pgtype.UUID        `json:"round_id"`
+	PersonaID      pgtype.UUID        `json:"persona_id"`
+	PersonaVersion int32              `json:"persona_version"`
+	ScoredAt       pgtype.Timestamptz `json:"scored_at"`
+	ScoreGen       int32              `json:"score_gen"`
 }
 
 type Run struct {
@@ -125,6 +128,16 @@ type Score struct {
 	PromptVersion string             `json:"prompt_version"`
 	Raw           []byte             `json:"raw"`
 	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+}
+
+type ScoreError struct {
+	ID        pgtype.UUID        `json:"id"`
+	RoundID   pgtype.UUID        `json:"round_id"`
+	PersonaID pgtype.UUID        `json:"persona_id"`
+	RunID     pgtype.UUID        `json:"run_id"`
+	Validator string             `json:"validator"`
+	Error     string             `json:"error"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {

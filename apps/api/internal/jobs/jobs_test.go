@@ -13,9 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/db"
@@ -45,15 +48,46 @@ func (f *fakeCaller) Complete(ctx context.Context, _ []llm.Message, _ llm.Option
 	return &llm.Response{Text: string(b), Stop: llm.StopEnd, Usage: llm.Usage{InputTokens: 50, OutputTokens: 5}}, nil
 }
 
+// fakeJudge plays the validator model, answering each validator from its schema.
+type fakeJudge struct {
+	fail  map[string]error // validator -> error
+	calls atomic.Int32
+}
+
+func (f *fakeJudge) Family() llm.Family { return llm.Anthropic }
+func (f *fakeJudge) Name() string       { return "judge-test" }
+func (f *fakeJudge) Complete(ctx context.Context, _ []llm.Message, opts llm.Options) (*llm.Response, error) {
+	f.calls.Add(1)
+	props := opts.Schema["properties"].(map[string]any)
+	v, answer := "plain_language", `{"findings":[],"reason":"Plain words.","verdict":"PASS"}`
+	switch {
+	case props["score"] != nil:
+		v, answer = "understanding", `{"findings":[{"turn":1,"quote":"You said","note":"Echoed instead of helping.","severity":"medium"}],"reason":"The bot only echoed.","score":3}`
+	case props["actions_by_run"] != nil:
+		v, answer = "same_actions", `{"actions_by_run":[{"run":1,"actions":[]},{"run":2,"actions":[]}],"findings":[],"reason":"No actions in either run.","verdict":"SAME"}`
+	case props["actions"] != nil:
+		v, answer = "only_asked", `{"actions":[],"findings":[],"reason":"The bot took no actions.","verdict":"PASS"}`
+	}
+	if err := f.fail[v]; err != nil {
+		return nil, err
+	}
+	return &llm.Response{Text: answer, Stop: llm.StopEnd}, nil
+}
+
+const testQueue = "humbug_jobs_test"
+
 type workerEnv struct {
-	t      *testing.T
-	pool   *pgxpool.Pool
-	q      *store.Queries
-	cfg    *config.Config
-	ws     string
-	runID  pgtype.UUID
-	round  pgtype.UUID
-	caller *fakeCaller
+	t       *testing.T
+	pool    *pgxpool.Pool
+	q       *store.Queries
+	cfg     *config.Config
+	ws      string
+	runID   pgtype.UUID
+	round   pgtype.UUID
+	persona pgtype.UUID
+	caller  *fakeCaller
+	judge   *fakeJudge
+	client  *river.Client[pgx.Tx]
 }
 
 // newWorkerEnv makes a workspace with an OpenAI key, a project pointing at
@@ -78,7 +112,11 @@ func newWorkerEnv(t *testing.T, botURL string, lines ...string) *workerEnv {
 
 	q := store.New(pool)
 	suffix := fmt.Sprint(time.Now().UnixNano())
-	e := &workerEnv{t: t, pool: pool, q: q, cfg: &c, ws: "org_w" + suffix, caller: &fakeCaller{lines: lines}}
+	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &workerEnv{t: t, pool: pool, q: q, cfg: &c, ws: "org_w" + suffix, caller: &fakeCaller{lines: lines}, judge: &fakeJudge{}, client: client}
 	user := "user_w" + suffix
 	must := func(err error) {
 		t.Helper()
@@ -91,11 +129,16 @@ func newWorkerEnv(t *testing.T, botURL string, lines ...string) *workerEnv {
 	t.Cleanup(func() {
 		_ = q.DeleteWorkspace(ctx, e.ws)
 		_ = q.DeleteUser(ctx, user)
+		_, _ = pool.Exec(ctx, "DELETE FROM river_job WHERE queue = $1", testQueue)
 	})
 
 	ct, wrapped, err := secrets.Seal(master, []byte("sk-test-key"), secrets.ProviderKeyAAD(e.ws, "openai"))
 	must(err)
 	_, err = q.UpsertProviderKey(ctx, store.UpsertProviderKeyParams{WorkspaceID: e.ws, Provider: "openai", Ciphertext: ct, WrappedDek: wrapped, Last4: "-key"})
+	must(err)
+	ct, wrapped, err = secrets.Seal(master, []byte("sk-judge-key"), secrets.ProviderKeyAAD(e.ws, "anthropic"))
+	must(err)
+	_, err = q.UpsertProviderKey(ctx, store.UpsertProviderKeyParams{WorkspaceID: e.ws, Provider: "anthropic", Ciphertext: ct, WrappedDek: wrapped, Last4: "-key"})
 	must(err)
 
 	project, err := q.CreateProject(ctx, store.CreateProjectParams{
@@ -110,27 +153,100 @@ func newWorkerEnv(t *testing.T, botURL string, lines ...string) *workerEnv {
 		Traits: []byte("{}"), UnknownTerms: []string{}, FaceSpec: []byte(`{"face":6}`), Source: "generated",
 	})
 	must(err)
-	round, err := q.CreateRound(ctx, store.CreateRoundParams{ProjectID: project.ID, Label: "R1", Repeats: 1, MaxTurns: 6, Caller: []byte(`{"family":"openai","model":"gpt-test"}`)})
+	round, err := q.CreateRound(ctx, store.CreateRoundParams{ProjectID: project.ID, Label: "R1", Repeats: 1, MaxTurns: 6, Caller: []byte(`{"family":"openai","model":"gpt-test"}`), Validator: []byte(`{"family":"anthropic","model":"judge-test"}`)})
 	must(err)
 	_, err = q.PinRoundPersonas(ctx, store.PinRoundPersonasParams{RoundID: round.ID, ProjectID: project.ID})
 	must(err)
 	runs, err := q.CreateRuns(ctx, store.CreateRunsParams{RoundID: round.ID, Repeats: 1})
 	must(err)
-	e.runID, e.round = runs[0], round.ID
+	e.runID, e.round, e.persona = runs[0], round.ID, persona.ID
 	return e
 }
 
 func (e *workerEnv) work() {
 	e.t.Helper()
-	w := &ConverseWorker{Pool: e.pool, Cfg: e.cfg, NewCaller: func(c llm.Config) (llm.Model, error) {
+	w := &ConverseWorker{Pool: e.pool, Cfg: e.cfg, Jobs: e.client, NewCaller: func(c llm.Config) (llm.Model, error) {
 		if c.APIKey != "sk-test-key" || c.Model != "gpt-test" {
 			return nil, fmt.Errorf("caller built with key %q model %q", c.APIKey, c.Model)
 		}
 		return e.caller, nil
 	}}
-	if err := w.Work(context.Background(), &river.Job[ConverseArgs]{Args: ConverseArgs{RunID: e.runID.String()}}); err != nil {
+	ctx := context.Background()
+	job := &river.Job[ConverseArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: ConverseArgs{RunID: e.runID.String()}}
+	if err := w.Work(ctx, job); err != nil {
 		e.t.Fatalf("Work: %v", err)
 	}
+}
+
+// queuedScoreJobs are the score jobs waiting in the test queue for this round.
+func (e *workerEnv) queuedScoreJobs() []ScoreArgs {
+	e.t.Helper()
+	rows, err := e.pool.Query(context.Background(),
+		`SELECT args FROM river_job WHERE queue = $1 AND kind = 'score_persona' AND args->>'round_id' = $2 ORDER BY id`, testQueue, e.round.String())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []ScoreArgs
+	for rows.Next() {
+		var raw []byte
+		var a ScoreArgs
+		if err := rows.Scan(&raw); err != nil || json.Unmarshal(raw, &a) != nil {
+			e.t.Fatalf("scan job: %v", err)
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
+func (e *workerEnv) score(args ScoreArgs) {
+	e.t.Helper()
+	w := &ScoreWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(c llm.Config) (llm.Model, error) {
+		if c.APIKey != "sk-judge-key" || c.Model != "judge-test" || c.Family != llm.Anthropic {
+			return nil, fmt.Errorf("validator built with %s key %q model %q", c.Family, c.APIKey, c.Model)
+		}
+		return e.judge, nil
+	}}
+	if err := w.Work(context.Background(), &river.Job[ScoreArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: args}); err != nil {
+		e.t.Fatalf("score Work: %v", err)
+	}
+}
+
+type scoreRowT struct {
+	runID              *string
+	validator, reason  string
+	verdict            *string
+	value              *int32
+	evidence, model, v string
+}
+
+func (e *workerEnv) scores() (out []scoreRowT, errs []string) {
+	e.t.Helper()
+	ctx := context.Background()
+	rows, err := e.pool.Query(ctx, `SELECT run_id::text, validator, verdict, value, reason, evidence::text, model, prompt_version
+		FROM scores WHERE round_id = $1 ORDER BY validator, run_id`, e.round)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for rows.Next() {
+		var r scoreRowT
+		if err := rows.Scan(&r.runID, &r.validator, &r.verdict, &r.value, &r.reason, &r.evidence, &r.model, &r.v); err != nil {
+			e.t.Fatal(err)
+		}
+		out = append(out, r)
+	}
+	rows.Close()
+	erows, err := e.pool.Query(ctx, `SELECT validator || ': ' || error FROM score_errors WHERE round_id = $1 ORDER BY validator`, e.round)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for erows.Next() {
+		var s string
+		_ = erows.Scan(&s)
+		errs = append(errs, s)
+	}
+	erows.Close()
+	return out, errs
 }
 
 func (e *workerEnv) state() (run store.Run, roundStatus string) {
@@ -176,8 +292,141 @@ func TestConverseWorkerRunsARun(t *testing.T) {
 	if turns[0]["role"] != "persona" || turns[1]["text"] != "You said: I want a person." || turns[1]["latency_ms"] == nil {
 		t.Errorf("transcript = %v", turns)
 	}
-	if roundStatus != "done" {
-		t.Errorf("round = %s, want done", roundStatus)
+	if roundStatus != "scoring" {
+		t.Fatalf("round = %s, want scoring", roundStatus)
+	}
+
+	// One score job for the one persona; running it scores the run and ends the round.
+	jobs := e.queuedScoreJobs()
+	if len(jobs) != 1 || jobs[0].PersonaID != e.persona.String() || jobs[0].Gen != 0 {
+		t.Fatalf("score jobs = %+v", jobs)
+	}
+	e.score(jobs[0])
+	scores, errs := e.scores()
+	if len(scores) != 3 || len(errs) != 0 {
+		t.Fatalf("scores = %+v, errors %v", scores, errs)
+	}
+	got := map[string]scoreRowT{}
+	for _, s := range scores {
+		got[s.validator] = s
+		if s.runID == nil || *s.runID != e.runID.String() || s.model != "anthropic/judge-test" || s.v != s.validator+"@2" {
+			t.Errorf("score %+v", s)
+		}
+	}
+	if u := got["understanding"]; u.value == nil || *u.value != 3 || u.verdict != nil || !strings.Contains(u.evidence, `"turn": 1`) {
+		t.Errorf("understanding = %+v value %v", u, u.value)
+	}
+	if oa := got["only_asked"]; oa.verdict == nil || *oa.verdict != "PASS" || oa.value != nil || !strings.Contains(oa.evidence, `"actions": []`) {
+		t.Errorf("only_asked = %+v", oa)
+	}
+	if _, status := e.state(); status != "done" {
+		t.Errorf("round after scoring = %s", status)
+	}
+}
+
+func TestRoundWithoutValidatorSkipsScoring(t *testing.T) {
+	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "hi")
+	if _, err := e.pool.Exec(context.Background(), `UPDATE rounds SET validator = '{}' WHERE id = $1`, e.round); err != nil {
+		t.Fatal(err)
+	}
+	e.work()
+	if _, status := e.state(); status != "done" || len(e.queuedScoreJobs()) != 0 {
+		t.Errorf("round %s with %d score jobs", status, len(e.queuedScoreJobs()))
+	}
+}
+
+func TestScoreWorkerRecordsValidatorErrors(t *testing.T) {
+	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "hi")
+	e.judge.fail = map[string]error{"plain_language": llm.ErrRefused}
+	e.work()
+	e.score(e.queuedScoreJobs()[0])
+	scores, errs := e.scores()
+	if len(scores) != 2 || len(errs) != 1 || !strings.HasPrefix(errs[0], "plain_language: plain_language: llm: model refused") {
+		t.Fatalf("scores %d, errors %q", len(scores), errs)
+	}
+	if _, status := e.state(); status != "done" {
+		t.Errorf("round = %s", status)
+	}
+}
+
+func TestScoreWorkerWithoutValidatorKey(t *testing.T) {
+	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "hi")
+	e.work()
+	if _, err := e.q.DeleteProviderKey(context.Background(), store.DeleteProviderKeyParams{WorkspaceID: e.ws, Provider: "anthropic"}); err != nil {
+		t.Fatal(err)
+	}
+	e.score(e.queuedScoreJobs()[0])
+	scores, errs := e.scores()
+	if len(scores) != 0 || len(errs) != 3 || !strings.Contains(errs[0], "no anthropic key") {
+		t.Fatalf("scores %d, errors %q", len(scores), errs)
+	}
+	if e.judge.calls.Load() != 0 {
+		t.Error("judge called without a key")
+	}
+	if _, status := e.state(); status != "done" {
+		t.Errorf("round = %s", status)
+	}
+}
+
+// A score job queued before a retry reset the persona must not store its scores.
+func TestScoreWorkerDiscardsStaleJob(t *testing.T) {
+	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "hi")
+	e.work()
+	stale := e.queuedScoreJobs()[0]
+	if err := e.q.ResetPersonaScoring(context.Background(), store.ResetPersonaScoringParams{RoundID: e.round, PersonaID: e.persona}); err != nil {
+		t.Fatal(err)
+	}
+	e.score(stale)
+	if scores, errs := e.scores(); len(scores)+len(errs) != 0 || e.judge.calls.Load() != 0 {
+		t.Fatalf("stale job stored %d scores, %d errors (%d judge calls)", len(scores), len(errs), e.judge.calls.Load())
+	}
+	if _, status := e.state(); status != "scoring" {
+		t.Errorf("round = %s, want scoring", status)
+	}
+	fresh := stale
+	fresh.Gen = 1
+	e.score(fresh)
+	if scores, _ := e.scores(); len(scores) != 3 {
+		t.Errorf("fresh job stored %d scores", len(scores))
+	}
+	if _, status := e.state(); status != "done" {
+		t.Errorf("round = %s, want done", status)
+	}
+}
+
+// Two done runs: each is scored, plus same actions across them; failed runs aren't scored.
+func TestScoreWorkerSameActions(t *testing.T) {
+	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "hi")
+	ctx := context.Background()
+	transcript := `[{"role":"persona","text":"hi","at":"2026-12-05T10:00:00Z"},{"role":"bot","text":"ok","at":"2026-12-05T10:00:01Z","latency_ms":3}]`
+	for _, sql := range []string{
+		`UPDATE runs SET status = 'done', transcript = $2 WHERE id = $1`,
+		`INSERT INTO runs (round_id, persona_id, repeat_index, status, transcript) SELECT round_id, persona_id, 2, 'done', $2 FROM runs WHERE id = $1`,
+		`INSERT INTO runs (round_id, persona_id, repeat_index, status, error) SELECT round_id, persona_id, 3, 'failed', 'bot down' FROM runs WHERE id = $1 AND $2::text <> ''`,
+		`UPDATE rounds SET status = 'scoring' FROM runs WHERE runs.id = $1 AND rounds.id = runs.round_id AND $2::text <> ''`,
+	} {
+		if _, err := e.pool.Exec(ctx, sql, e.runID, transcript); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.score(ScoreArgs{RoundID: e.round.String(), PersonaID: e.persona.String()})
+	scores, errs := e.scores()
+	if len(scores) != 7 || len(errs) != 0 {
+		t.Fatalf("scores %d (want 2x3 + same_actions), errors %v", len(scores), errs)
+	}
+	var last scoreRowT
+	for _, sc := range scores {
+		if sc.validator == "same_actions" {
+			last = sc
+		}
+	}
+	if last.verdict == nil || last.runID != nil || *last.verdict != "SAME" || !strings.Contains(last.evidence, `"repeat_index": 2`) {
+		t.Errorf("same_actions = %+v", last)
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
@@ -41,6 +42,8 @@ type ConverseWorker struct {
 	Cfg  *config.Config
 	// NewCaller builds the caller model; tests swap it. Defaults to llm.New.
 	NewCaller func(llm.Config) (llm.Model, error)
+	// Jobs queues score jobs when the job's context has no River client (tests).
+	Jobs Inserter
 }
 
 // Timeout bounds one conversation: max 40 turns at up to a minute per bot reply.
@@ -73,7 +76,7 @@ func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs])
 		slog.ErrorContext(ctx, "mark round running", "round_id", info.RoundID.String(), "err", err)
 	}
 	defer func() {
-		if err := q.FinishRoundIfDone(bg, info.RoundID); err != nil {
+		if err := finishRound(bg, w.Pool, info.RoundID, queueOf(job.JobRow), w.Jobs); err != nil {
 			slog.ErrorContext(ctx, "finish round", "round_id", info.RoundID.String(), "err", err)
 		}
 	}()
@@ -103,25 +106,7 @@ func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs])
 // converse sets up the caller and bot and plays the run. A setup error (no key,
 // bad bot config) comes back as the second value.
 func (w *ConverseWorker) converse(ctx context.Context, q *store.Queries, runID pgtype.UUID, info store.GetRunForWorkRow) (*converse.Result, error) {
-	var caller struct {
-		Family string `json:"family"`
-		Model  string `json:"model"`
-	}
-	if err := json.Unmarshal(info.Caller, &caller); err != nil || caller.Family == "" {
-		return nil, errors.New("the round has no caller model")
-	}
-	key, err := secrets.LoadProviderKey(ctx, q, w.Cfg.EncryptionKey, info.WorkspaceID, caller.Family)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("this workspace has no %s key any more; add it in settings and retry", caller.Family)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("could not read the %s key: %w", caller.Family, err)
-	}
-	newCaller := w.NewCaller
-	if newCaller == nil {
-		newCaller = llm.New
-	}
-	model, err := newCaller(llm.Config{Family: llm.Family(caller.Family), Model: caller.Model, APIKey: key})
+	model, err := loadModel(ctx, q, w.Cfg, info.WorkspaceID, info.Caller, "caller", w.NewCaller)
 	if err != nil {
 		return nil, err
 	}
@@ -164,9 +149,41 @@ func marshalTranscript(turns []converse.Turn) []byte {
 
 func ptr[T any](v T) *T { return &v }
 
+// loadModel builds the round's caller or validator model from its
+// {family, model} spec and the workspace's key for that family.
+func loadModel(ctx context.Context, q *store.Queries, cfg *config.Config, workspaceID string, spec []byte, role string,
+	newModel func(llm.Config) (llm.Model, error)) (llm.Model, error) {
+	var m struct {
+		Family string `json:"family"`
+		Model  string `json:"model"`
+	}
+	if err := json.Unmarshal(spec, &m); err != nil || m.Family == "" {
+		return nil, fmt.Errorf("the round has no %s model", role)
+	}
+	key, err := secrets.LoadProviderKey(ctx, q, cfg.EncryptionKey, workspaceID, m.Family)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("this workspace has no %s key any more; add it in settings and retry", m.Family)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not read the %s key: %w", m.Family, err)
+	}
+	if newModel == nil {
+		newModel = llm.New
+	}
+	return newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key})
+}
+
+func queueOf(row *rivertype.JobRow) string {
+	if row == nil || row.Queue == "" {
+		return river.QueueDefault
+	}
+	return row.Queue
+}
+
 // Workers registers every worker. The hosted worker and the local runner use it.
 func Workers(pool *pgxpool.Pool, cfg *config.Config) *river.Workers {
 	w := river.NewWorkers()
 	river.AddWorker(w, &ConverseWorker{Pool: pool, Cfg: cfg})
+	river.AddWorker(w, &ScoreWorker{Pool: pool, Cfg: cfg})
 	return w
 }

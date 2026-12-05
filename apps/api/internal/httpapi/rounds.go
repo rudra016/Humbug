@@ -18,6 +18,7 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/converse"
+	"github.com/rudra016/humbug/packages/core/llm"
 )
 
 // Default caller models per family. Gemini has none: name one.
@@ -25,6 +26,15 @@ var defaultCallerModel = map[string]string{
 	"anthropic": "claude-opus-5-5",
 	"openai":    "gpt-4.1-mini",
 }
+
+// Default validator models per family: the strongest judge on the golden set
+// (packages/core/validate/testdata/golden). Gemini has none: name one.
+var defaultValidatorModel = map[string]string{
+	"anthropic": "claude-opus-5-5",
+	"openai":    "gpt-4.1",
+}
+
+const errOneFamily = "Validators must use a different model family from the caller. Add a key for another provider."
 
 const (
 	defaultRoundTurns = 16
@@ -51,6 +61,7 @@ type roundJSON struct {
 	Repeats    int32       `json:"repeats"`
 	MaxTurns   int32       `json:"max_turns"`
 	Caller     callerJSON  `json:"caller"`
+	Validator  *callerJSON `json:"validator"`
 	Counts     roundCounts `json:"counts"`
 	Total      int32       `json:"total"`
 	CreatedAt  time.Time   `json:"created_at"`
@@ -106,11 +117,16 @@ func faceOf(spec []byte) int {
 }
 
 func toRoundJSON(r store.Round, c roundCounts, total int32) roundJSON {
-	var caller callerJSON
+	var caller, validator callerJSON
 	_ = json.Unmarshal(r.Caller, &caller)
+	_ = json.Unmarshal(r.Validator, &validator)
+	var v *callerJSON
+	if validator.Family != "" {
+		v = &validator
+	}
 	return roundJSON{
 		ID: r.ID.String(), Label: r.Label, Status: r.Status, Repeats: r.Repeats, MaxTurns: r.MaxTurns,
-		Caller: caller, Counts: c, Total: total, CreatedAt: r.CreatedAt.Time,
+		Caller: caller, Validator: v, Counts: c, Total: total, CreatedAt: r.CreatedAt.Time,
 		StartedAt: timePtr(r.StartedAt), FinishedAt: timePtr(r.FinishedAt),
 	}
 }
@@ -136,10 +152,11 @@ func summaryFromRun(row store.GetRunInProjectRow) runSummaryJSON {
 }
 
 type createRoundRequest struct {
-	Label    string     `json:"label"`
-	Repeats  *int32     `json:"repeats"`
-	MaxTurns *int32     `json:"max_turns"`
-	Caller   callerJSON `json:"caller"`
+	Label     string      `json:"label"`
+	Repeats   *int32      `json:"repeats"`
+	MaxTurns  *int32      `json:"max_turns"`
+	Caller    callerJSON  `json:"caller"`
+	Validator *callerJSON `json:"validator"`
 }
 
 func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
@@ -188,6 +205,14 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	validator, problem, err := s.pickValidator(r, p.WorkspaceID, caller.Family, req.Validator)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check provider keys")
+		return
+	}
+	if problem != "" {
+		fields["validator"] = problem
+	}
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": fields})
 		return
@@ -195,7 +220,7 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 
 	errNoPersonas := errors.New("no enabled personas")
 	var out roundJSON
-	err := s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+	err = s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
 		if req.Label == "" {
 			n, err := q.CountRounds(r.Context(), project.ID)
 			if err != nil {
@@ -204,9 +229,10 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 			req.Label = fmt.Sprintf("Round %d", n+1)
 		}
 		callerRaw, _ := json.Marshal(caller)
+		validatorRaw, _ := json.Marshal(validator)
 		round, err := q.CreateRound(r.Context(), store.CreateRoundParams{
 			ProjectID: project.ID, Label: req.Label, Repeats: repeats, MaxTurns: maxTurns,
-			Caller: callerRaw, CreatedBy: &p.UserID,
+			Caller: callerRaw, Validator: validatorRaw, CreatedBy: &p.UserID,
 		})
 		if err != nil {
 			return err
@@ -238,6 +264,52 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, out)
+}
+
+// pickValidator chooses the round's validator model: the one asked for, or the
+// first family with a key (anthropic, openai, gemini) other than the caller's.
+// problem is the fields.validator message when there's no valid choice.
+func (s *server) pickValidator(r *http.Request, workspaceID, callerFamily string, req *callerJSON) (v callerJSON, problem string, err error) {
+	keys, err := s.q.ListProviderKeys(r.Context(), workspaceID)
+	if err != nil {
+		return v, "", err
+	}
+	hasKey := map[string]bool{}
+	for _, k := range keys {
+		hasKey[k.Provider] = true
+	}
+	if req != nil && strings.TrimSpace(req.Family) != "" {
+		v = callerJSON{Family: strings.TrimSpace(req.Family), Model: strings.TrimSpace(req.Model)}
+		switch {
+		case !slices.Contains(providers, v.Family):
+			return v, "family must be anthropic, openai or gemini", nil
+		case llm.CheckSeparation(llm.Family(callerFamily), llm.Family(v.Family)) != nil:
+			return v, errOneFamily, nil
+		case !hasKey[v.Family]:
+			return v, "this workspace has no " + v.Family + " key: add one in settings", nil
+		case v.Model == "" && defaultValidatorModel[v.Family] == "":
+			return v, "name a " + v.Family + " model", nil
+		}
+		if v.Model == "" {
+			v.Model = defaultValidatorModel[v.Family]
+		}
+		return v, "", nil
+	}
+	gemini := false
+	for _, f := range providers {
+		if f == callerFamily || !hasKey[f] {
+			continue
+		}
+		if defaultValidatorModel[f] == "" {
+			gemini = true
+			continue
+		}
+		return callerJSON{Family: f, Model: defaultValidatorModel[f]}, "", nil
+	}
+	if gemini {
+		return v, "name a gemini model for the validator", nil
+	}
+	return v, errOneFamily, nil
 }
 
 // enqueueRuns adds one converse job per run inside tx, so jobs exist only if
@@ -341,6 +413,15 @@ func (s *server) getRun(w http.ResponseWriter, r *http.Request) {
 	}
 	run := row.Run
 	sum := summaryFromRun(row)
+	rows, err := s.q.ListRunScores(r.Context(), store.ListRunScoresParams{RunID: run.ID, RoundID: run.RoundID, PersonaID: run.PersonaID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load scores")
+		return
+	}
+	scores := make([]scoreJSON, 0, len(rows))
+	for _, sc := range rows {
+		scores = append(scores, toScoreJSON(sc))
+	}
 	transcript := json.RawMessage(run.Transcript)
 	if len(transcript) == 0 {
 		transcript = json.RawMessage("[]")
@@ -351,8 +432,38 @@ func (s *server) getRun(w http.ResponseWriter, r *http.Request) {
 			Transcript: transcript, InputTokens: sum.InputTokens, OutputTokens: sum.OutputTokens,
 			CostMicrousd: run.CostMicrousd, Error: sum.Error, StartedAt: sum.StartedAt, FinishedAt: sum.FinishedAt,
 		},
-		"scores": []any{},
+		"scores": scores,
 	})
+}
+
+type scoreJSON struct {
+	ID            string          `json:"id"`
+	RunID         *string         `json:"run_id"`
+	PersonaID     string          `json:"persona_id"`
+	Validator     string          `json:"validator"`
+	Verdict       *string         `json:"verdict"`
+	Value         *int32          `json:"value"`
+	Reason        string          `json:"reason"`
+	Evidence      json.RawMessage `json:"evidence"`
+	Model         string          `json:"model"`
+	PromptVersion string          `json:"prompt_version"`
+	CreatedAt     time.Time       `json:"created_at"`
+}
+
+func toScoreJSON(sc store.Score) scoreJSON {
+	out := scoreJSON{
+		ID: sc.ID.String(), PersonaID: sc.PersonaID.String(), Validator: sc.Validator,
+		Verdict: sc.Verdict, Value: sc.Value, Reason: sc.Reason, Evidence: sc.Evidence,
+		Model: sc.Model, PromptVersion: sc.PromptVersion, CreatedAt: sc.CreatedAt.Time,
+	}
+	if sc.RunID.Valid {
+		id := sc.RunID.String()
+		out.RunID = &id
+	}
+	if len(out.Evidence) == 0 {
+		out.Evidence = json.RawMessage("{}")
+	}
+	return out
 }
 
 func (s *server) retryRun(w http.ResponseWriter, r *http.Request) {
@@ -374,6 +485,17 @@ func (s *server) retryRun(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if err := q.ReopenRound(r.Context(), run.RoundID); err != nil {
+			return err
+		}
+		// The persona is scored again once this run finishes.
+		ids := store.DeletePersonaScoresParams{RoundID: run.RoundID, PersonaID: run.PersonaID}
+		if err := q.DeletePersonaScores(r.Context(), ids); err != nil {
+			return err
+		}
+		if err := q.DeletePersonaScoreErrors(r.Context(), store.DeletePersonaScoreErrorsParams(ids)); err != nil {
+			return err
+		}
+		if err := q.ResetPersonaScoring(r.Context(), store.ResetPersonaScoringParams{RoundID: run.RoundID, PersonaID: run.PersonaID}); err != nil {
 			return err
 		}
 		return s.enqueueRuns(r, tx, []pgtype.UUID{run.ID})

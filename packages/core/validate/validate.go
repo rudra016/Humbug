@@ -69,7 +69,7 @@ type Evidence struct {
 	Turn     *int         `json:"turn,omitempty"`
 	Quote    string       `json:"quote,omitempty"`
 	Findings []Finding    `json:"findings"`
-	Actions  []string     `json:"actions,omitempty"`
+	Actions  []string     `json:"actions,omitzero"` // only_asked; [] when the bot took none
 	Runs     []RunActions `json:"runs,omitempty"`
 }
 

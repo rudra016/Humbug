@@ -2,8 +2,8 @@
 SELECT count(*) FROM rounds WHERE project_id = $1;
 
 -- name: CreateRound :one
-INSERT INTO rounds (project_id, label, repeats, max_turns, caller, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
 -- name: PinRoundPersonas :many
@@ -87,7 +87,7 @@ RETURNING *;
 
 -- name: ReopenRound :exec
 UPDATE rounds SET status = 'running', finished_at = NULL
-WHERE id = $1 AND status IN ('done', 'failed', 'cancelled');
+WHERE id = $1 AND status IN ('scoring', 'done', 'failed', 'cancelled');
 
 -- name: GetRunForWork :one
 SELECT ru.id, ru.round_id, ru.repeat_index, r.caller, r.max_turns,
@@ -120,11 +120,20 @@ WHERE id = $1 AND status = 'running';
 UPDATE rounds SET status = 'running', started_at = coalesce(started_at, now())
 WHERE id = $1 AND status = 'pending';
 
--- name: FinishRoundIfDone :exec
--- Once no run is queued or running: failed if every run failed, else done.
+-- name: FinishRoundIfDone :one
+-- Once no run is queued or running: failed if every run failed, done for a
+-- round without a validator, else scoring. No row unless this call moved the
+-- round, so exactly one caller enqueues the score jobs.
 UPDATE rounds AS rd SET
-    status = CASE WHEN EXISTS (SELECT 1 FROM runs x WHERE x.round_id = rd.id AND x.status <> 'failed')
-                  THEN 'done' ELSE 'failed' END,
-    finished_at = now()
+    status = nx.next,
+    finished_at = CASE WHEN nx.next = 'scoring' THEN NULL ELSE now() END
+FROM (
+    SELECT CASE
+        WHEN NOT EXISTS (SELECT 1 FROM runs x WHERE x.round_id = sqlc.arg(round_id) AND x.status <> 'failed') THEN 'failed'
+        WHEN (SELECT y.validator FROM rounds y WHERE y.id = sqlc.arg(round_id)) = '{}'::jsonb THEN 'done'
+        ELSE 'scoring'
+    END AS next
+) AS nx
 WHERE rd.id = sqlc.arg(round_id) AND rd.status IN ('pending', 'running')
-  AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.round_id = rd.id AND x.status IN ('queued', 'running'));
+  AND NOT EXISTS (SELECT 1 FROM runs z WHERE z.round_id = rd.id AND z.status IN ('queued', 'running'))
+RETURNING rd.status;

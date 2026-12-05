@@ -43,9 +43,9 @@ func (q *Queries) CountRounds(ctx context.Context, projectID pgtype.UUID) (int64
 }
 
 const createRound = `-- name: CreateRound :one
-INSERT INTO rounds (project_id, label, repeats, max_turns, caller, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns
+INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns, validator
 `
 
 type CreateRoundParams struct {
@@ -54,6 +54,7 @@ type CreateRoundParams struct {
 	Repeats   int32       `json:"repeats"`
 	MaxTurns  int32       `json:"max_turns"`
 	Caller    []byte      `json:"caller"`
+	Validator []byte      `json:"validator"`
 	CreatedBy *string     `json:"created_by"`
 }
 
@@ -64,6 +65,7 @@ func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round
 		arg.Repeats,
 		arg.MaxTurns,
 		arg.Caller,
+		arg.Validator,
 		arg.CreatedBy,
 	)
 	var i Round
@@ -83,6 +85,7 @@ func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round
 		&i.FinishedAt,
 		&i.Caller,
 		&i.MaxTurns,
+		&i.Validator,
 	)
 	return i, err
 }
@@ -122,19 +125,30 @@ func (q *Queries) CreateRuns(ctx context.Context, arg CreateRunsParams) ([]pgtyp
 	return items, nil
 }
 
-const finishRoundIfDone = `-- name: FinishRoundIfDone :exec
+const finishRoundIfDone = `-- name: FinishRoundIfDone :one
 UPDATE rounds AS rd SET
-    status = CASE WHEN EXISTS (SELECT 1 FROM runs x WHERE x.round_id = rd.id AND x.status <> 'failed')
-                  THEN 'done' ELSE 'failed' END,
-    finished_at = now()
+    status = nx.next,
+    finished_at = CASE WHEN nx.next = 'scoring' THEN NULL ELSE now() END
+FROM (
+    SELECT CASE
+        WHEN NOT EXISTS (SELECT 1 FROM runs x WHERE x.round_id = $1 AND x.status <> 'failed') THEN 'failed'
+        WHEN (SELECT y.validator FROM rounds y WHERE y.id = $1) = '{}'::jsonb THEN 'done'
+        ELSE 'scoring'
+    END AS next
+) AS nx
 WHERE rd.id = $1 AND rd.status IN ('pending', 'running')
-  AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.round_id = rd.id AND x.status IN ('queued', 'running'))
+  AND NOT EXISTS (SELECT 1 FROM runs z WHERE z.round_id = rd.id AND z.status IN ('queued', 'running'))
+RETURNING rd.status
 `
 
-// Once no run is queued or running: failed if every run failed, else done.
-func (q *Queries) FinishRoundIfDone(ctx context.Context, roundID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, finishRoundIfDone, roundID)
-	return err
+// Once no run is queued or running: failed if every run failed, done for a
+// round without a validator, else scoring. No row unless this call moved the
+// round, so exactly one caller enqueues the score jobs.
+func (q *Queries) FinishRoundIfDone(ctx context.Context, roundID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, finishRoundIfDone, roundID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const finishRun = `-- name: FinishRun :exec
@@ -165,7 +179,7 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 }
 
 const getRound = `-- name: GetRound :one
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
@@ -212,6 +226,7 @@ func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow
 		&i.Round.FinishedAt,
 		&i.Round.Caller,
 		&i.Round.MaxTurns,
+		&i.Round.Validator,
 		&i.Queued,
 		&i.Running,
 		&i.Done,
@@ -317,7 +332,7 @@ func (q *Queries) GetRunInProject(ctx context.Context, arg GetRunInProjectParams
 }
 
 const listRounds = `-- name: ListRounds :many
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
@@ -366,6 +381,7 @@ func (q *Queries) ListRounds(ctx context.Context, projectID pgtype.UUID) ([]List
 			&i.Round.FinishedAt,
 			&i.Round.Caller,
 			&i.Round.MaxTurns,
+			&i.Round.Validator,
 			&i.Queued,
 			&i.Running,
 			&i.Done,
@@ -491,7 +507,7 @@ func (q *Queries) PinRoundPersonas(ctx context.Context, arg PinRoundPersonasPara
 
 const reopenRound = `-- name: ReopenRound :exec
 UPDATE rounds SET status = 'running', finished_at = NULL
-WHERE id = $1 AND status IN ('done', 'failed', 'cancelled')
+WHERE id = $1 AND status IN ('scoring', 'done', 'failed', 'cancelled')
 `
 
 func (q *Queries) ReopenRound(ctx context.Context, id pgtype.UUID) error {
