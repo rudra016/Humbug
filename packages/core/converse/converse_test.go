@@ -218,7 +218,7 @@ func TestRunBotError(t *testing.T) {
 	caller := &scriptedCaller{replies: []callerReply{{Message: "hi"}}}
 	res, err := Run(context.Background(), caller, b, ParsePersona("x", "x"), Setup{}, nil)
 	var se *bot.StatusError
-	if !errors.As(err, &se) || res.OK() || !strings.Contains(res.Error, "HTTP 500") {
+	if !errors.As(err, &se) || res.OK() || !strings.Contains(res.Error, `HTTP 500: {"error":"boom"}`) {
 		t.Fatalf("err = %v, res.Error = %q", err, res.Error)
 	}
 	if len(res.Transcript) != 1 || res.Transcript[0].Role != "persona" {

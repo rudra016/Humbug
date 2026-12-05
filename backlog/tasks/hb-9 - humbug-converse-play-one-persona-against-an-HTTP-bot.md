@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@claude'
 created_date: '2026-12-05T11:15:11Z'
-updated_date: '2026-12-05T11:43:20Z'
+updated_date: '2026-12-05T11:47:29Z'
 labels:
   - runner
 dependencies:
@@ -42,6 +42,8 @@ Week 2 milestone from plan.md: a CLI command that runs one conversation locally 
 Transcript contract shared with hb-11 (web): runs.transcript is an array of { role: "persona"|"bot", text, at: ISO time, latency_ms? (bot turns) }. --out JSON must use this shape.
 
 Conversation loop in packages/core/converse (Run), so the hosted worker can reuse it; humbug converse in apps/runner is a thin wrapper. Ported from the reference skill: caller instructions as the system prompt, PERSONAS.md brief format (validator part below --- never reaches the caller, Caller id: line used as {{caller}}), notes passed to the caller as [note: ...], stop on bot end signal, turn cap with a last-turn wrap-up warning, two empty replies in a row stop the run, end is always sent (also on Ctrl-C). The caller answers with structured output {message, hang_up}. Makefile: check now also runs apps/runner tests. Not run against a live model or bot: no provider key is set in .env, so the first live conversation is still to do.
+
+Follow-up: bot errors now include the start of the response body (a bare 'HTTP 404' hid OpenAI's 'model deprecated' message). Live run done 2026-12-05 with the owner's OpenAI key from sessions-be-go: caller gpt-4.1-mini as Walter (p2) against a gpt-4.1-mini chat_completions bot; 5 persona turns, ended by the persona, run JSON matches the hb-11 contract. Note: gpt-4.1-nano (sessions-be-go's OPENAI_LLM_MODEL_FAST) is deprecated and returns 404.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -109,7 +109,7 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		res.FinishedAt = time.Now().UTC()
 	}()
 	if err != nil {
-		return res, res.fail("the bot's start request failed: %w", err)
+		return res, res.fail("the bot's start request failed: %w", withBody(err, greeting))
 	}
 	addBot(greeting)
 	if greeting != nil && greeting.Ended != "" {
@@ -158,7 +158,7 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		reply, err := conv.Say(ctx, msg)
 		addBot(reply)
 		if err != nil {
-			return res, res.fail("the bot's reply failed: %w", err)
+			return res, res.fail("the bot's reply failed: %w", withBody(err, reply))
 		}
 		if reply.Ended != "" {
 			res.Ended = reply.Ended
@@ -185,6 +185,19 @@ func (r *Result) fail(format string, err error) error {
 	err = fmt.Errorf(format, err)
 	r.Error = err.Error()
 	return err
+}
+
+// withBody adds the start of the bot's response body to an error, so "HTTP 404"
+// says why.
+func withBody(err error, r *bot.Reply) error {
+	if r == nil || strings.TrimSpace(r.Raw) == "" {
+		return err
+	}
+	body := strings.Join(strings.Fields(r.Raw), " ")
+	if len(body) > 300 {
+		body = body[:300] + "…"
+	}
+	return fmt.Errorf("%w: %s", err, body)
 }
 
 func withNotes(text string, notes []string) string {
