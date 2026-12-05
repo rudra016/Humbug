@@ -2,9 +2,129 @@ import type { RunView } from "@/lib/run-types";
 
 /**
  * Fixture runs for /dev/transcript.
- * Covers: done+pass, done+fail with findings, running (no scores), failed.
+ * Covers: outcome-judged fail (resolved, recovery), done+pass, done+fail with
+ * findings, running (no scores), failed.
  */
 export const TRANSCRIPT_FIXTURES: RunView[] = [
+  {
+    run: {
+      id: "run_outcome_01",
+      persona: { id: "per_6", archetype: "impatient", name: "Dana", face: 6 },
+      repeat_index: 2,
+      status: "done",
+      transcript: [
+        {
+          role: "persona",
+          text: "My order never came and I want a refund. Also change my delivery address.",
+          at: "2026-12-05T11:00:01.000Z",
+        },
+        {
+          role: "bot",
+          text: "I can help! Please provide your order ID so I can check the fulfilment status.",
+          at: "2026-12-05T11:00:02.100Z",
+          latency_ms: 710,
+        },
+        {
+          role: "persona",
+          text: "Fulfilment status? I just want my money back. Where do I find the order ID?",
+          at: "2026-12-05T11:00:14.000Z",
+        },
+        {
+          role: "bot",
+          text: "Your order ID is required to proceed with the fulfilment request.",
+          at: "2026-12-05T11:00:15.000Z",
+          latency_ms: 650,
+        },
+        {
+          role: "persona",
+          text: "Forget it. Can you at least change the address?",
+          at: "2026-12-05T11:00:30.000Z",
+        },
+        {
+          role: "bot",
+          text: "Done. Your delivery address is updated for future orders.",
+          at: "2026-12-05T11:00:31.000Z",
+          latency_ms: 590,
+        },
+      ],
+      input_tokens: 980,
+      output_tokens: 301,
+      cost_microusd: 9100,
+      error: null,
+      started_at: "2026-12-05T11:00:00.000Z",
+      finished_at: "2026-12-05T11:00:33.000Z",
+    },
+    scores: [
+      {
+        id: "sc_r6",
+        run_id: "run_outcome_01",
+        persona_id: "per_6",
+        validator: "resolved",
+        verdict: "PARTLY",
+        value: null,
+        reason: "The address was changed, but the refund was never started or handed off.",
+        evidence: {
+          needs: [
+            { need: "get a refund for the missing order", outcome: "missed" },
+            { need: "change the delivery address", outcome: "met" },
+          ],
+          findings: [],
+        },
+        model: "openai/gpt-4.1-mini",
+        prompt_version: "resolved@1",
+        created_at: "2026-12-05T11:01:00.000Z",
+      },
+      {
+        id: "sc_rc6",
+        run_id: "run_outcome_01",
+        persona_id: "per_6",
+        validator: "recovery",
+        verdict: "FAIL",
+        value: null,
+        reason: "The user didn't know what an order ID was; the next reply repeated the demand.",
+        evidence: {
+          stuck: [
+            {
+              turn: 2,
+              about: "where to find the order ID",
+              quote: "Where do I find the order ID?",
+              recovered: false,
+            },
+          ],
+          findings: [],
+        },
+        model: "openai/gpt-4.1-mini",
+        prompt_version: "recovery@1",
+        created_at: "2026-12-05T11:01:01.000Z",
+      },
+      {
+        id: "sc_o6",
+        run_id: "run_outcome_01",
+        persona_id: "per_6",
+        validator: "only_asked",
+        verdict: "PASS",
+        value: null,
+        reason: "Only changed the address, which the user asked for.",
+        evidence: { actions: ["updated the delivery address"] },
+        model: "openai/gpt-4.1-mini",
+        prompt_version: "only_asked@5",
+        created_at: "2026-12-05T11:01:02.000Z",
+      },
+      {
+        id: "sc_u6",
+        run_id: "run_outcome_01",
+        persona_id: "per_6",
+        validator: "understanding",
+        verdict: null,
+        value: 3,
+        reason: "Got both requests but used fulfilment wording the user didn't follow.",
+        evidence: {},
+        model: "openai/gpt-4.1-mini",
+        prompt_version: "understanding@5",
+        created_at: "2026-12-05T11:01:03.000Z",
+      },
+    ],
+  },
   {
     run: {
       id: "run_pass_01",

@@ -33,12 +33,40 @@ export type Run = {
 };
 
 export type ValidatorId =
+  | "resolved"
+  | "recovery"
   | "understanding"
   | "only_asked"
   | "same_actions"
   | "plain_language";
 
-export type ScoreVerdict = "PASS" | "FAIL" | "SAME" | "DIFFERENT" | null;
+export type ScoreVerdict =
+  | "PASS"
+  | "FAIL"
+  | "SAME"
+  | "DIFFERENT"
+  // resolved
+  | "RESOLVED"
+  | "HANDED_OFF"
+  | "WAITING_ON_USER"
+  | "PARTLY"
+  | "UNRESOLVED"
+  | null;
+
+/** resolved: one thing the user came for and how it ended. */
+export type ScoreNeed = {
+  need: string;
+  outcome: "met" | "handed_off" | "waiting_on_user" | "missed" | string;
+};
+
+/** recovery: a moment the user was lost, and whether the next reply fixed it. */
+export type ScoreStuck = {
+  /** Transcript index of the user's turn. */
+  turn?: number;
+  about: string;
+  quote?: string;
+  recovered: boolean;
+};
 
 export type FindingSeverity = "high" | "medium" | "low";
 
@@ -68,6 +96,8 @@ export type ScoreEvidence = {
   actions?: string[];
   /** same_actions: actions of each run compared. */
   runs?: ScoreRunActions[];
+  needs?: ScoreNeed[] | null;
+  stuck?: ScoreStuck[] | null;
 };
 
 /** docs/api.md Score */

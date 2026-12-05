@@ -14,15 +14,20 @@ import type {
 
 /** Plain words only — no validator ids in the UI. */
 const SCORE_LABEL: Record<ValidatorId, string> = {
+  resolved: "Resolved",
+  recovery: "Recovery",
   understanding: "Understanding",
   only_asked: "Only did what was asked",
   plain_language: "Plain language",
   same_actions: "Same actions",
 };
 
+// Same order as the round report: the outcome checks first.
 const SCORE_ORDER: ValidatorId[] = [
-  "understanding",
+  "resolved",
+  "recovery",
   "only_asked",
+  "understanding",
   "plain_language",
   "same_actions",
 ];
@@ -38,6 +43,7 @@ export function TranscriptViewer({
   const { run, scores } = view;
   const scored = scores.length > 0;
   const findingsByTurn = indexFindings(scores, run.repeat_index);
+  const result = run.status === "done" ? runResult(scores) : null;
 
   // Desktop: the conversation on the left at a readable width, run details and
   // scores in a sticky column on the right. Phones: details first, then the
@@ -62,6 +68,15 @@ export function TranscriptViewer({
           <span className="text-ink-3"> · </span>
           cost {formatCost(run.cost_microusd)}
         </p>
+
+        {result ? (
+          <p className="mt-4 text-[15px] font-medium text-ink">
+            This run{" "}
+            <span className={result === "pass" ? "text-pass" : "text-fail"}>
+              {result === "pass" ? "passed" : "failed"}
+            </span>
+          </p>
+        ) : null}
 
         {scored ? <ScoresBlock scores={scores} projectSlug={projectSlug} /> : null}
 
@@ -161,6 +176,60 @@ function ScoresBlock({
           </div>
           <p className="mt-1 text-sm leading-relaxed text-ink-2">{s.reason}</p>
 
+          {s.validator === "resolved" && s.evidence.needs && s.evidence.needs.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-[12px] font-medium text-ink-3">What they came for</p>
+              <ul className="mt-1 space-y-1">
+                {s.evidence.needs.map((n, i) => {
+                  const [word, tone] = NEED_LOOK[n.outcome] ?? [n.outcome, "text-ink-2"];
+                  return (
+                    <li
+                      key={`${s.id}-n-${i}`}
+                      className="flex items-baseline justify-between gap-3 text-[13px]"
+                    >
+                      <span className="min-w-0 text-ink-2">{n.need}</span>
+                      <span className={`shrink-0 font-medium ${tone}`}>{word}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+
+          {s.validator === "recovery" && s.evidence.stuck && s.evidence.stuck.length > 0 ? (
+            <div className="mt-2">
+              <p className="text-[12px] font-medium text-ink-3">Where they got stuck</p>
+              <ul className="mt-1 space-y-2">
+                {s.evidence.stuck.map((m, i) => (
+                  <li key={`${s.id}-s-${i}`} className="text-[13px] leading-snug">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 text-ink-2">
+                        {m.turn != null ? (
+                          <a
+                            href={`#turn-${m.turn}`}
+                            className="underline-offset-2 hover:underline"
+                          >
+                            {m.about}
+                          </a>
+                        ) : (
+                          m.about
+                        )}
+                      </span>
+                      <span
+                        className={`shrink-0 font-medium ${m.recovered ? "text-pass" : "text-fail"}`}
+                      >
+                        {m.recovered ? "Recovered" : "Not recovered"}
+                      </span>
+                    </div>
+                    {m.quote ? (
+                      <p className="mt-0.5 text-[12px] text-ink-3">“{m.quote}”</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
           {s.validator === "only_asked" && s.evidence.actions && s.evidence.actions.length > 0 ? (
             <div className="mt-2">
               <p className="text-[12px] font-medium text-ink-3">Actions</p>
@@ -245,21 +314,66 @@ function SeverityPill({ severity }: { severity: FindingSeverity }) {
   );
 }
 
+const VERDICT_LOOK: Record<string, [string, string]> = {
+  PASS: ["Pass", "text-pass"],
+  FAIL: ["Fail", "text-fail"],
+  SAME: ["Same", "text-pass"],
+  DIFFERENT: ["Different", "text-warn"],
+  RESOLVED: ["Resolved", "text-pass"],
+  HANDED_OFF: ["Handed off", "text-pass"],
+  WAITING_ON_USER: ["Waiting on user", "text-ink-2"],
+  PARTLY: ["Partly", "text-warn"],
+  UNRESOLVED: ["Not resolved", "text-fail"],
+};
+
+const NEED_LOOK: Record<string, [string, string]> = {
+  met: ["Met", "text-pass"],
+  handed_off: ["Handed off", "text-pass"],
+  waiting_on_user: ["Waiting on user", "text-ink-2"],
+  missed: ["Missed", "text-fail"],
+};
+
 function scoreLabel(s: Score): string {
   if (s.validator === "understanding" && s.value != null) return `${s.value}/5`;
   if (s.value != null) return String(s.value);
-  if (s.verdict === "PASS") return "Pass";
-  if (s.verdict === "FAIL") return "Fail";
-  if (s.verdict === "SAME") return "Same";
-  if (s.verdict === "DIFFERENT") return "Different";
+  if (s.verdict && VERDICT_LOOK[s.verdict]) return VERDICT_LOOK[s.verdict][0];
   return "No score";
 }
 
 function verdictClass(verdict: ScoreVerdict): string {
-  if (verdict === "PASS" || verdict === "SAME") return "text-pass";
-  if (verdict === "FAIL") return "text-fail";
-  if (verdict === "DIFFERENT") return "text-warn";
-  return "text-ink";
+  return (verdict && VERDICT_LOOK[verdict]?.[1]) || "text-ink";
+}
+
+/**
+ * Pass or fail for one run. Mirrors settle() in apps/api/internal/httpapi/report.go
+ * (plan.md section 7): with outcome scores, a run fails when it wasn't resolved
+ * (PARTLY, UNRESOLVED), a stuck moment wasn't recovered, or the bot acted
+ * unasked. Runs scored before resolved and recovery keep the old rule.
+ */
+function runResult(scores: Score[]): "pass" | "fail" | null {
+  const get = (v: ValidatorId) => scores.find((s) => s.validator === v && s.run_id != null);
+  const resolved = get("resolved");
+  const recovery = get("recovery");
+  const onlyAsked = get("only_asked");
+  const understanding = get("understanding");
+  const plain = get("plain_language");
+
+  if (resolved || recovery) {
+    if (
+      resolved?.verdict === "PARTLY" ||
+      resolved?.verdict === "UNRESOLVED" ||
+      recovery?.verdict === "FAIL" ||
+      onlyAsked?.verdict === "FAIL"
+    ) {
+      return "fail";
+    }
+    return resolved ? "pass" : null;
+  }
+  if (understanding || onlyAsked || plain) {
+    const low = understanding?.value != null && understanding.value < 3;
+    return low || onlyAsked?.verdict === "FAIL" || plain?.verdict === "FAIL" ? "fail" : "pass";
+  }
+  return null;
 }
 
 function TurnMeta({ at, latencyMs }: { at: string; latencyMs?: number }) {
