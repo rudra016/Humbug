@@ -9,6 +9,7 @@
 #   scripts/dev.sh logs <svc> [n]    last n log lines (default 80)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+ROOT=$(pwd)
 
 LOG_DIR=.logs
 SERVICES=(api worker web bot)
@@ -24,6 +25,40 @@ running() {
   [[ -f $f ]] && kill -0 "$(cat "$f")" 2>/dev/null
 }
 
+# This repo's api, worker, web or bot processes that dev.sh isn't tracking,
+# such as a worker left from an earlier start: it would keep taking jobs with
+# old code. Matched by command and by working directory, since other repos run
+# the same commands. Both halves of a `go run` count: its compiled binary
+# (under a go-build directory) can outlive it. Prints "pid service" lines; $1 limits it to one service.
+strays() {
+  local only=${1:-} tracked=" " s pid pgid cmd name cwd
+  for s in "${SERVICES[@]}"; do running "$s" && tracked+="$(cat "$(pidfile "$s")") "; done
+  ps -axo pid=,pgid=,command= | while read -r pid pgid cmd; do
+    case $cmd in
+      "go run ./cmd/api"|*/go-build*/api) name=api ;;
+      "go run ./cmd/worker"|*/go-build*/worker) name=worker ;;
+      "go run ./apps/demobot"|*/go-build*/demobot) name=bot ;;
+      *"/.bin/next dev"*) name=web ;; # its next-server children end with it
+      *) continue ;;
+    esac
+    [[ -z $only || $only == "$name" ]] || continue
+    [[ $tracked == *" $pgid "* ]] && continue
+    cwd=$(lsof -a -d cwd -p "$pid" -Fn 2>/dev/null | sed -n 's/^n//p')
+    [[ $cwd == "$ROOT" || $cwd == "$ROOT"/* ]] || continue
+    echo "$pid $name"
+  done
+}
+
+kill_strays() {
+  local pid name
+  strays "${1:-}" | while read -r pid name; do
+    kill -TERM "$pid" 2>/dev/null || continue
+    for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$pid" 2>/dev/null || true
+    echo "  $name: stopped a stray process (pid $pid) that dev.sh wasn't tracking"
+  done
+}
+
 port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1; }
 
 # Each service runs in its own process group so stop() can end the whole tree
@@ -36,6 +71,7 @@ spawn() {
 
 start() {
   local name=$1
+  kill_strays "$name"
   if running "$name"; then echo "  $name: already running (pid $(cat "$(pidfile "$name")"))"; return; fi
   case $name in
     api)
@@ -79,6 +115,9 @@ status() {
   for s in "${SERVICES[@]}"; do
     if running "$s"; then echo "  $s: running (pid $(cat "$(pidfile "$s")"))"; else echo "  $s: stopped"; fi
   done
+  strays | while read -r pid name; do
+    echo "  $name: STRAY pid $pid, not started by dev.sh (scripts/dev.sh restart $name stops it)"
+  done
   printf "  db:  "; docker compose ps --status running --services 2>/dev/null | grep -q postgres && echo "running (:54320)" || echo "stopped"
   printf "  api health: "; curl -fsS "localhost:$API_PORT/healthz" 2>/dev/null || printf "unreachable"; echo
   printf "  web: "; curl -fsS -o /dev/null -w "HTTP %{http_code}" "localhost:$WEB_PORT/" 2>/dev/null || printf "unreachable"; echo
@@ -93,7 +132,7 @@ case ${1:-} in
     wait_http "localhost:$API_PORT/healthz" && echo "  api: healthy" || echo "  api: not healthy yet, see $LOG_DIR/api.log"
     wait_http "localhost:$WEB_PORT/" && echo "  web: serving http://localhost:$WEB_PORT" || echo "  web: not ready yet, see $LOG_DIR/web.log"
     ;;
-  down)    for s in bot web worker api; do stop "$s"; done ;;
+  down)    for s in bot web worker api; do stop "$s"; done; kill_strays ;;
   status)  status ;;
   restart)
     [[ -n ${2:-} ]] || { echo "usage: $0 restart <api|worker|web|bot>"; exit 2; }
