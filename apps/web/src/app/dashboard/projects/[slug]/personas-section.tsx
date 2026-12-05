@@ -89,6 +89,7 @@ export function PersonasSection({
         <PersonaReviewGrid
           initial={personas}
           readOnly={!canWrite}
+          compact
           persist={
             canWrite
               ? {
