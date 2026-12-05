@@ -123,7 +123,7 @@ export function DeleteProjectButton({
       {trigger}
       <dialog
         ref={dialogRef}
-        className="w-full max-w-md rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
+        className="fixed left-1/2 top-1/2 m-0 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
         onClick={(e) => {
           if (e.target === dialogRef.current) setOpen(false);
         }}
