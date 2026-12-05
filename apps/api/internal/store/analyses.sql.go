@@ -50,6 +50,30 @@ func (q *Queries) CreateAnalysis(ctx context.Context, arg CreateAnalysisParams) 
 	return i, err
 }
 
+const failStaleAnalyses = `-- name: FailStaleAnalyses :execrows
+UPDATE project_analyses
+SET status = 'failed', finished_at = now(),
+    error = 'the analysis stopped without finishing; start it again'
+WHERE project_id = $1
+  AND ((status = 'queued' AND created_at < $2)
+    OR (status = 'running' AND started_at < $2))
+`
+
+type FailStaleAnalysesParams struct {
+	ProjectID   pgtype.UUID        `json:"project_id"`
+	StaleBefore pgtype.Timestamptz `json:"stale_before"`
+}
+
+// An analysis whose job ended without finishing it (discarded, or the worker
+// died) would stay queued or running and block the next one.
+func (q *Queries) FailStaleAnalyses(ctx context.Context, arg FailStaleAnalysesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failStaleAnalyses, arg.ProjectID, arg.StaleBefore)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const finishAnalysis = `-- name: FinishAnalysis :exec
 UPDATE project_analyses SET status = $2, probes = $3, profile = $4, error = $5,
     prompt_version = $6, input_tokens = $7, output_tokens = $8, finished_at = now()

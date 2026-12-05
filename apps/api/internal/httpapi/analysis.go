@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
@@ -51,6 +53,23 @@ var (
 	errAnalysisActive = errors.New("an analysis is already running")
 )
 
+// staleAnalysis is how long an analysis may stay queued or running before
+// it's taken as stopped (its job takes at most 5 minutes once it starts).
+const staleAnalysis = 15 * time.Minute
+
+// failStaleAnalyses marks the project's stopped analyses failed, so they
+// don't block the next one.
+func failStaleAnalyses(ctx context.Context, q *store.Queries, projectID pgtype.UUID) error {
+	n, err := q.FailStaleAnalyses(ctx, store.FailStaleAnalysesParams{
+		ProjectID:   projectID,
+		StaleBefore: pgtype.Timestamptz{Time: time.Now().Add(-staleAnalysis), Valid: true},
+	})
+	if n > 0 {
+		slog.WarnContext(ctx, "stale analysis marked failed", "project_id", projectID.String(), "analyses", n)
+	}
+	return err
+}
+
 // modelProblem is why the analysis model can't be used (the fields.model
 // message).
 type modelProblem string
@@ -85,6 +104,9 @@ func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *s
 	raw, _ := json.Marshal(model)
 	var out store.ProjectAnalysis
 	err = s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+		if err := failStaleAnalyses(r.Context(), q, project.ID); err != nil {
+			return err
+		}
 		a, err := q.CreateAnalysis(r.Context(), store.CreateAnalysisParams{ProjectID: project.ID, Model: raw, CreatedBy: userID})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errAnalysisActive
@@ -153,6 +175,10 @@ func (s *server) startAnalysis(w http.ResponseWriter, r *http.Request) {
 func (s *server) getAnalysis(w http.ResponseWriter, r *http.Request) {
 	project, _, ok := s.loadProject(w, r, false)
 	if !ok {
+		return
+	}
+	if err := failStaleAnalyses(r.Context(), s.q, project.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load the analysis")
 		return
 	}
 	a, err := s.q.GetLatestAnalysis(r.Context(), project.ID)

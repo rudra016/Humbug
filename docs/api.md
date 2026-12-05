@@ -43,7 +43,7 @@ When the project has no personas yet, the analysis then writes them from the pro
 ```
 `Profile`: `{summary, purpose, audience, actions: [{name, description, needs_confirmation}], facts: [], limits: [], handoff, tone, jargon: [], risks: [], archetypes: [{archetype, why}]}`. A probe with `message: ""` is the bot's opening line.
 
-- `POST /v1/projects/{slug}/analyze` `{model?: {family, model?}}` (body optional) → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the plan doesn't offer the model asked for, or the workspace has no key for it (or, without `model`, for any of the plan's analysis models). Model: the one asked for, else the plan's first analysis model with a key (see Models).
+- `POST /v1/projects/{slug}/analyze` `{model?: {family, model?}}` (body optional) → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; one queued or running for over 15 minutes counts as stopped and is marked `failed` ("the analysis stopped without finishing; start it again") by this call and by `GET .../analysis`; `400` with `fields.model` when the plan doesn't offer the model asked for, or the workspace has no key for it (or, without `model`, for any of the plan's analysis models). Model: the one asked for, else the plan's first analysis model with a key (see Models).
 - `GET /v1/projects/{slug}/analysis` → the latest `Analysis`, `404` before the first. Poll it every second or two while `queued` or `running`: `probes` grow as the agent goes.
 
 ## Personas

@@ -35,3 +35,13 @@ WHERE id = $1 AND status = 'running';
 -- name: SetProjectProfile :exec
 UPDATE projects SET bot_profile = $2, updated_at = now()
 WHERE id = $1;
+
+-- name: FailStaleAnalyses :execrows
+-- An analysis whose job ended without finishing it (discarded, or the worker
+-- died) would stay queued or running and block the next one.
+UPDATE project_analyses
+SET status = 'failed', finished_at = now(),
+    error = 'the analysis stopped without finishing; start it again'
+WHERE project_id = sqlc.arg(project_id)
+  AND ((status = 'queued' AND created_at < sqlc.arg(stale_before))
+    OR (status = 'running' AND started_at < sqlc.arg(stale_before)));

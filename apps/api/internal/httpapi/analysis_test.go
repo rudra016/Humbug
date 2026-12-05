@@ -47,6 +47,18 @@ func TestAnalysisEndpoints(t *testing.T) {
 		t.Errorf("jobs = %d (%v)", jobs, err)
 	}
 
+	// An analysis stuck past staleAnalysis (its job was lost) is failed and
+	// no longer blocks a new one.
+	if _, err := e.s.pool.Exec(context.Background(), `UPDATE project_analyses SET created_at = now() - interval '16 minutes' WHERE id = $1`, a["id"]); err != nil {
+		t.Fatal(err)
+	}
+	if code, stale := e.do(viewer, "GET", "/projects/"+slug+"/analysis", nil); code != http.StatusOK || stale["status"] != "failed" || stale["error"] == nil {
+		t.Errorf("stale analysis: %d %v", code, stale)
+	}
+	if code, next := e.do(admin, "POST", "/projects/"+slug+"/analyze", nil); code != http.StatusAccepted || next["version"] != float64(2) {
+		t.Errorf("after a stale one: %d %v", code, next)
+	}
+
 	// With a key, a new project is analyzed on create.
 	other := e.createProject(admin, "Second bot", httpBot)
 	if code, latest := e.do(viewer, "GET", "/projects/"+other+"/analysis", nil); code != http.StatusOK || latest["status"] != "queued" {
