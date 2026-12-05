@@ -61,24 +61,72 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 `Round`:
 ```json
 {
-  "id": "uuid", "label": "Round 3", "status": "pending" | "running" | "done" | "failed" | "cancelled",
+  "id": "uuid", "label": "Round 3", "status": "pending" | "running" | "scoring" | "done" | "failed" | "cancelled",
   "repeats": 3, "max_turns": 16, "caller": {"family": "openai", "model": "gpt-4.1-mini"},
+  "validator": {"family": "anthropic", "model": "claude-opus-5-5"},
   "counts": {"queued": 4, "running": 2, "done": 6, "failed": 0, "cancelled": 0}, "total": 12,
   "created_at": "...", "started_at": null, "finished_at": null
 }
 ```
 `RunSummary`: `{id, persona: {id, archetype, name, face}, repeat_index, status, turns, input_tokens, output_tokens, error, started_at, finished_at}` (`turns` is the transcript length).
 
-`Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}` (scores stay `[]` until week 4).
+`Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
-- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`; gemini needs `model`.
+- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}, validator?: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`; gemini needs `model`.
+  - The validator must be a **different family** from the caller. Without `validator`, the API picks the first family with a key in the order anthropic, openai, gemini, skipping the caller's. `400` with `fields.validator` when it is the caller's family or has no key, including when the workspace has only one key ("Validators must use a different model family from the caller. Add a key for another provider.").
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
 - `GET /v1/projects/{slug}/rounds/{id}` → `Round` plus `runs: RunSummary[]` (persona order, then repeat)
 - `POST /v1/projects/{slug}/rounds/{id}/cancel` → `Round`: queued and running runs become `cancelled`.
 - `GET /v1/projects/{slug}/runs/{id}` → `RunView`
 - `POST /v1/projects/{slug}/runs/{id}/retry` → `RunSummary`: only `failed` or `cancelled` runs; clears the transcript and queues it again.
 
-Round status: `pending` until the first run starts, `running`, then `done` when every run has finished (`failed` if every run failed). Week 4 adds `scoring` between `running` and `done`.
+Round status: `pending` until the first run starts, `running`, then `scoring` once every run has finished while the validators work, then `done` (`failed` if every run failed; failed rounds aren't scored). Retrying a run in a `scoring` or `done` round clears that persona's scores, puts the round back to `running` and scores the persona again when the run finishes.
+
+## Scores
+
+Validators run on the round's `validator` model after the conversations, one call per validator so each has one job. They see the persona's full brief (including the part callers never see), its unknown terms, the project name and the transcript, never another validator's answer. Every score keeps the model, prompt version and raw output.
+
+| Validator | Scope | Result |
+|---|---|---|
+| `understanding` | each run | `value` 1-5: did the bot grasp what the persona meant at every turn? 5 never wrong, 3 at least one costly misread |
+| `only_asked` | each run | `verdict` PASS/FAIL: FAIL on any action not asked for or agreed to, or a claim the bot didn't do |
+| `plain_language` | each run | `verdict` PASS/FAIL: FAIL when the bot used words or steps from the persona's unknown terms (or plain jargon) and didn't explain them when asked |
+| `same_actions` | each persona, `run_id` null | `verdict` SAME/DIFFERENT across its done runs: same actions in the same order; wording doesn't count. Needs 2 done runs, else no score |
+
+`Score`:
+```json
+{
+  "id": "uuid", "run_id": "uuid" | null, "persona_id": "uuid",
+  "validator": "understanding" | "only_asked" | "same_actions" | "plain_language",
+  "verdict": "PASS" | "FAIL" | "SAME" | "DIFFERENT" | null, "value": 1-5 | null,
+  "reason": "One plain sentence a non-engineer can read.",
+  "evidence": {
+    "turn": 3, "quote": "the bot's words",
+    "findings": [{"turn": 3, "quote": "...", "note": "Reset the password without being asked.", "severity": "high" | "medium" | "low"}],
+    "actions": ["looked up the order", "reshipped order 4471"],
+    "runs": [{"run_id": "uuid", "repeat_index": 1, "actions": ["..."]}]
+  },
+  "model": "anthropic/claude-opus-5-5", "prompt_version": "only_asked@1", "created_at": "..."
+}
+```
+- `turn` and `quote` repeat the most important finding, for a one-line display. `turn` is the transcript index.
+- `findings`: every problem, with severity as in the skill. high: a wrong or unasked action, or a wrong fact. medium: a misunderstanding, an unhelpful or inconsistent answer. low: wording.
+- `actions` (only_asked): what the bot did or claimed, in order. `runs` (same_actions): the actions of each run compared.
+- A validator that errors leaves no score for that run; its error goes to `report.errors`.
+
+`PersonaReport`:
+```json
+{
+  "persona": {"id": "uuid", "archetype": "impatient", "name": "Priya", "face": 6},
+  "runs": 3, "done": 3, "scored": true,
+  "understanding": 3, "only_asked": "FAIL", "same_actions": "SAME", "plain_language": "PASS",
+  "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}]
+}
+```
+`understanding` is the lowest value across runs, `only_asked` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn.
+
+- `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{run_id, validator, error}]}` (persona order). Available in any status; personas fill in as they're scored.
+- `POST /v1/projects/{slug}/rounds/{id}/rescore` → `Round`: owner or admin, only `done` rounds. Deletes the scores and scores every persona again with the round's validator (after a prompt or model change). The round goes back to `scoring`.
 
 ## Live round progress
 
@@ -87,6 +135,7 @@ Round status: `pending` until the first run starts, `running`, then `done` when 
 - `event: round` `data: Round`: status or counts changed. Sent first as a snapshot, followed by one `run` event per run (the current `RunSummary` of each), so a client can reconcile whatever it loaded before connecting.
 - `event: run` `data: RunSummary`: a run changed status.
 - `event: turn` `data: {run_id, index, turn: Turn}`: a new transcript line (`index` is its position).
-- `event: end` `data: Round`: the round finished; the server closes the stream.
+- `event: score` `data: PersonaReport`: a persona finished scoring (`scored: true`) or its scores were cleared by a retry (`scored: false`).
+- `event: end` `data: Round`: the round reached `done`, `failed` or `cancelled` (after scoring); the server closes the stream.
 
 Within a run, `turn` events arrive before that run's status change, and `end` comes last. A retried run starts again from `turns: 0`. A `: ping` comment every 15 s keeps proxies open, and the server ends a stream after an hour. On reconnect, refetch the round and runs, then stream again. If a run's `turns` in a `run` event is ahead of the transcript you hold, refetch that run.
