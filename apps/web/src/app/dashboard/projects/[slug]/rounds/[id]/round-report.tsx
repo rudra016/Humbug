@@ -130,77 +130,98 @@ function PersonaTableRow({
   row: TableRow;
   canWrite: boolean;
 }) {
+  const [issuesOpen, setIssuesOpen] = useState(false);
   const face = row.persona.face as PersonaId;
   const scored = row.report?.scored ?? false;
   const issues = row.report?.issues ?? [];
+  const issuesId = `issues-${row.persona.id}`;
 
   return (
-    <tr className="border-t border-line align-top">
-      <td className="px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-[#f4efe4]">
-            <PersonaFace persona={face} size={40} aria-label={row.persona.name} />
+    <>
+      <tr className="border-t border-line align-top">
+        <td className="px-4 py-3">
+          <div className="flex items-center gap-2">
+            <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[6px] bg-[#f4efe4]">
+              <PersonaFace persona={face} size={40} aria-label={row.persona.name} />
+            </div>
+            <div className="min-w-0">
+              <p className="font-medium text-ink">{row.persona.name}</p>
+              <p className="text-[12px] text-ink-3">
+                {scored ? "Scored" : row.report ? "Scoring…" : "Running"}
+                {row.report ? (
+                  <>
+                    <span> · </span>
+                    <span className="tabular-nums">
+                      {row.report.done}/{row.report.runs} done
+                    </span>
+                  </>
+                ) : null}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="font-medium text-ink">{row.persona.name}</p>
-            <p className="text-[12px] text-ink-3">
-              {scored ? "Scored" : row.report ? "Scoring…" : "Running"}
-              {row.report ? (
-                <>
-                  <span> · </span>
-                  <span className="tabular-nums">
-                    {row.report.done}/{row.report.runs} done
-                  </span>
-                </>
-              ) : null}
-            </p>
+        </td>
+        <td className="px-4 py-3">
+          <div className="flex flex-wrap gap-1.5">
+            {row.runs.length === 0 ? (
+              <span className="text-ink-3">—</span>
+            ) : (
+              row.runs.map((run) => (
+                <RunChip
+                  key={run.id}
+                  slug={slug}
+                  roundId={roundId}
+                  run={run}
+                  canWrite={canWrite}
+                />
+              ))
+            )}
           </div>
-        </div>
-      </td>
-      <td className="px-4 py-3">
-        <div className="flex flex-wrap gap-1.5">
-          {row.runs.length === 0 ? (
+        </td>
+        <td className="px-4 py-3 tabular-nums">
+          {scored && row.report?.understanding != null ? (
+            <span className={row.report.understanding < 3 ? "text-fail" : "text-ink"}>
+              {row.report.understanding}/5
+            </span>
+          ) : (
+            <span className="text-ink-3">—</span>
+          )}
+        </td>
+        <td className="px-4 py-3">
+          <VerdictCell value={scored ? row.report?.only_asked : null} />
+        </td>
+        <td className="px-4 py-3">
+          <VerdictCell value={scored ? row.report?.same_actions : null} />
+        </td>
+        <td className="px-4 py-3">
+          <VerdictCell value={scored ? row.report?.plain_language : null} />
+        </td>
+        <td className="px-4 py-3">
+          {issues.length === 0 ? (
             <span className="text-ink-3">—</span>
           ) : (
-            row.runs.map((run) => (
-              <RunChip
-                key={run.id}
-                slug={slug}
-                roundId={roundId}
-                run={run}
-                canWrite={canWrite}
-              />
-            ))
-          )}
-        </div>
-      </td>
-      <td className="px-4 py-3 tabular-nums">
-        {scored && row.report?.understanding != null ? (
-          <span className={row.report.understanding < 3 ? "text-fail" : "text-ink"}>
-            {row.report.understanding}/5
-          </span>
-        ) : (
-          <span className="text-ink-3">—</span>
-        )}
-      </td>
-      <td className="px-4 py-3">
-        <VerdictCell value={scored ? row.report?.only_asked : null} />
-      </td>
-      <td className="px-4 py-3">
-        <VerdictCell value={scored ? row.report?.same_actions : null} />
-      </td>
-      <td className="px-4 py-3">
-        <VerdictCell value={scored ? row.report?.plain_language : null} />
-      </td>
-      <td className="px-4 py-3">
-        {issues.length === 0 ? (
-          <span className="text-ink-3">—</span>
-        ) : (
-          <details className="group">
-            <summary className="cursor-pointer text-[13px] text-ink-2 hover:text-ink">
+            <button
+              type="button"
+              aria-expanded={issuesOpen}
+              aria-controls={issuesId}
+              onClick={() => setIssuesOpen((v) => !v)}
+              className="text-[13px] text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+            >
               {issues.length} issue{issues.length === 1 ? "" : "s"}
-            </summary>
-            <ul className="mt-2 max-w-xs space-y-2">
+              <span className="ml-1 text-ink-3">{issuesOpen ? "Hide" : "Show"}</span>
+            </button>
+          )}
+        </td>
+      </tr>
+      {issuesOpen && issues.length > 0 ? (
+        <tr className="border-t border-line bg-paper" id={issuesId}>
+          <td colSpan={7} className="px-4 py-3">
+            <p className="text-[12px] text-ink-3">
+              Issues for {row.persona.name}
+            </p>
+            <ul
+              className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3"
+              aria-label={`Issues for ${row.persona.name}`}
+            >
               {issues.map((issue, i) => (
                 <IssueItem
                   key={`${issue.run_id}-${issue.validator}-${i}`}
@@ -210,10 +231,10 @@ function PersonaTableRow({
                 />
               ))}
             </ul>
-          </details>
-        )}
-      </td>
-    </tr>
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }
 
@@ -285,8 +306,8 @@ function IssueItem({
       : null;
 
   return (
-    <li className="rounded-control bg-paper-sunk px-2.5 py-2 text-[12px]">
-      <div className="flex flex-wrap items-baseline gap-x-1.5">
+    <li className="min-w-0 text-[12px] leading-snug">
+      <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         <SeverityPill severity={issue.severity} />
         <span className="text-ink-3">
           {issue.repeat_index != null ? (
@@ -296,19 +317,19 @@ function IssueItem({
             </>
           ) : null}
           {VALIDATOR_LABEL[issue.validator] ?? issue.validator}
+          {href ? (
+            <>
+              <span> · </span>
+              <Link href={href} className="underline-offset-2 hover:underline">
+                {issue.turn != null ? `Turn ${issue.turn + 1}` : "Open run"}
+              </Link>
+            </>
+          ) : null}
         </span>
       </div>
-      <p className="mt-1 text-ink-2">{issue.note}</p>
+      <p className="mt-0.5 text-ink-2">{issue.note}</p>
       {issue.quote ? (
         <p className="mt-0.5 text-ink-3">“{issue.quote}”</p>
-      ) : null}
-      {href ? (
-        <Link
-          href={href}
-          className="mt-1 inline-block text-ink-3 underline-offset-2 hover:underline"
-        >
-          {issue.turn != null ? `Turn ${issue.turn + 1}` : "Open run"}
-        </Link>
       ) : null}
     </li>
   );
