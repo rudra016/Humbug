@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { RefreshCw, ScanSearch } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react";
+import { ChevronDown, RefreshCw, ScanSearch } from "lucide-react";
 import { ProviderIcon } from "@/components/provider-icon";
 import {
   isActiveAnalysis,
@@ -16,6 +23,10 @@ import {
 } from "./actions";
 
 const POLL_MS = 1500;
+
+function expandedStorageKey(slug: string): string {
+  return `humbug:analysis-expanded:${slug}`;
+}
 
 export function BotAnalysisSection({
   slug,
@@ -137,9 +148,15 @@ export function BotAnalysisSection({
       ) : isActiveAnalysis(analysis.status) ? (
         <ActiveAnalysis analysis={analysis} />
       ) : analysis.status === "failed" ? (
-        <FailedAnalysis analysis={analysis} canWrite={canWrite} pending={pending} onRetry={start} />
+        <FailedAnalysis
+          slug={slug}
+          analysis={analysis}
+          canWrite={canWrite}
+          pending={pending}
+          onRetry={start}
+        />
       ) : (
-        <DoneAnalysis analysis={analysis} />
+        <DoneAnalysis slug={slug} analysis={analysis} />
       )}
     </section>
   );
@@ -189,11 +206,13 @@ function ActiveAnalysis({ analysis }: { analysis: Analysis }) {
 }
 
 function FailedAnalysis({
+  slug,
   analysis,
   canWrite,
   pending,
   onRetry,
 }: {
+  slug: string;
   analysis: Analysis;
   canWrite: boolean;
   pending: boolean;
@@ -204,7 +223,11 @@ function FailedAnalysis({
       <p className="text-sm text-fail" role="alert">
         {analysis.error || "Analysis failed."}
       </p>
-      {analysis.profile ? <ProfileView profile={analysis.profile} /> : null}
+      {analysis.profile ? (
+        <CollapsibleProfile slug={slug} analysis={analysis} />
+      ) : analysis.probes.length > 0 ? (
+        <CollapsibleDetails slug={slug} probes={analysis.probes} />
+      ) : null}
       {canWrite ? (
         <button
           type="button"
@@ -216,24 +239,130 @@ function FailedAnalysis({
           {pending ? "Starting…" : "Retry analysis"}
         </button>
       ) : null}
-      {analysis.probes.length > 0 ? <ProbeConversation probes={analysis.probes} /> : null}
     </div>
   );
 }
 
-function DoneAnalysis({ analysis }: { analysis: Analysis }) {
+function DoneAnalysis({ slug, analysis }: { slug: string; analysis: Analysis }) {
   return (
-    <div className="mt-5 space-y-4">
+    <div className="mt-5 space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
         <span className="text-pass">Done</span>
         <span className="tabular-nums text-ink-3">v{analysis.version}</span>
         <ModelChip analysis={analysis} />
       </div>
       {analysis.profile ? (
-        <ProfileView profile={analysis.profile} />
+        <CollapsibleProfile slug={slug} analysis={analysis} />
       ) : (
         <p className="text-sm text-ink-3">No profile was saved.</p>
       )}
+    </div>
+  );
+}
+
+/** Collapsed by default; preference stored per project in localStorage. */
+function useRememberedExpanded(slug: string): [boolean, () => void] {
+  const key = expandedStorageKey(slug);
+  const expanded = useSyncExternalStore(
+    (onStoreChange) => {
+      window.addEventListener("storage", onStoreChange);
+      window.addEventListener("humbug-analysis-expanded", onStoreChange);
+      return () => {
+        window.removeEventListener("storage", onStoreChange);
+        window.removeEventListener("humbug-analysis-expanded", onStoreChange);
+      };
+    },
+    () => {
+      try {
+        return window.localStorage.getItem(key) === "1";
+      } catch {
+        return false;
+      }
+    },
+    () => false,
+  );
+
+  function toggle() {
+    try {
+      window.localStorage.setItem(key, expanded ? "0" : "1");
+    } catch {
+      /* ignore */
+    }
+    window.dispatchEvent(new Event("humbug-analysis-expanded"));
+  }
+
+  return [expanded, toggle];
+}
+
+function CollapsibleProfile({
+  slug,
+  analysis,
+}: {
+  slug: string;
+  analysis: Analysis;
+}) {
+  const profile = analysis.profile!;
+  const [expanded, toggle] = useRememberedExpanded(slug);
+
+  return (
+    <div className="rounded-card border border-line bg-card p-5 shadow-hairline">
+      {profile.summary ? (
+        <p className="text-[15px] leading-relaxed text-ink">{profile.summary}</p>
+      ) : (
+        <p className="text-sm text-ink-3">Profile ready.</p>
+      )}
+
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={expanded}
+        className="mt-3 inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink"
+      >
+        <ChevronDown
+          className={`size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+        {expanded ? "Hide details" : "Show details"}
+      </button>
+
+      {expanded ? (
+        <div className="mt-4">
+          <ProfileDetails profile={profile} />
+          {analysis.probes.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="text-sm font-medium text-ink">Probes</h3>
+              <ProbeConversation probes={analysis.probes} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function CollapsibleDetails({
+  slug,
+  probes,
+}: {
+  slug: string;
+  probes: AnalysisProbe[];
+}) {
+  const [expanded, toggle] = useRememberedExpanded(slug);
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={expanded}
+        className="inline-flex items-center gap-1 text-sm text-ink-2 hover:text-ink"
+      >
+        <ChevronDown
+          className={`size-4 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`}
+          aria-hidden
+        />
+        {expanded ? "Hide probes" : "Show probes"}
+      </button>
+      {expanded ? <ProbeConversation probes={probes} /> : null}
     </div>
   );
 }
@@ -306,14 +435,11 @@ function ProbeConversation({
   );
 }
 
-function ProfileView({ profile }: { profile: BotProfile }) {
+function ProfileDetails({ profile }: { profile: BotProfile }) {
   return (
-    <div className="rounded-card border border-line bg-card p-5 shadow-hairline">
-      {profile.summary ? (
-        <p className="text-[15px] leading-relaxed text-ink">{profile.summary}</p>
-      ) : null}
+    <div>
       {profile.purpose ? (
-        <p className="mt-3 text-sm text-ink-2">
+        <p className="text-sm text-ink-2">
           <span className="font-medium text-ink">Purpose. </span>
           {profile.purpose}
         </p>
@@ -335,7 +461,9 @@ function ProfileView({ profile }: { profile: BotProfile }) {
         <ProfileList
           title="Actions"
           items={profile.actions.map((a) =>
-            a.needs_confirmation ? `${a.name} (needs confirmation) — ${a.description}` : `${a.name} — ${a.description}`,
+            a.needs_confirmation
+              ? `${a.name} (needs confirmation) — ${a.description}`
+              : `${a.name} — ${a.description}`,
           )}
         />
       ) : null}
