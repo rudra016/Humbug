@@ -158,8 +158,8 @@ func converseCmd(args []string, stdout, stderr io.Writer, getenv func(string) (s
 func printTurn(w io.Writer, who string, width int, t converse.Turn) {
 	lines := strings.Split(t.Text, "\n")
 	suffix := ""
-	if t.LatencyMS > 0 {
-		suffix = fmt.Sprintf("  (%.1fs)", float64(t.LatencyMS)/1000)
+	if t.LatencyMS != nil && *t.LatencyMS > 0 {
+		suffix = fmt.Sprintf("  (%.1fs)", float64(*t.LatencyMS)/1000)
 	}
 	fmt.Fprintf(w, "%-*s  %s%s\n", width, who, lines[0], suffix)
 	for _, l := range lines[1:] {

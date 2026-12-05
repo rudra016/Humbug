@@ -135,8 +135,8 @@ func TestRunFullConversation(t *testing.T) {
 		if turn.At.IsZero() || turn.Text == "" {
 			t.Errorf("turn missing text or time: %+v", turn)
 		}
-		if turn.Role == "persona" && turn.LatencyMS != 0 {
-			t.Errorf("persona turn has latency: %+v", turn)
+		if (turn.Role == "persona") != (turn.LatencyMS == nil) {
+			t.Errorf("latency should be set on bot turns only: %+v", turn)
 		}
 	}
 	if got := strings.Join(roles, ","); got != "bot,persona,bot,persona,bot,persona,bot" {
@@ -247,5 +247,23 @@ func TestRunCallerError(t *testing.T) {
 	}
 	if n := len(*bodies); n != 2 { // start, then end even though the caller failed
 		t.Errorf("bot requests = %d, want start and end", n)
+	}
+}
+
+// A bot reply under a millisecond still records latency_ms (0); a persona
+// turn never has one (hb-24).
+func TestTurnLatencyJSON(t *testing.T) {
+	zero := int64(0)
+	for _, tc := range []struct {
+		turn Turn
+		want bool
+	}{
+		{Turn{Role: "bot", Text: "hi", LatencyMS: &zero}, true},
+		{Turn{Role: "persona", Text: "hi"}, false},
+	} {
+		b, _ := json.Marshal(tc.turn)
+		if got := strings.Contains(string(b), `"latency_ms":0`); got != tc.want {
+			t.Errorf("%s turn JSON = %s", tc.turn.Role, b)
+		}
 	}
 }

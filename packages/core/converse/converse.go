@@ -21,7 +21,7 @@ type Turn struct {
 	Role      string    `json:"role"` // "persona" or "bot"
 	Text      string    `json:"text"`
 	At        time.Time `json:"at"`
-	LatencyMS int64     `json:"latency_ms,omitempty"` // bot turns only
+	LatencyMS *int64    `json:"latency_ms,omitempty"` // bot turns only; 0 for a sub-millisecond reply
 }
 
 // Setup describes the conversation around the persona.
@@ -94,7 +94,8 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 	}
 	addBot := func(r *bot.Reply) {
 		if r != nil && r.Text != "" {
-			add(Turn{Role: "bot", Text: r.Text, At: time.Now().UTC(), LatencyMS: r.Latency.Milliseconds()})
+			ms := r.Latency.Milliseconds()
+			add(Turn{Role: "bot", Text: r.Text, At: time.Now().UTC(), LatencyMS: &ms})
 		}
 	}
 
