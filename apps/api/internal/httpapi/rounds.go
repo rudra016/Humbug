@@ -21,17 +21,19 @@ import (
 	"github.com/rudra016/humbug/packages/core/llm"
 )
 
-// Default caller models per family. Gemini has none: name one.
+// Default caller models per family.
 var defaultCallerModel = map[string]string{
 	"anthropic": "claude-opus-5-5",
 	"openai":    "gpt-4.1-mini",
+	"gemini":    "gemini-3.5-flash-lite",
 }
 
 // Default validator models per family: the strongest judge on the golden set
-// (packages/core/validate/testdata/golden). Gemini has none: name one.
+// (packages/core/validate/testdata/golden). Gemini's isn't measured there yet.
 var defaultValidatorModel = map[string]string{
 	"anthropic": "claude-opus-5-5",
 	"openai":    "gpt-4.1",
+	"gemini":    "gemini-3.5-flash-lite",
 }
 
 const errOneFamily = "Validators must use a different model family from the caller. Add a key for another provider."

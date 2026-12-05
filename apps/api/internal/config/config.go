@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -26,7 +27,13 @@ type Config struct {
 	// AllowPrivateBotURLs lets bot requests (the connection check, later the
 	// workers) reach loopback and private addresses. Local development only.
 	AllowPrivateBotURLs bool
+	// LLMConcurrency caps model calls in flight per workspace and provider in
+	// one worker process, so parallel scoring stays under per-minute limits.
+	LLMConcurrency map[string]int
 }
+
+// DefaultLLMConcurrency: Gemini's free tier allows only a few requests a minute.
+var DefaultLLMConcurrency = map[string]int{"anthropic": 8, "openai": 8, "gemini": 2}
 
 // Load reads the environment. It fails only on values that are present but
 // malformed, or on what every process needs (a database URL). Features whose
@@ -56,6 +63,20 @@ func Load() (*Config, error) {
 	}
 	if c.DatabaseURLUnpooled == "" {
 		c.DatabaseURLUnpooled = c.DatabaseURL
+	}
+	c.LLMConcurrency = map[string]int{}
+	for k, v := range DefaultLLMConcurrency {
+		c.LLMConcurrency[k] = v
+	}
+	if spec := os.Getenv("LLM_CONCURRENCY"); spec != "" {
+		for _, part := range strings.Split(spec, ",") {
+			name, n, ok := strings.Cut(strings.TrimSpace(part), "=")
+			v, err := strconv.Atoi(strings.TrimSpace(n))
+			if !ok || err != nil || v < 0 {
+				return nil, fmt.Errorf("LLM_CONCURRENCY: want provider=n pairs like gemini=2,openai=8, got %q", part)
+			}
+			c.LLMConcurrency[strings.TrimSpace(name)] = v
+		}
 	}
 	if k := os.Getenv("ENCRYPTION_KEY"); k != "" {
 		key, err := base64.StdEncoding.DecodeString(k)

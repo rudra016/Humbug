@@ -114,7 +114,6 @@ func TestRoundsValidation(t *testing.T) {
 		"no key for family":     {map[string]any{"caller": map[string]any{"family": "gemini", "model": "g"}}, "caller"},
 		"validator same family": {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "openai"}}, "validator"},
 		"validator without key": {map[string]any{"caller": map[string]any{"family": "openai"}, "validator": map[string]any{"family": "gemini", "model": "g"}}, "validator"},
-		"gemini without model":  {map[string]any{"caller": map[string]any{"family": "gemini"}}, "caller"},
 		"unknown family":        {map[string]any{"caller": map[string]any{"family": "mistral"}}, "caller"},
 		"repeats too high":      {map[string]any{"caller": map[string]any{"family": "openai"}, "repeats": 11}, "repeats"},
 		"turns too low":         {map[string]any{"caller": map[string]any{"family": "openai"}, "max_turns": 1}, "max_turns"},

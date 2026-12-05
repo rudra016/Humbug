@@ -90,7 +90,7 @@ func (m *geminiModel) Complete(ctx context.Context, messages []Message, opts Opt
 	var out geminiResponse
 	endpoint := m.baseURL + "/models/" + url.PathEscape(m.model) + ":generateContent"
 	headers := map[string]string{"x-goog-api-key": m.apiKey}
-	if err := m.c.post(ctx, endpoint, headers, req, &out, bodyMessage); err != nil {
+	if err := m.c.post(ctx, endpoint, headers, req, &out); err != nil {
 		return nil, err
 	}
 	if out.PromptFeedback.BlockReason != "" {

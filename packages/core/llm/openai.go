@@ -74,7 +74,7 @@ func (m *openAIModel) Complete(ctx context.Context, messages []Message, opts Opt
 
 	var out openAIResponse
 	headers := map[string]string{"Authorization": "Bearer " + m.apiKey}
-	if err := m.c.post(ctx, m.baseURL+"/chat/completions", headers, req, &out, bodyMessage); err != nil {
+	if err := m.c.post(ctx, m.baseURL+"/chat/completions", headers, req, &out); err != nil {
 		return nil, err
 	}
 	if len(out.Choices) == 0 {

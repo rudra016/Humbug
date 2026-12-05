@@ -170,7 +170,11 @@ func loadModel(ctx context.Context, q *store.Queries, cfg *config.Config, worksp
 	if newModel == nil {
 		newModel = llm.New
 	}
-	return newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key})
+	model, err := newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key, MaxRetries: 4})
+	if err != nil {
+		return nil, err
+	}
+	return llm.Limit(model, workspaceID+"/"+m.Family, cfg.LLMConcurrency[m.Family]), nil
 }
 
 func queueOf(row *rivertype.JobRow) string {

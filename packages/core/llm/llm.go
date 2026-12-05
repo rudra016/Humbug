@@ -169,14 +169,25 @@ type APIError struct {
 	Family     Family
 	StatusCode int
 	Message    string
+	// Quota: the key is out of quota for a long while (a daily limit,
+	// billing), not just rate limited. Retrying soon won't help.
+	Quota bool
 }
 
+// ErrQuota matches an APIError whose key is out of quota.
+var ErrQuota = errors.New("llm: provider quota exhausted")
+
 func (e *APIError) Error() string {
+	if e.Quota {
+		return fmt.Sprintf("llm: the %s key is out of quota (check its plan and billing, or use another model): %s", e.Family, e.Message)
+	}
 	return fmt.Sprintf("llm: %s returned HTTP %d: %s", e.Family, e.StatusCode, e.Message)
 }
 
+func (e *APIError) Is(target error) bool { return target == ErrQuota && e.Quota }
+
 // Retryable reports whether the status is worth retrying later.
-func (e *APIError) Retryable() bool { return retryableStatus(e.StatusCode) }
+func (e *APIError) Retryable() bool { return !e.Quota && retryableStatus(e.StatusCode) }
 
 func retryableStatus(code int) bool {
 	return code == 408 || code == 429 || code >= 500

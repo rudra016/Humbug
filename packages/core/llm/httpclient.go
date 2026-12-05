@@ -9,14 +9,18 @@ import (
 	"math/rand/v2"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 )
 
 // retryBase is the first backoff delay; each retry doubles it (with jitter),
-// up to retryCap. A Retry-After header wins when present. Tests shrink it.
+// up to retryCap. A delay the server asks for (Retry-After, or Gemini's
+// RetryInfo) wins, up to serverDelayCap; asked to wait longer, we give up.
+// Tests shrink them.
 var (
-	retryBase = 500 * time.Millisecond
-	retryCap  = 8 * time.Second
+	retryBase      = 500 * time.Millisecond
+	retryCap       = 8 * time.Second
+	serverDelayCap = 60 * time.Second
 )
 
 const maxResponseBytes = 10 << 20
@@ -33,9 +37,8 @@ func newJSONClient(cfg Config) *jsonClient {
 	return &jsonClient{family: cfg.Family, http: &http.Client{Timeout: cfg.Timeout}, maxRetries: cfg.MaxRetries}
 }
 
-// post sends body to url and decodes a 2xx response into out. errMessage pulls
-// a readable message out of an error body.
-func (c *jsonClient) post(ctx context.Context, url string, headers map[string]string, body, out any, errMessage func([]byte) string) error {
+// post sends body to url and decodes a 2xx response into out.
+func (c *jsonClient) post(ctx context.Context, url string, headers map[string]string, body, out any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return fmt.Errorf("llm: encode %s request: %w", c.family, err)
@@ -75,9 +78,14 @@ func (c *jsonClient) post(ctx context.Context, url string, headers map[string]st
 		if readErr != nil {
 			return fmt.Errorf("llm: read %s response: %w", c.family, readErr)
 		}
-		apiErr := &APIError{Family: c.family, StatusCode: resp.StatusCode, Message: errMessage(data)}
+		info := parseError(data)
+		apiErr := &APIError{Family: c.family, StatusCode: resp.StatusCode, Message: info.message, Quota: info.quota}
 		if apiErr.Retryable() && attempt < c.maxRetries {
-			if err := sleep(ctx, backoff(attempt, resp.Header.Get("Retry-After"))); err != nil {
+			wait, ok := retryWait(attempt, resp.Header.Get("Retry-After"), info.retryAfter)
+			if !ok {
+				return apiErr // the server wants us gone for longer than a job should wait
+			}
+			if err := sleep(ctx, wait); err != nil {
 				return err
 			}
 			continue
@@ -87,11 +95,73 @@ func (c *jsonClient) post(ctx context.Context, url string, headers map[string]st
 }
 
 func backoff(attempt int, retryAfter string) time.Duration {
-	if secs, err := strconv.ParseFloat(retryAfter, 64); err == nil && secs >= 0 {
-		return min(time.Duration(secs*float64(time.Second)), retryCap)
+	d, _ := retryWait(attempt, retryAfter, 0)
+	return d
+}
+
+// retryWait is how long to wait before the next attempt: what the server
+// asked for (header, else body), else exponential backoff with jitter. ok is
+// false when the server asks for more than serverDelayCap.
+func retryWait(attempt int, header string, fromBody time.Duration) (time.Duration, bool) {
+	asked := fromBody
+	if secs, err := strconv.ParseFloat(header, 64); err == nil && secs >= 0 {
+		asked = time.Duration(secs * float64(time.Second))
+	}
+	if asked > 0 {
+		return asked, asked <= serverDelayCap
 	}
 	d := min(retryBase<<attempt, retryCap)
-	return d/2 + rand.N(d/2+1)
+	return d/2 + rand.N(d/2+1), true
+}
+
+type errorInfo struct {
+	message    string
+	retryAfter time.Duration
+	quota      bool
+}
+
+// parseError reads the {"error": {...}} body OpenAI and Gemini share: the
+// message, Gemini's RetryInfo delay, and whether the key is out of quota
+// (OpenAI's insufficient_quota; a Gemini per-day quota).
+func parseError(data []byte) errorInfo {
+	var e struct {
+		Error struct {
+			Message string          `json:"message"`
+			Code    json.RawMessage `json:"code"`
+			Type    string          `json:"type"`
+			Details []struct {
+				Type       string `json:"@type"`
+				RetryDelay string `json:"retryDelay"`
+				Violations []struct {
+					QuotaID string `json:"quotaId"`
+				} `json:"violations"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	info := errorInfo{message: bodyMessage(data)}
+	if json.Unmarshal(data, &e) != nil {
+		return info
+	}
+	var code string
+	_ = json.Unmarshal(e.Error.Code, &code)
+	if code == "insufficient_quota" || e.Error.Type == "insufficient_quota" {
+		info.quota = true
+	}
+	for _, d := range e.Error.Details {
+		switch {
+		case strings.HasSuffix(d.Type, "google.rpc.RetryInfo"):
+			if dur, err := time.ParseDuration(d.RetryDelay); err == nil {
+				info.retryAfter = dur
+			}
+		case strings.HasSuffix(d.Type, "google.rpc.QuotaFailure"):
+			for _, v := range d.Violations {
+				if strings.Contains(v.QuotaID, "PerDay") {
+					info.quota = true
+				}
+			}
+		}
+	}
+	return info
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
