@@ -213,13 +213,13 @@ function PersonaTableRow({
         </td>
       </tr>
       {issuesOpen && issues.length > 0 ? (
-        <tr className="border-t border-line bg-paper" id={issuesId}>
-          <td colSpan={7} className="px-4 py-3">
-            <p className="text-[12px] text-ink-3">
+        <tr className="border-t border-line bg-paper-sunk" id={issuesId}>
+          <td colSpan={7} className="px-4 py-3.5">
+            <p className="text-[12px] font-medium text-ink-3">
               Issues for {row.persona.name}
             </p>
             <ul
-              className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3"
+              className="mt-2.5 grid gap-2 sm:grid-cols-2"
               aria-label={`Issues for ${row.persona.name}`}
             >
               {issues.map((issue, i) => (
@@ -306,7 +306,7 @@ function IssueItem({
       : null;
 
   return (
-    <li className="min-w-0 text-[12px] leading-snug">
+    <li className="min-w-0 rounded-control border border-line bg-card px-3 py-2.5 text-[12px] leading-snug shadow-hairline">
       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
         <SeverityPill severity={issue.severity} />
         <span className="text-ink-3">
@@ -317,19 +317,19 @@ function IssueItem({
             </>
           ) : null}
           {VALIDATOR_LABEL[issue.validator] ?? issue.validator}
-          {href ? (
-            <>
-              <span> · </span>
-              <Link href={href} className="underline-offset-2 hover:underline">
-                {issue.turn != null ? `Turn ${issue.turn + 1}` : "Open run"}
-              </Link>
-            </>
-          ) : null}
         </span>
+        {href ? (
+          <Link
+            href={href}
+            className="ml-auto text-ink-3 underline-offset-2 hover:underline"
+          >
+            {issue.turn != null ? `Turn ${issue.turn + 1}` : "Open run"}
+          </Link>
+        ) : null}
       </div>
-      <p className="mt-0.5 text-ink-2">{issue.note}</p>
+      <p className="mt-1.5 text-[13px] text-ink-2">{issue.note}</p>
       {issue.quote ? (
-        <p className="mt-0.5 text-ink-3">“{issue.quote}”</p>
+        <p className="mt-1 border-l-2 border-line pl-2 text-ink-3">“{issue.quote}”</p>
       ) : null}
     </li>
   );
