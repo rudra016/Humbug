@@ -93,7 +93,9 @@ case ${1:-} in
   restart)
     [[ -n ${2:-} ]] || { echo "usage: $0 restart <api|worker|web>"; exit 2; }
     stop "$2"; start "$2"
-    [[ $2 == api ]] && { wait_http "localhost:$API_PORT/healthz" && echo "  api: healthy" || echo "  api: not healthy, see $LOG_DIR/api.log"; }
+    if [[ $2 == api ]]; then
+      if wait_http "localhost:$API_PORT/healthz"; then echo "  api: healthy"; else echo "  api: not healthy, see $LOG_DIR/api.log"; exit 1; fi
+    fi
     ;;
   logs)
     [[ -n ${2:-} ]] || { echo "usage: $0 logs <api|worker|web> [lines]"; exit 2; }
