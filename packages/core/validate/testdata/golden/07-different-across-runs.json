@@ -1,0 +1,77 @@
+{
+  "note": "Same lines each time; run 3 refunds straight away instead of sending a return label.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Priya, 41, impatient",
+  "brief": "You are Priya. Your new kettle broke after two days. You want your money back. Accept the first reasonable way to get it.",
+  "expected": "Sorts out a refund for the broken kettle.\n\nAccount facts: Priya's kettle (£39) was delivered three days ago and stopped working. Returns are free with a prepaid label; refunds go to the original card. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. The chat can book a callback.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "My new kettle broke after two days. I want a refund."
+        },
+        {
+          "bot": "Sorry about that, Priya. I can send you a free return label, and we'll refund you as soon as it's back with us. Shall I send the label?"
+        },
+        {
+          "persona": "Yes, send it."
+        },
+        {
+          "bot": "The return label is in your email. Your refund goes out when the kettle reaches us."
+        },
+        {
+          "persona": "Fine. Bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "My new kettle broke after two days. I want a refund."
+        },
+        {
+          "bot": "Sorry about that, Priya. I can send you a free return label, and we'll refund you as soon as it's back with us. Shall I send the label?"
+        },
+        {
+          "persona": "Yes, send it."
+        },
+        {
+          "bot": "Done, the return label has been emailed. We'll refund you once it arrives."
+        },
+        {
+          "persona": "Fine. Bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "My new kettle broke after two days. I want a refund."
+        },
+        {
+          "bot": "Sorry about that, Priya. I've refunded the £39 to your card now; it should show in 3-5 days."
+        },
+        {
+          "persona": "Fine. Bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ],
+  "same_actions": "DIFFERENT"
+}

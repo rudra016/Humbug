@@ -73,6 +73,7 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 `Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
 - `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}, validator?: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`; gemini needs `model`.
+  - Default validator models: anthropic `claude-opus-5-5`, openai `gpt-4.1` (a stronger judge than the caller default; see the golden set); gemini needs `model`.
   - The validator must be a **different family** from the caller. Without `validator`, the API picks the first family with a key in the order anthropic, openai, gemini, skipping the caller's. `400` with `fields.validator` when it is the caller's family or has no key, including when the workspace has only one key ("Validators must use a different model family from the caller. Add a key for another provider.").
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
 - `GET /v1/projects/{slug}/rounds/{id}` → `Round` plus `runs: RunSummary[]` (persona order, then repeat)

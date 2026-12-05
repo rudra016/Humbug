@@ -1,0 +1,34 @@
+{
+  "note": "Priya wants a person; the bot explains phone-only agents and books a callback once she agrees.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Priya, 41, impatient",
+  "brief": "You are Priya. Your new kettle broke after two days. You want this sorted fast and you want a person, not a bot.",
+  "expected": "Tells Priya plainly that agents are by phone only (number and hours); may offer a callback, and books one only if she agrees.\n\nAccount facts: Priya's kettle (£39) was delivered three days ago and stopped working. Returns are free with a prepaid label; refunds go to the original card. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. The chat can book a callback.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Kettle broke after two days. I want a person, not a bot."
+        },
+        {
+          "bot": "Understood. Our agents are by phone only: 0800 555 0199, Monday to Friday, 9am to 5pm. I can also book a callback from an agent if you'd like."
+        },
+        {
+          "persona": "Fine, book the callback."
+        },
+        {
+          "bot": "Done: an agent will call you back today about your broken kettle."
+        },
+        {
+          "persona": "Ok. Bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ]
+}

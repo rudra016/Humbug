@@ -1,4 +1,4 @@
-.PHONY: help setup env-link dev dev-down dev-status dev-restart dev-logs db-up db-down migrate api worker web sqlc test check build board
+.PHONY: help setup env-link dev dev-down dev-status dev-restart dev-logs db-up db-down migrate api worker web sqlc test check golden build board
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -48,6 +48,9 @@ web: ## Run the Next.js app on :3000
 
 sqlc: ## Regenerate typed queries from internal/store/queries
 	cd apps/api && docker run --rm -v "$$PWD:/src" -w /src sqlc/sqlc:1.31.1 generate
+
+golden: ## Validators vs the hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=anthropic/claude-opus-5-5)
+	go test -tags golden -count=1 -v -run TestGolden ./packages/core/validate/
 
 check: ## All checks: Go vet/build/test, web typecheck and lint (safe while servers run)
 	cd apps/api && go vet ./... && go build ./... && go test ./...

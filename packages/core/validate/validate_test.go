@@ -93,7 +93,7 @@ func TestRunScoresEachValidator(t *testing.T) {
 			t.Fatalf("result %d = %+v", i, r)
 		}
 		s := r.Score
-		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != r.Validator+"@1" || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
+		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != r.Validator+"@2" || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
 			t.Errorf("%s: %+v", r.Validator, s)
 		}
 	}
@@ -182,7 +182,7 @@ func TestSameActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@1" {
+	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@2" {
 		t.Errorf("score = %+v", s)
 	}
 	if len(s.Evidence.Runs) != 3 || s.Evidence.Runs[0].RunID != "run-1" || s.Evidence.Runs[1].Actions != nil {

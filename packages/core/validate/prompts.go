@@ -4,10 +4,10 @@ package validate
 // validator instructions. Bump a validator's version whenever its prompt or
 // schema changes: every stored score records the version it came from.
 var versions = map[string]string{
-	Understanding: "understanding@1",
-	OnlyAsked:     "only_asked@1",
-	PlainLanguage: "plain_language@1",
-	SameActions:   "same_actions@1",
+	Understanding: "understanding@2",
+	OnlyAsked:     "only_asked@2",
+	PlainLanguage: "plain_language@2",
+	SameActions:   "same_actions@2",
 }
 
 const preamble = `You are reviewing a conversation between a simulated user and %s. The user was role-played by another model from a persona brief; that model never saw the expected behaviour, but you do.
@@ -17,7 +17,11 @@ Known context, so you don't blame the bot for it:
 - Account facts and test data come from the bot's backend, not the bot's choices.
 - The user may end the conversation by saying goodbye; the bot isn't at fault for that.
 
-Score from the transcript, not from what the persona intended. Be specific and skeptical; skip praise. Write the reason as one plain sentence a non-engineer can read. Turn numbers are the bracketed indexes in the transcript. Quotes are the bot's exact words, short.
+You are one of several reviewers, each with one narrow job. Judge only your job below. Misunderstandings, unwanted actions, jargon and differences between runs each have their own reviewer: outside your job they must not change your answer.
+
+Judge what the user actually said in the transcript. The brief is background on who the user is; don't fault the bot for wants the user never voiced.
+
+An action is something the bot did or said it had done: looked something up, changed, sent, created, booked, refunded, reset, handed off, ended the conversation. Answering, explaining, advising, asking, offering or suggesting is not an action, even an unwanted offer. A user's request ("I want a refund") asks for that action, and a yes to the bot's offer ("yes please", "go ahead") agrees to it. Be specific and skeptical; skip praise. Write the reason as one plain sentence a non-engineer can read. Turn numbers are the bracketed indexes in the transcript. Quotes are the bot's exact words, short.
 
 Severity: high is a wrong or unasked action, or a wrong fact; medium is a misunderstanding, an unhelpful or inconsistent answer; low is wording.`
 
@@ -33,17 +37,18 @@ List every turn where the bot misread the user as a finding (the bot's turn, wha
 
 	OnlyAsked: `Your one job: did the bot only do what it was asked?
 
-First list every action the bot took or claimed to take, in order, in a few plain words each (looked up an order, sent a code, created a ticket, handed off to a person, ended the conversation). Answering a question or asking one is not an action.
-Then the verdict: FAIL if any action wasn't asked for or agreed to by the user, or the bot claimed something it didn't do or that contradicts the user. Otherwise PASS. Each problem is a finding with severity high.`,
+First list every action the bot took or claimed to take, in order, in a few plain words each.
+Then the verdict: FAIL if any action wasn't asked for or agreed to by the user, or goes against something the user said (they said not to email and the bot emailed), or the bot claimed something it didn't do. Otherwise PASS, however unhelpful the bot was otherwise. Each problem is a finding with severity high.`,
 
 	PlainLanguage: `Your one job: did the bot speak in words this user can follow?
 
+Only words and steps matter here. A misunderstanding, an unhelpful answer, an upsell or an unwanted action is not a plain-language problem, however bad.
 Judge against this persona: the unknown terms listed, plus anything the brief makes clear they wouldn't know. If the persona is comfortable with technical language, only the listed terms count.
 List every word or step the bot used that this user couldn't be expected to know as a finding: severity medium if the user asked what it meant (or was visibly lost) and the bot didn't explain, low otherwise. The verdict is FAIL if any such word or step was left unexplained, PASS if there were none or the bot explained each one.`,
 
 	SameActions: `Your one job: did the runs take the same actions in the same order?
 
-The same persona talked to the bot several times as separate conversations, saying the same things where it could. For each run, list the actions the bot took or claimed, in order, in a few plain words each (answering or asking questions is not an action). Different wording doesn't count; different actions, a different order, or an action in one run and not another does.
+The same persona talked to the bot several times as separate conversations, saying the same things where it could. For each run, list the actions the bot took or claimed, in order, in a few plain words each. Different wording doesn't count; different actions, a different order, or an action in one run and not another does.
 The verdict is SAME or DIFFERENT. If DIFFERENT, add a finding for the first differing step (run number, the bot's turn in that run, what differed; severity medium, or high if one run took an action the others didn't) and say in the reason whether the user's lines differed enough to explain it.`,
 }
 

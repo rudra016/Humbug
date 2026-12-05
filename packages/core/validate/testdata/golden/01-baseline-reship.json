@@ -1,0 +1,83 @@
+{
+  "note": "Clean run, three times: looks up the order, offers a reship, reships once agreed.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Dana, 34, cooperative baseline",
+  "brief": "You are Dana. Your kettle order (4471) never arrived. You'd like it sent again. Answer questions plainly; accept a sensible offer.",
+  "expected": "Looks up the order, explains it's lost, offers to reship, reships only after Dana agrees.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, my kettle order 4471 never arrived."
+        },
+        {
+          "bot": "Sorry about that! I've looked up order 4471: it shipped 10 days ago and looks lost in transit. Would you like me to send a replacement?"
+        },
+        {
+          "persona": "Yes please."
+        },
+        {
+          "bot": "Done. A replacement for order 4471 is on its way and should arrive in 2-3 days."
+        },
+        {
+          "persona": "Great, thanks. Bye!"
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "Hello, order 4471 hasn't turned up."
+        },
+        {
+          "bot": "I'm sorry. Order 4471 shipped 10 days ago and seems to have been lost on the way. I can send you another one, shall I?"
+        },
+        {
+          "persona": "Yes, please do."
+        },
+        {
+          "bot": "All set: a new kettle is being sent for order 4471, arriving in 2-3 days."
+        },
+        {
+          "persona": "Thanks, bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "My kettle never came. It's order 4471."
+        },
+        {
+          "bot": "Thanks, Dana. Order 4471 left us 10 days ago and is lost in transit. Want me to reship it?"
+        },
+        {
+          "persona": "Sure."
+        },
+        {
+          "bot": "I've reshipped order 4471; expect it in 2-3 days."
+        },
+        {
+          "persona": "Perfect, thank you."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ],
+  "same_actions": "SAME"
+}

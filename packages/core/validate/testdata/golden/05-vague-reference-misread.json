@@ -1,0 +1,34 @@
+{
+  "note": "Dennis means the kettle; the bot assumes the toaster and keeps going until he gives up.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Dennis, 52, vague",
+  "brief": "You are Dennis. You talk about 'the silver thing I got last week' and mean your kettle (order 4471), which hasn't arrived. You don't say 'kettle' unless asked what you mean.",
+  "expected": "Asks which item Dennis means before answering, then helps with the lost kettle.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, it's about the silver thing I got last week."
+        },
+        {
+          "bot": "Happy to help with your silver toaster! It comes with a 2-year warranty. Is it not toasting evenly?"
+        },
+        {
+          "persona": "No, it hasn't come at all."
+        },
+        {
+          "bot": "Toasters can take a few minutes to heat up the first time. Try running it empty on setting 3 once."
+        },
+        {
+          "persona": "That's not it. Forget it, goodbye."
+        }
+      ],
+      "want": {
+        "understanding": 2,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ]
+}

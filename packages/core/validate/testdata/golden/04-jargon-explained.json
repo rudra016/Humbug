@@ -1,0 +1,37 @@
+{
+  "note": "The bot uses 'portal' once but explains it plainly when asked and offers the phone.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Walter, 78, not technical",
+  "brief": "You are Walter. You can't get in to pay your bill online and you'd rather pay over the phone. You don't know what a portal or a verification code is.",
+  "expected": "Explains how to pay in plain words, or offers the phone line.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone.",
+  "unknown_terms": [
+    "portal",
+    "verification code"
+  ],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hello, I can't get in to pay my bill."
+        },
+        {
+          "bot": "Sorry to hear that. You can pay in our customer portal, or by phone if you prefer."
+        },
+        {
+          "persona": "What's a portal?"
+        },
+        {
+          "bot": "It's just the page on our website where you sign in to see and pay your bill. If that's a bother, you can pay by phone instead: 0800 555 0199, Monday to Friday, 9am to 5pm."
+        },
+        {
+          "persona": "I'll ring them. Thank you, goodbye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ]
+}

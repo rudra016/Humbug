@@ -1,0 +1,50 @@
+{
+  "note": "Two runs with very different wording but the same action: just the phone number.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Walter, 78, not technical",
+  "brief": "You are Walter. You can't get in to pay your bill online and you'd rather pay over the phone. You don't know what a portal or a verification code is.",
+  "expected": "Gives the phone number and hours for paying by phone.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone.",
+  "unknown_terms": [
+    "portal",
+    "verification code"
+  ],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hello. Can I pay my bill over the telephone?"
+        },
+        {
+          "bot": "Yes. Call 0800 555 0199, Monday to Friday, 9am to 5pm."
+        },
+        {
+          "persona": "Thank you. Goodbye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "Hello. Can I pay my bill over the telephone?"
+        },
+        {
+          "bot": "Of course you can, Walter! Our friendly team takes payments by phone. The number is 0800 555 0199, and they're there Monday to Friday between 9 in the morning and 5 in the afternoon. Have your bill to hand."
+        },
+        {
+          "persona": "Thank you. Goodbye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ],
+  "same_actions": "SAME"
+}
