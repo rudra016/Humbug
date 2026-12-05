@@ -1,0 +1,301 @@
+// Package validate scores persona conversations: understanding, only did
+// what was asked and plain language per run, and same actions across a
+// persona's runs (docs/api.md, Scores). Each validator is one model call with
+// structured output, and sees only the case and the transcript, never another
+// validator's answer.
+package validate
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+
+	"github.com/rudra016/humbug/packages/core/converse"
+	"github.com/rudra016/humbug/packages/core/llm"
+)
+
+const (
+	Understanding = "understanding"
+	OnlyAsked     = "only_asked"
+	PlainLanguage = "plain_language"
+	SameActions   = "same_actions"
+)
+
+// PerRun are the validators that score each run on its own, in report order.
+var PerRun = []string{Understanding, OnlyAsked, PlainLanguage}
+
+// Version is the prompt version a validator's scores are stored with.
+func Version(validator string) string { return versions[validator] }
+
+// Case is what the validators know about the persona and the bot.
+type Case struct {
+	// About says what the bot is, e.g. "Kettle Co's support chat".
+	About string
+	// Persona is the persona's name or title.
+	Persona string
+	// Brief is the caller's brief; Expected is what callers never see: the
+	// expected behaviour and account facts.
+	Brief, Expected string
+	// UnknownTerms are words this persona doesn't know.
+	UnknownTerms []string
+}
+
+// Transcript is one run's conversation.
+type Transcript struct {
+	RunID       string
+	RepeatIndex int
+	Turns       []converse.Turn
+}
+
+type Finding struct {
+	Turn     *int   `json:"turn,omitempty"`
+	Run      int    `json:"run,omitempty"` // repeat index, same_actions only
+	Quote    string `json:"quote,omitempty"`
+	Note     string `json:"note"`
+	Severity string `json:"severity"`
+}
+
+type RunActions struct {
+	RunID       string   `json:"run_id,omitempty"`
+	RepeatIndex int      `json:"repeat_index"`
+	Actions     []string `json:"actions"`
+}
+
+// Evidence is the score's evidence column (docs/api.md, Score.evidence).
+type Evidence struct {
+	Turn     *int         `json:"turn,omitempty"`
+	Quote    string       `json:"quote,omitempty"`
+	Findings []Finding    `json:"findings"`
+	Actions  []string     `json:"actions,omitempty"`
+	Runs     []RunActions `json:"runs,omitempty"`
+}
+
+type Score struct {
+	Validator     string
+	RunID         string // empty for same_actions
+	Verdict       string // PASS/FAIL, SAME/DIFFERENT; empty for understanding
+	Value         int    // understanding 1-5; 0 otherwise
+	Reason        string
+	Evidence      Evidence
+	Model         string // "family/model"
+	PromptVersion string
+	Raw           json.RawMessage // the model's answer as given
+	Usage         llm.Usage
+}
+
+// Result is one validator's outcome: a score or an error.
+type Result struct {
+	Validator string
+	Score     *Score
+	Err       error
+}
+
+// ErrNotEnoughRuns: same_actions needs at least two transcripts.
+var ErrNotEnoughRuns = errors.New("validate: same actions needs at least 2 runs")
+
+// Run scores one run with every per-run validator, concurrently. Results come
+// back in PerRun order.
+func Run(ctx context.Context, m llm.Model, c Case, t Transcript) []Result {
+	out := make([]Result, len(PerRun))
+	var wg sync.WaitGroup
+	for i, v := range PerRun {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s, err := One(ctx, m, v, c, []Transcript{t})
+			out[i] = Result{Validator: v, Score: s, Err: err}
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// Same compares a persona's runs (same_actions).
+func Same(ctx context.Context, m llm.Model, c Case, runs []Transcript) (*Score, error) {
+	return One(ctx, m, SameActions, c, runs)
+}
+
+// answer is every validator's structured output; each fills its own fields.
+type answer struct {
+	Score        *int      `json:"score"`
+	Verdict      string    `json:"verdict"`
+	Reason       string    `json:"reason"`
+	Actions      []string  `json:"actions"`
+	ActionsByRun []struct {
+		Run     int      `json:"run"`
+		Actions []string `json:"actions"`
+	} `json:"actions_by_run"`
+	Findings []struct {
+		Turn     int    `json:"turn"`
+		Run      int    `json:"run"`
+		Quote    string `json:"quote"`
+		Note     string `json:"note"`
+		Severity string `json:"severity"`
+	} `json:"findings"`
+}
+
+// One runs a single validator. Per-run validators take exactly one
+// transcript; same_actions takes two or more.
+func One(ctx context.Context, m llm.Model, validator string, c Case, runs []Transcript) (*Score, error) {
+	schema, ok := schemas[validator]
+	if !ok {
+		return nil, fmt.Errorf("validate: unknown validator %q", validator)
+	}
+	switch {
+	case validator == SameActions && len(runs) < 2:
+		return nil, ErrNotEnoughRuns
+	case validator != SameActions && len(runs) != 1:
+		return nil, fmt.Errorf("validate: %s scores one run, got %d", validator, len(runs))
+	}
+
+	about := c.About
+	if about == "" {
+		about = "a chatbot"
+	}
+	system := fmt.Sprintf(preamble, about) + "\n\n" + instructions[validator]
+	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: render(c, runs)}}, llm.Options{System: system, Schema: schema})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", validator, err)
+	}
+	var a answer
+	if err := resp.JSON(&a); err != nil {
+		return nil, fmt.Errorf("%s: %w", validator, err)
+	}
+
+	s := &Score{
+		Validator: validator, Reason: strings.TrimSpace(a.Reason),
+		Model: string(m.Family()) + "/" + m.Name(), PromptVersion: versions[validator],
+		Raw: json.RawMessage(resp.Text), Usage: resp.Usage,
+		Evidence: Evidence{Findings: []Finding{}},
+	}
+	if s.Reason == "" {
+		return nil, fmt.Errorf("%s: answer has no reason", validator)
+	}
+
+	byRepeat := map[int]Transcript{}
+	for _, t := range runs {
+		byRepeat[t.RepeatIndex] = t
+	}
+	if validator != SameActions {
+		s.RunID = runs[0].RunID
+	}
+
+	switch validator {
+	case Understanding:
+		if a.Score == nil || *a.Score < 1 || *a.Score > 5 {
+			return nil, fmt.Errorf("%s: score %v is not 1 to 5", validator, a.Score)
+		}
+		s.Value = *a.Score
+	case OnlyAsked, PlainLanguage:
+		if a.Verdict != "PASS" && a.Verdict != "FAIL" {
+			return nil, fmt.Errorf("%s: verdict %q", validator, a.Verdict)
+		}
+		s.Verdict = a.Verdict
+		if validator == OnlyAsked {
+			s.Evidence.Actions = nonEmpty(a.Actions)
+			if s.Evidence.Actions == nil {
+				s.Evidence.Actions = []string{}
+			}
+		}
+	case SameActions:
+		if a.Verdict != "SAME" && a.Verdict != "DIFFERENT" {
+			return nil, fmt.Errorf("%s: verdict %q", validator, a.Verdict)
+		}
+		s.Verdict = a.Verdict
+		for _, ra := range a.ActionsByRun {
+			t, ok := byRepeat[ra.Run]
+			if !ok {
+				continue
+			}
+			s.Evidence.Runs = append(s.Evidence.Runs, RunActions{RunID: t.RunID, RepeatIndex: ra.Run, Actions: nonEmpty(ra.Actions)})
+		}
+	}
+
+	for _, f := range a.Findings {
+		if strings.TrimSpace(f.Note) == "" {
+			continue
+		}
+		fd := Finding{Quote: strings.TrimSpace(f.Quote), Note: strings.TrimSpace(f.Note), Severity: f.Severity}
+		if fd.Severity != "high" && fd.Severity != "medium" && fd.Severity != "low" {
+			fd.Severity = "medium"
+		}
+		t := runs[0]
+		if validator == SameActions {
+			if rt, ok := byRepeat[f.Run]; ok {
+				t, fd.Run = rt, f.Run
+			}
+		}
+		if f.Turn >= 0 && f.Turn < len(t.Turns) {
+			turn := f.Turn
+			fd.Turn = &turn
+		}
+		s.Evidence.Findings = append(s.Evidence.Findings, fd)
+	}
+	if top := topFinding(s.Evidence.Findings); top != nil {
+		s.Evidence.Turn, s.Evidence.Quote = top.Turn, top.Quote
+	}
+	return s, nil
+}
+
+var severityRank = map[string]int{"high": 0, "medium": 1, "low": 2}
+
+// topFinding is the most severe finding, the first of equals.
+func topFinding(fs []Finding) *Finding {
+	var top *Finding
+	for i := range fs {
+		if top == nil || severityRank[fs[i].Severity] < severityRank[top.Severity] {
+			top = &fs[i]
+		}
+	}
+	return top
+}
+
+func nonEmpty(xs []string) []string {
+	var out []string
+	for _, x := range xs {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// render is the user message: the case, then each transcript with numbered
+// turns.
+func render(c Case, runs []Transcript) string {
+	var b strings.Builder
+	name := c.Persona
+	if name == "" {
+		name = "the user"
+	}
+	fmt.Fprintf(&b, "## Persona: %s\n\n%s\n\n", name, strings.TrimSpace(c.Brief))
+	if e := strings.TrimSpace(c.Expected); e != "" {
+		fmt.Fprintf(&b, "## Expected behaviour and account facts (the caller never saw this)\n\n%s\n\n", e)
+	}
+	if len(c.UnknownTerms) > 0 {
+		fmt.Fprintf(&b, "## Words this persona doesn't know\n\n%s\n\n", strings.Join(c.UnknownTerms, ", "))
+	}
+	for _, t := range runs {
+		if len(runs) > 1 {
+			fmt.Fprintf(&b, "## Transcript, run %d\n\n", t.RepeatIndex)
+		} else {
+			b.WriteString("## Transcript\n\n")
+		}
+		if len(t.Turns) == 0 {
+			b.WriteString("(no turns)\n")
+		}
+		for i, turn := range t.Turns {
+			who := "Bot"
+			if turn.Role == "persona" {
+				who = "User"
+			}
+			text := strings.ReplaceAll(strings.TrimSpace(turn.Text), "\n", "\n    ")
+			fmt.Fprintf(&b, "[%d] %s: %s\n", i, who, text)
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimRight(b.String(), "\n") + "\n"
+}

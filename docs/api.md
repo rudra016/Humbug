@@ -110,7 +110,7 @@ Validators run on the round's `validator` model after the conversations, one cal
 }
 ```
 - `turn` and `quote` repeat the most important finding, for a one-line display. `turn` is the transcript index.
-- `findings`: every problem, with severity as in the skill. high: a wrong or unasked action, or a wrong fact. medium: a misunderstanding, an unhelpful or inconsistent answer. low: wording.
+- `findings`: every problem, with severity as in the skill. A same_actions finding also has `run` (the repeat index its `turn` belongs to); a finding whose turn the model got wrong has no `turn`. high: a wrong or unasked action, or a wrong fact. medium: a misunderstanding, an unhelpful or inconsistent answer. low: wording.
 - `actions` (only_asked): what the bot did or claimed, in order. `runs` (same_actions): the actions of each run compared.
 - A validator that errors leaves no score for that run; its error goes to `report.errors`.
 
