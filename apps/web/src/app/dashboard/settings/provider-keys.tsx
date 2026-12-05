@@ -5,7 +5,7 @@ import {
   PROVIDERS,
   type ProviderId,
   type ProviderKey,
-} from "@/lib/api";
+} from "@/lib/api-types";
 import { deleteProviderKey, putProviderKey } from "./actions";
 
 export function ProviderKeysPanel({

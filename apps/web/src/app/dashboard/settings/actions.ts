@@ -1,11 +1,7 @@
 "use server";
 
-import {
-  apiDelete,
-  apiPut,
-  type ProviderId,
-  type ProviderKey,
-} from "@/lib/api";
+import { apiDelete, apiPut } from "@/lib/api";
+import type { ProviderId, ProviderKey } from "@/lib/api-types";
 
 export type KeyActionResult =
   | { ok: true; key?: ProviderKey }

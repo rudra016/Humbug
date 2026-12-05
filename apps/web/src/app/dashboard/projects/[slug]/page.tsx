@@ -1,9 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adapterLabel, apiGet, type Me, type Project } from "@/lib/api";
+import {
+  adapterLabel,
+  apiGet,
+  type Me,
+  type Project,
+  type ProviderId,
+  type ProviderKeyList,
+} from "@/lib/api";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
+import type { RoundList } from "@/lib/round-types";
 import { PersonasSection } from "./personas-section";
+import { RoundsSection } from "./rounds-section";
 import { TestConnection } from "./test-connection";
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -18,10 +27,12 @@ export default function ProjectPage({ params }: PageProps) {
 
 async function ProjectBody({ params }: PageProps) {
   const { slug } = await params;
-  const [projectRes, meRes, personasRes] = await Promise.all([
+  const [projectRes, meRes, personasRes, roundsRes, keysRes] = await Promise.all([
     apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
     apiGet<Me>("/v1/me"),
     apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
+    apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
+    apiGet<ProviderKeyList>("/v1/provider-keys"),
   ]);
 
   if (!projectRes.ok) {
@@ -47,6 +58,13 @@ async function ProjectBody({ params }: PageProps) {
   const personasError = personasRes.ok
     ? undefined
     : personasRes.error || "Couldn’t load personas.";
+  const rounds = roundsRes.ok ? roundsRes.data.rounds : [];
+  const roundsError = roundsRes.ok
+    ? undefined
+    : roundsRes.error || "Couldn’t load rounds.";
+  const families = (keysRes.ok ? keysRes.data.keys : [])
+    .map((k) => k.provider)
+    .filter((p): p is ProviderId => p === "anthropic" || p === "openai" || p === "gemini");
 
   return (
     <>
@@ -80,6 +98,14 @@ async function ProjectBody({ params }: PageProps) {
         initial={personas}
         canWrite={canWrite}
         loadError={personasError}
+      />
+
+      <RoundsSection
+        slug={project.slug}
+        initial={rounds}
+        canWrite={canWrite}
+        families={families}
+        loadError={roundsError}
       />
     </>
   );

@@ -82,70 +82,15 @@ async function apiFetch<T>(
   return { ok: true, data: body as T, status: res.status };
 }
 
-export type Me = {
-  user: { id: string; email: string | null; name: string | null; image_url: string | null };
-  workspace: { id: string; name: string; slug: string | null; role: string } | null;
-};
-
-export type BotConfig = {
-  type: "http" | "chat_completions" | "command";
-  url?: string;
-  command?: string;
-  [key: string]: unknown;
-};
-
-export type Project = {
-  id: string;
-  name: string;
-  slug: string;
-  bot_config: BotConfig;
-  bot_context: string | null;
-  bot_profile: unknown;
-  created_by: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-export type ProjectList = { projects: Project[] };
-
-/** POST /v1/projects/{slug}/check — from packages/core/bot.CheckResult. */
-export type CheckStep = {
-  event: "start" | "say" | "end" | string;
-  status: number;
-  latency_ms: number;
-  reply: string;
-  ended?: string;
-  notes?: string[];
-  error?: string;
-  raw?: string;
-};
-
-export type CheckResult = {
-  ok: boolean;
-  problem?: string;
-  steps: CheckStep[];
-};
-
-export function adapterLabel(config: BotConfig | null | undefined): string {
-  if (!config?.type) return "unknown";
-  if (config.type === "http") return "HTTP";
-  if (config.type === "chat_completions") return "Chat completions";
-  if (config.type === "command") return "Command";
-  return config.type;
-}
-
-export type ProviderId = "anthropic" | "openai" | "gemini";
-
-export type ProviderKey = {
-  provider: ProviderId | string;
-  last4: string;
-  created_at: string;
-};
-
-export type ProviderKeyList = { keys: ProviderKey[] };
-
-export const PROVIDERS: { id: ProviderId; label: string }[] = [
-  { id: "anthropic", label: "Anthropic" },
-  { id: "openai", label: "OpenAI" },
-  { id: "gemini", label: "Gemini" },
-];
+export type {
+  BotConfig,
+  CheckResult,
+  CheckStep,
+  Me,
+  Project,
+  ProjectList,
+  ProviderId,
+  ProviderKey,
+  ProviderKeyList,
+} from "@/lib/api-types";
+export { adapterLabel, PROVIDERS } from "@/lib/api-types";

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { adapterLabel, type Project } from "@/lib/api";
+import { adapterLabel, type Project } from "@/lib/api-types";
 
 export function ProjectsTable({ projects }: { projects: Project[] }) {
   if (projects.length === 0) {

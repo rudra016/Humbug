@@ -1,7 +1,9 @@
 "use server";
 
-import { apiPatch, apiPost, type CheckResult } from "@/lib/api";
+import { apiPatch, apiPost } from "@/lib/api";
+import type { CheckResult } from "@/lib/api-types";
 import { normalizePersona, type Persona, type PersonaList } from "@/lib/persona-types";
+import type { Round, RunSummary } from "@/lib/round-types";
 
 export type CheckConnectionState = {
   pending?: boolean;
@@ -129,4 +131,93 @@ export async function addStarterPersonas(slug: string): Promise<StarterPersonasR
     return { ok: false, error: res.error || "Could not reach the API.", status: res.status };
   }
   return { ok: true, personas: res.data.personas.map(normalizePersona) };
+}
+
+export type CreateRoundState = {
+  error?: string;
+  fields?: Record<string, string>;
+  values?: { label?: string; repeats?: string; family?: string; model?: string };
+  /** Set on success so the client can navigate. */
+  roundId?: string;
+};
+
+export async function createRound(
+  _prev: CreateRoundState,
+  formData: FormData,
+): Promise<CreateRoundState> {
+  const slug = String(formData.get("slug") ?? "").trim();
+  const label = String(formData.get("label") ?? "").trim();
+  const repeatsRaw = String(formData.get("repeats") ?? "3").trim();
+  const family = String(formData.get("family") ?? "").trim();
+  const model = String(formData.get("model") ?? "").trim();
+  const values = { label, repeats: repeatsRaw, family, model };
+
+  if (!slug) {
+    return { error: "Missing project.", values };
+  }
+
+  const repeats = Number(repeatsRaw);
+  const body: Record<string, unknown> = {
+    caller: { family, ...(model ? { model } : {}) },
+  };
+  if (label) body.label = label;
+  if (Number.isFinite(repeats)) body.repeats = repeats;
+
+  const res = await apiPost<Round>(
+    `/v1/projects/${encodeURIComponent(slug)}/rounds`,
+    body,
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        error: res.error || "Could not start round.",
+        fields: res.fields,
+        values,
+      };
+    }
+    if (res.status === 403) {
+      return { error: "You need write access to start a round.", values };
+    }
+    return { error: res.error || "Could not start round.", values };
+  }
+  return { roundId: res.data.id, values };
+}
+
+export type RoundActionResult =
+  | { ok: true; round: Round }
+  | { ok: false; error: string; status?: number };
+
+export type RetryRunResult =
+  | { ok: true; run: RunSummary }
+  | { ok: false; error: string; status?: number };
+
+export async function cancelRound(slug: string, roundId: string): Promise<RoundActionResult> {
+  const res = await apiPost<Round>(
+    `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}/cancel`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to cancel a round.", status: 403 };
+    }
+    return { ok: false, error: res.error || "Could not cancel round.", status: res.status };
+  }
+  return { ok: true, round: res.data };
+}
+
+export async function retryRun(slug: string, runId: string): Promise<RetryRunResult> {
+  const res = await apiPost<RunSummary>(
+    `/v1/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/retry`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to retry a run.", status: 403 };
+    }
+    if (res.status === 409) {
+      return { ok: false, error: res.error || "This run can’t be retried.", status: 409 };
+    }
+    return { ok: false, error: res.error || "Could not retry run.", status: res.status };
+  }
+  return { ok: true, run: res.data };
 }

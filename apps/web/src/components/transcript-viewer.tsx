@@ -1,6 +1,7 @@
 "use client";
 
 import { PersonaFace } from "@humbug/faces";
+import { StatusPill } from "@/components/status-pill";
 import type { RunView, Score, ScoreVerdict, ValidatorId } from "@/lib/run-types";
 
 const VALIDATOR_LABEL: Record<ValidatorId, string> = {
@@ -8,14 +9,6 @@ const VALIDATOR_LABEL: Record<ValidatorId, string> = {
   only_asked: "Only asked",
   same_actions: "Same actions",
   plain_language: "Plain language",
-};
-
-const STATUS_LABEL: Record<string, string> = {
-  queued: "Queued",
-  running: "Running",
-  done: "Done",
-  failed: "Failed",
-  cancelled: "Cancelled",
 };
 
 export function TranscriptViewer({ view }: { view: RunView }) {
@@ -143,22 +136,6 @@ function verdictClass(verdict: ScoreVerdict): string {
   if (verdict === "FAIL") return "text-fail";
   if (verdict === "DIFFERENT") return "text-warn";
   return "text-ink";
-}
-
-function StatusPill({ status }: { status: string }) {
-  const tone =
-    status === "done"
-      ? "text-pass"
-      : status === "failed"
-        ? "text-fail"
-        : status === "running"
-          ? "text-warn"
-          : "text-ink-2";
-  return (
-    <span className={`rounded-control bg-paper-sunk px-2 py-0.5 text-[12px] font-medium ${tone}`}>
-      {STATUS_LABEL[status] ?? status}
-    </span>
-  );
 }
 
 function TurnMeta({ at, latencyMs }: { at: string; latencyMs?: number }) {

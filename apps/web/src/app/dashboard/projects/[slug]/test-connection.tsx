@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { checkConnection, type CheckConnectionState } from "./actions";
-import type { CheckStep } from "@/lib/api";
+import type { CheckStep } from "@/lib/api-types";
 
 const initial: CheckConnectionState = {};
 
