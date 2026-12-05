@@ -1,7 +1,8 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { adapterLabel, apiGet, type Project } from "@/lib/api";
+import { adapterLabel, apiGet, type Me, type Project } from "@/lib/api";
+import { TestConnection } from "./test-connection";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -15,23 +16,28 @@ export default function ProjectPage({ params }: PageProps) {
 
 async function ProjectBody({ params }: PageProps) {
   const { slug } = await params;
-  const res = await apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`);
+  const [projectRes, meRes] = await Promise.all([
+    apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
+    apiGet<Me>("/v1/me"),
+  ]);
 
-  if (!res.ok) {
-    if (res.status === 404) notFound();
+  if (!projectRes.ok) {
+    if (projectRes.status === 404) notFound();
     return (
       <>
         <BackLink />
         <p className="mt-6 text-ink-2">
-          Couldn’t load this project{res.status ? ` (${res.status})` : ""}.
+          Couldn’t load this project{projectRes.status ? ` (${projectRes.status})` : ""}.
         </p>
-        <p className="mt-2 text-sm text-fail">{res.error}</p>
+        <p className="mt-2 text-sm text-fail">{projectRes.error}</p>
       </>
     );
   }
 
-  const project = res.data;
+  const project = projectRes.data;
   const cfg = project.bot_config;
+  const role = meRes.ok ? meRes.data.workspace?.role : undefined;
+  const canWrite = role === "owner" || role === "admin" || role === "member";
 
   return (
     <>
@@ -40,11 +46,11 @@ async function ProjectBody({ params }: PageProps) {
       <p className="mt-2 text-sm text-ink-2">
         <span className="font-mono text-ink-3">{project.slug}</span>
         <span className="text-ink-3"> · </span>
-        Read-only for now
+        Settings
       </p>
 
       <section className="mt-10 max-w-xl rounded-card border border-line bg-card p-5 shadow-hairline">
-        <h2 className="text-[15px] font-medium text-ink">Settings</h2>
+        <h2 className="text-[15px] font-medium text-ink">Bot</h2>
         <dl className="mt-4 space-y-2.5 text-sm">
           <Row label="Adapter" value={adapterLabel(cfg)} />
           {cfg.type === "http" || cfg.type === "chat_completions" ? (
@@ -57,6 +63,8 @@ async function ProjectBody({ params }: PageProps) {
           <Row label="Updated" value={formatDate(project.updated_at)} />
         </dl>
       </section>
+
+      <TestConnection slug={project.slug} canWrite={canWrite} />
     </>
   );
 }

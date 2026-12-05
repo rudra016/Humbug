@@ -88,6 +88,24 @@ export type Project = {
 
 export type ProjectList = { projects: Project[] };
 
+/** POST /v1/projects/{slug}/check — from packages/core/bot.CheckResult. */
+export type CheckStep = {
+  event: "start" | "say" | "end" | string;
+  status: number;
+  latency_ms: number;
+  reply: string;
+  ended?: string;
+  notes?: string[];
+  error?: string;
+  raw?: string;
+};
+
+export type CheckResult = {
+  ok: boolean;
+  problem?: string;
+  steps: CheckStep[];
+};
+
 export function adapterLabel(config: BotConfig | null | undefined): string {
   if (!config?.type) return "unknown";
   if (config.type === "http") return "HTTP";
