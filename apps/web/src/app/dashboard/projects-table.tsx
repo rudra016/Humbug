@@ -40,11 +40,16 @@ export function ProjectsTable({
         </thead>
         <tbody>
           {projects.map((p) => (
-            <tr key={p.id} className="border-t border-line/70 hover:bg-paper-sunk/60">
+            // The name link stretches over the whole row, so a click anywhere opens
+            // the project; the actions cell sits above that layer.
+            <tr
+              key={p.id}
+              className="relative border-t border-line/70 hover:bg-paper-sunk/60"
+            >
               <td className="px-4 py-2.5">
                 <Link
                   href={`/dashboard/projects/${p.slug}`}
-                  className="font-medium text-ink underline-offset-2 hover:underline"
+                  className="font-medium text-ink underline-offset-2 after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:rounded-control focus-visible:after:ring-2 focus-visible:after:ring-accent/40"
                 >
                   {p.name}
                 </Link>
@@ -52,7 +57,7 @@ export function ProjectsTable({
               <td className="px-4 py-2.5 text-ink-2">{adapterLabel(p.bot_config)}</td>
               <td className="px-4 py-2.5 tabular-nums text-ink-2">{formatDate(p.created_at)}</td>
               {showActions ? (
-                <td className="px-4 py-2.5">
+                <td className="relative z-10 px-4 py-2.5">
                   <ProjectRowActions
                     project={p}
                     canWrite={canWrite}
