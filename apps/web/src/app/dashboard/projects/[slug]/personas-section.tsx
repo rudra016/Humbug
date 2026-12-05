@@ -93,7 +93,9 @@ export function PersonasSection({
         list.some((p) => (baseline.get(p.id) ?? 0) < p.current_version),
       );
       setStatus(null);
+      // Close before remount so the dialog backdrop is not left behind.
       setRewriteOpen(false);
+      rewriteRef.current?.close();
       if (!polled.ok) {
         setError(polled.error || "Queued, but couldn’t refresh the list.");
         return;
@@ -176,11 +178,13 @@ export function PersonasSection({
         <div className="mt-5 flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={() => setRewriteOpen(false)}
-            disabled={pending}
-            className="rounded-control px-3.5 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink disabled:opacity-60"
+            onClick={() => {
+              setRewriteOpen(false);
+              rewriteRef.current?.close();
+            }}
+            className="rounded-control px-3.5 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink"
           >
-            Cancel
+            {pending ? "Close" : "Cancel"}
           </button>
           <button
             type="button"

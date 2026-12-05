@@ -2,13 +2,12 @@
 
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { PersonaFace, type PersonaId } from "@humbug/faces";
-import type { LibraryPreset } from "@/lib/persona-types";
+import type { LibraryPreset, Persona } from "@/lib/persona-types";
 import {
   addLibraryPersonas,
   listPersonaLibrary,
   pollProjectPersonas,
 } from "./actions";
-import type { Persona } from "@/lib/persona-types";
 
 export function PersonaLibraryModal({
   slug,
@@ -26,6 +25,7 @@ export function PersonaLibraryModal({
 }) {
   const [open, setOpen] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const [presets, setPresets] = useState<LibraryPreset[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
@@ -35,6 +35,25 @@ export function PersonaLibraryModal({
   const [status, setStatus] = useState<string | null>(null);
 
   const used = new Set(projectFaces);
+
+  function resetLocal() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setSelected(new Set());
+    setFields(null);
+    setError(null);
+    setStatus(null);
+    setLoadError(null);
+    setPresets(null);
+  }
+
+  function close() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setOpen(false);
+    const el = dialogRef.current;
+    if (el?.open) el.close();
+  }
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -47,6 +66,8 @@ export function PersonaLibraryModal({
     const el = dialogRef.current;
     if (!el) return;
     function onClose() {
+      abortRef.current?.abort();
+      abortRef.current = null;
       setOpen(false);
       setSelected(new Set());
       setFields(null);
@@ -89,11 +110,14 @@ export function PersonaLibraryModal({
   function add() {
     if (!canWrite || pending || selected.size === 0) return;
     const faces = [...selected].sort((a, b) => a - b);
+    const abort = new AbortController();
+    abortRef.current = abort;
     startTransition(async () => {
       setFields(null);
       setError(null);
       setStatus("Queuing…");
       const res = await addLibraryPersonas(slug, faces);
+      if (abort.signal.aborted) return;
       if (!res.ok) {
         setStatus(null);
         setFields(res.fields ?? null);
@@ -102,16 +126,22 @@ export function PersonaLibraryModal({
       }
       setStatus("Writing briefs from the profile…");
       const want = new Set(faces);
-      const polled = await pollProjectPersonas(slug, (list) =>
-        [...want].every((f) => list.some((p) => Number(p.face) === f)),
+      const polled = await pollProjectPersonas(
+        slug,
+        (list) => [...want].every((f) => list.some((p) => Number(p.face) === f)),
+        { signal: abort.signal },
       );
+      if (abort.signal.aborted) return;
       setStatus(null);
       if (!polled.ok) {
         setError(polled.error || "Queued, but couldn’t refresh the list.");
         return;
       }
+      // Close before parent remounts PersonasSection (key change), or the
+      // dialog backdrop is left stuck on the page.
+      close();
+      resetLocal();
       onAdded(polled.personas);
-      setOpen(false);
     });
   }
 
@@ -121,9 +151,9 @@ export function PersonaLibraryModal({
 
       <dialog
         ref={dialogRef}
-        className="fixed left-1/2 top-1/2 m-0 flex max-h-[min(90vh,44rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
+        className="fixed left-1/2 top-1/2 z-50 m-0 max-h-[min(90vh,44rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-card border border-line bg-card p-0 text-ink shadow-hairline open:flex backdrop:bg-ink/20"
         onClick={(e) => {
-          if (e.target === dialogRef.current) setOpen(false);
+          if (e.target === dialogRef.current) close();
         }}
       >
         <div className="shrink-0 border-b border-line px-5 py-4">
@@ -215,11 +245,10 @@ export function PersonaLibraryModal({
           <div className="flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setOpen(false)}
-              disabled={pending}
-              className="rounded-control px-3.5 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink disabled:opacity-60"
+              onClick={close}
+              className="rounded-control px-3.5 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink"
             >
-              Cancel
+              {pending ? "Close" : "Cancel"}
             </button>
             <button
               type="button"
