@@ -3,11 +3,8 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { PersonaFace, type PersonaId } from "@humbug/faces";
 import type { LibraryPreset, Persona } from "@/lib/persona-types";
-import {
-  addLibraryPersonas,
-  listPersonaLibrary,
-  pollProjectPersonas,
-} from "./actions";
+import { addLibraryPersonas, listPersonaLibrary } from "./actions";
+import { pollProjectPersonas } from "./poll-personas";
 
 export function PersonaLibraryModal({
   slug,

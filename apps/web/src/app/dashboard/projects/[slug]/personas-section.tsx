@@ -6,10 +6,10 @@ import type { Persona } from "@/lib/persona-types";
 import {
   addStarterPersonas,
   patchPersona,
-  pollProjectPersonas,
   rewriteLibraryPersonas,
 } from "./actions";
 import { PersonaLibraryModal } from "./persona-library-modal";
+import { pollProjectPersonas } from "./poll-personas";
 
 export function PersonasSection({
   slug,
