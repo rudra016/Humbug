@@ -69,8 +69,10 @@ func (f *fakeJudge) Complete(ctx context.Context, msgs []llm.Message, opts llm.O
 	f.inputs = append(f.inputs, msgs[0].Content)
 	f.mu.Unlock()
 	props := opts.Schema["properties"].(map[string]any)
-	v, answer := "plain_language", `{"findings":[],"reason":"Plain words.","verdict":"PASS"}`
+	v, answer := "recovery", `{"findings":[],"moments_stuck":[],"reason":"The user never got stuck."}`
 	switch {
+	case props["needs"] != nil:
+		v, answer = "resolved", `{"findings":[],"needs":[{"need":"an answer","outcome":"met"}],"reason":"The user got an answer."}`
 	case props["score"] != nil:
 		v, answer = "understanding", `{"findings":[{"turn":1,"quote":"You said","note":"Echoed instead of helping.","severity":"medium"}],"reason":"The bot only echoed.","score":3}`
 	case props["actions_by_run"] != nil:
@@ -314,7 +316,7 @@ func TestConverseWorkerRunsARun(t *testing.T) {
 	}
 	e.score(jobs[0])
 	scores, errs := e.scores()
-	if len(scores) != 3 || len(errs) != 0 {
+	if len(scores) != 4 || len(errs) != 0 {
 		t.Fatalf("scores = %+v, errors %v", scores, errs)
 	}
 	got := map[string]scoreRowT{}
@@ -326,6 +328,12 @@ func TestConverseWorkerRunsARun(t *testing.T) {
 	}
 	if u := got["understanding"]; u.value == nil || *u.value != 3 || u.verdict != nil || !strings.Contains(u.evidence, `"turn": 1`) {
 		t.Errorf("understanding = %+v value %v", u, u.value)
+	}
+	if r := got["resolved"]; r.verdict == nil || *r.verdict != "RESOLVED" || !strings.Contains(r.evidence, `"outcome": "met"`) {
+		t.Errorf("resolved = %+v", r)
+	}
+	if rc := got["recovery"]; rc.verdict == nil || *rc.verdict != "PASS" || !strings.Contains(rc.evidence, `"stuck": []`) {
+		t.Errorf("recovery = %+v", rc)
 	}
 	if oa := got["only_asked"]; oa.verdict == nil || *oa.verdict != "PASS" || oa.value != nil || !strings.Contains(oa.evidence, `"actions": []`) {
 		t.Errorf("only_asked = %+v", oa)
@@ -350,11 +358,11 @@ func TestRoundWithoutValidatorSkipsScoring(t *testing.T) {
 func TestScoreWorkerRecordsValidatorErrors(t *testing.T) {
 	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
 	e := newWorkerEnv(t, srv.URL, "hi")
-	e.judge.fail = map[string]error{"plain_language": llm.ErrRefused}
+	e.judge.fail = map[string]error{"recovery": llm.ErrRefused}
 	e.work()
 	e.score(e.queuedScoreJobs()[0])
 	scores, errs := e.scores()
-	if len(scores) != 2 || len(errs) != 1 || !strings.HasPrefix(errs[0], "plain_language: plain_language: llm: model refused") {
+	if len(scores) != 3 || len(errs) != 1 || !strings.HasPrefix(errs[0], "recovery: recovery: llm: model refused") {
 		t.Fatalf("scores %d, errors %q", len(scores), errs)
 	}
 	if _, status := e.state(); status != "done" {
@@ -371,7 +379,7 @@ func TestScoreWorkerWithoutValidatorKey(t *testing.T) {
 	}
 	e.score(e.queuedScoreJobs()[0])
 	scores, errs := e.scores()
-	if len(scores) != 0 || len(errs) != 3 || !strings.Contains(errs[0], "no anthropic key") {
+	if len(scores) != 0 || len(errs) != 4 || !strings.Contains(errs[0], "no anthropic key") {
 		t.Fatalf("scores %d, errors %q", len(scores), errs)
 	}
 	if e.judge.calls.Load() != 0 {
@@ -401,7 +409,7 @@ func TestScoreWorkerDiscardsStaleJob(t *testing.T) {
 	fresh := stale
 	fresh.Gen = 1
 	e.score(fresh)
-	if scores, _ := e.scores(); len(scores) != 3 {
+	if scores, _ := e.scores(); len(scores) != 4 {
 		t.Errorf("fresh job stored %d scores", len(scores))
 	}
 	if _, status := e.state(); status != "done" {
@@ -427,8 +435,8 @@ func TestScoreWorkerSameActions(t *testing.T) {
 	}
 	e.score(ScoreArgs{RoundID: e.round.String(), PersonaID: e.persona.String()})
 	scores, errs := e.scores()
-	if len(scores) != 7 || len(errs) != 0 {
-		t.Fatalf("scores %d (want 2x3 + same_actions), errors %v", len(scores), errs)
+	if len(scores) != 9 || len(errs) != 0 {
+		t.Fatalf("scores %d (want 2x4 + same_actions), errors %v", len(scores), errs)
 	}
 	var last scoreRowT
 	for _, sc := range scores {
@@ -661,7 +669,7 @@ func TestWorkersUsePlatformKeysByPlan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if scores, errs := e.scores(); len(scores) != 3 || len(errs) != 0 {
+	if scores, errs := e.scores(); len(scores) != 4 || len(errs) != 0 {
 		t.Fatalf("scores %d, errors %v", len(scores), errs)
 	}
 
@@ -682,7 +690,7 @@ func TestWorkersUsePlatformKeysByPlan(t *testing.T) {
 		}
 		got = append(got, r)
 	}
-	if len(got) != 2 || got[0] != (row{"caller", "platform", "openai", 2, 110}) || got[1].role != "validator" || got[1].source != "platform" || got[1].calls != 3 {
+	if len(got) != 2 || got[0] != (row{"caller", "platform", "openai", 2, 110}) || got[1].role != "validator" || got[1].source != "platform" || got[1].calls != 4 {
 		t.Fatalf("usage = %+v", got)
 	}
 

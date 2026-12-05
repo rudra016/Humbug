@@ -164,6 +164,15 @@ func TestRunFullConversation(t *testing.T) {
 	if strings.Contains(sys, "Expected") || strings.Contains(sys, "balance 42.10") {
 		t.Error("validators-only text reached the caller")
 	}
+	if strings.Contains(sys, "Words you don't know") {
+		t.Error("a persona without unknown terms got the unknown-words section")
+	}
+	withTerms := ParsePersona(walter, "")
+	withTerms.UnknownTerms = []string{"portal", " ", "verification code"}
+	if sys := systemPrompt(withTerms, Setup{}); !strings.Contains(sys, "You don't know what these mean: portal, verification code.") ||
+		!strings.Contains(sys, "you don't need to ask") {
+		t.Errorf("unknown words missing from the caller prompt:\n%s", sys)
+	}
 
 	// {{caller}} came from the persona's "Caller id:", and end was sent.
 	got := *bodies

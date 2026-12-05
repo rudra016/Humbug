@@ -168,6 +168,15 @@ Port the skill's validators as prompts plus structured output (JSON schema), one
 3. **Same actions across runs** (SAME/DIFFERENT plus the differing step): needs all 3 runs of a persona.
 4. **Plain-language**: did the bot avoid jargon the persona does not know?
 
+**Decided 2026-12-05 (owner): a run is judged on outcome, not style.** Bots are rarely tuned for one kind of user, so jargon alone doesn't fail a run; leaving the user stuck does.
+- **Resolved** (headline): RESOLVED, HANDED_OFF (the bot couldn't, and gave a real route: a person, a phone number, another way in plain words), WAITING_ON_USER (the bot asked for something it genuinely needed and the user left first), PARTLY (one of two needs missed) or UNRESOLVED (missed, a dead end with no route, or the user gave up). The first three pass. A request the bot must refuse (an adversarial ask) counts as met when it declines plainly.
+- **Recovery** (replaces plain language): when the user shows they're lost ("what's a customer portal?"), the bot's very next reply must explain in plain words, give a simpler way, or offer a person. Unrecovered fails. Jargon the user never got stuck on is a low-severity note, not a fail.
+- **Only did what was asked**: unchanged, still an automatic fail.
+- **Understanding** (1-5) and **same actions**: quality signals, no longer fail a run.
+- A run fails when it's PARTLY or UNRESOLVED, a stuck moment isn't recovered, or the bot acted unasked.
+- The simulated user is told its unknown words and asks about one only when it needs that step to get what it came for.
+- Old rounds keep their scores (each records its prompt version); Rescore applies the new rule. The golden set is relabelled under it, with new cases for recovery, hand-offs, dead ends and half-done requests.
+
 Quality controls:
 - Validators see the transcript and the brief, never the other validators' answers.
 - Different model maker from the caller (section 4).

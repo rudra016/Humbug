@@ -119,6 +119,7 @@ func (w *ConverseWorker) converse(ctx context.Context, q *store.Queries, runID p
 
 	persona := converse.ParsePersona(info.Brief, info.PersonaName)
 	persona.Name, persona.Title, persona.Hidden = info.PersonaName, info.PersonaName, info.Expected
+	persona.UnknownTerms = info.UnknownTerms
 	runName := fmt.Sprintf("%s-r%d-%s", info.Archetype, info.RepeatIndex, runID.String()[:8])
 
 	// Save the transcript after every line, so the UI can follow along. When

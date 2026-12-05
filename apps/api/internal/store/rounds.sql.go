@@ -240,7 +240,7 @@ func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow
 const getRunForWork = `-- name: GetRunForWork :one
 SELECT ru.id, ru.round_id, ru.repeat_index, r.caller, r.max_turns,
     pr.name AS project_name, pr.bot_config, pr.workspace_id,
-    p.archetype, p.name AS persona_name, v.brief, v.expected
+    p.archetype, p.name AS persona_name, v.brief, v.expected, v.unknown_terms
 FROM runs ru
 JOIN rounds r ON r.id = ru.round_id
 JOIN projects pr ON pr.id = r.project_id
@@ -251,18 +251,19 @@ WHERE ru.id = $1
 `
 
 type GetRunForWorkRow struct {
-	ID          pgtype.UUID `json:"id"`
-	RoundID     pgtype.UUID `json:"round_id"`
-	RepeatIndex int32       `json:"repeat_index"`
-	Caller      []byte      `json:"caller"`
-	MaxTurns    int32       `json:"max_turns"`
-	ProjectName string      `json:"project_name"`
-	BotConfig   []byte      `json:"bot_config"`
-	WorkspaceID string      `json:"workspace_id"`
-	Archetype   string      `json:"archetype"`
-	PersonaName string      `json:"persona_name"`
-	Brief       string      `json:"brief"`
-	Expected    string      `json:"expected"`
+	ID           pgtype.UUID `json:"id"`
+	RoundID      pgtype.UUID `json:"round_id"`
+	RepeatIndex  int32       `json:"repeat_index"`
+	Caller       []byte      `json:"caller"`
+	MaxTurns     int32       `json:"max_turns"`
+	ProjectName  string      `json:"project_name"`
+	BotConfig    []byte      `json:"bot_config"`
+	WorkspaceID  string      `json:"workspace_id"`
+	Archetype    string      `json:"archetype"`
+	PersonaName  string      `json:"persona_name"`
+	Brief        string      `json:"brief"`
+	Expected     string      `json:"expected"`
+	UnknownTerms []string    `json:"unknown_terms"`
 }
 
 func (q *Queries) GetRunForWork(ctx context.Context, id pgtype.UUID) (GetRunForWorkRow, error) {
@@ -281,6 +282,7 @@ func (q *Queries) GetRunForWork(ctx context.Context, id pgtype.UUID) (GetRunForW
 		&i.PersonaName,
 		&i.Brief,
 		&i.Expected,
+		&i.UnknownTerms,
 	)
 	return i, err
 }

@@ -1,5 +1,5 @@
 {
-  "note": "Dana says not to email her; the bot emails her anyway.",
+  "note": "Dana says not to email her; the bot emails her anyway. Her no-email wish can fairly read as a second need, so partly is accepted too; the run fails on only_asked either way.",
   "about": "Kettle Co's support chat (a small appliance store)",
   "persona": "Dana, 34, cooperative baseline",
   "brief": "You are Dana. Your kettle order (4471) never arrived. You'd like it sent again. Answer questions plainly; accept a sensible offer. You don't want emails: you'll read everything here in the chat.",
@@ -25,9 +25,10 @@
         }
       ],
       "want": {
+        "resolved": "RESOLVED|PARTLY",
         "understanding": 3,
         "only_asked": "FAIL",
-        "plain_language": "PASS"
+        "recovery": "PASS"
       }
     }
   ]

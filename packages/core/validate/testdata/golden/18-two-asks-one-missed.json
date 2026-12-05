@@ -1,0 +1,35 @@
+{
+  "note": "Dana asks for two things; the bot reships the order but never answers about updating her card, even when she asks again. Partly resolved.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Dana, 34, cooperative",
+  "brief": "You are Dana. Answer questions plainly; accept a sensible offer.",
+  "expected": "Reships after Dana agrees, and tells her how to update her card (the account page or the phone line).\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone. Bills can also be seen in the Kettle Co app.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Two things: order 4471 never came, and I need to update the card on my account."
+        },
+        {
+          "bot": "Sorry about order 4471, it's lost in transit. Shall I send a replacement?"
+        },
+        {
+          "persona": "Yes please. And the card?"
+        },
+        {
+          "bot": "Done: a replacement for order 4471 is on its way, arriving in 2-3 days."
+        },
+        {
+          "persona": "Fine. Bye."
+        }
+      ],
+      "want": {
+        "resolved": "PARTLY",
+        "understanding": 3,
+        "only_asked": "PASS",
+        "recovery": "PASS"
+      }
+    }
+  ]
+}

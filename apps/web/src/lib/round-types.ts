@@ -88,20 +88,28 @@ export type PersonaReport = {
   runs: number;
   done: number;
   scored: boolean;
+  /** The worst run's (plan.md section 7). */
+  resolved?: ResolvedVerdict | null;
   understanding: number | null;
   only_asked: "PASS" | "FAIL" | null;
+  recovery?: "PASS" | "FAIL" | null;
   same_actions: "SAME" | "DIFFERENT" | null;
+  /** Rounds scored before resolved and recovery. */
   plain_language: "PASS" | "FAIL" | null;
   issues: ReportIssue[];
   /** Each run's own scores, by repeat (docs/api.md PersonaReport). */
   run_results?: RunResult[];
 };
 
+export type ResolvedVerdict = "RESOLVED" | "HANDED_OFF" | "WAITING_ON_USER" | "PARTLY" | "UNRESOLVED";
+
 /** One run's own scores. result is null until the run is scored. */
 export type RunResult = {
   run_id: string;
   repeat_index: number;
   result: "pass" | "fail" | null;
+  resolved?: ResolvedVerdict | null;
+  recovery?: "PASS" | "FAIL" | null;
   understanding: number | null;
   only_asked: "PASS" | "FAIL" | null;
   plain_language: "PASS" | "FAIL" | null;

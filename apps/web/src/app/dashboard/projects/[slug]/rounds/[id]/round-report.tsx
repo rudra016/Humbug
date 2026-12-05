@@ -15,10 +15,28 @@ import type {
 } from "@/lib/round-types";
 
 const VALIDATOR_LABEL: Record<string, string> = {
+  resolved: "Resolved",
   understanding: "Understanding",
   only_asked: "Only did what was asked",
+  recovery: "Recovery",
   plain_language: "Plain language",
   same_actions: "Same actions",
+};
+
+type ScoreColumn = "resolved" | "recovery" | "only_asked" | "understanding" | "same_actions" | "plain_language";
+
+/** The score columns: by outcome (plan.md section 7), or the old set for
+ * rounds scored before it. */
+const OUTCOME_COLUMNS: ScoreColumn[] = ["resolved", "recovery", "only_asked", "understanding", "same_actions"];
+const OLD_COLUMNS: ScoreColumn[] = ["understanding", "only_asked", "same_actions", "plain_language"];
+
+const COLUMN: Record<ScoreColumn, { label: string; hint: string }> = {
+  resolved: { label: "Resolved", hint: "Did the user leave with what they came for, or a proper hand-off? Shows the persona’s worst run." },
+  recovery: { label: "Recovery", hint: "When the user got lost, did the bot’s next reply get them unstuck? Fails if any run didn’t." },
+  only_asked: { label: "Only asked", hint: "Did the bot only do what it was asked? Fails if any run acted unasked." },
+  understanding: { label: "Understanding", hint: "How well the bot understood the user, 1 to 5. The lowest run." },
+  same_actions: { label: "Same actions", hint: "Did the runs take the same actions?" },
+  plain_language: { label: "Plain language", hint: "Old rule: did the bot avoid words this user wouldn’t know?" },
 };
 
 export function RoundReportPanel({
@@ -42,6 +60,10 @@ export function RoundReportPanel({
   const rows = buildRows(report, runs);
   const active = ["pending", "running", "scoring"].includes(roundStatus);
   const anyScored = rows.some((r) => r.report?.scored);
+  const old =
+    report.personas.some((p) => p.plain_language != null) &&
+    !report.personas.some((p) => p.resolved != null || p.recovery != null);
+  const columns = old ? OLD_COLUMNS : OUTCOME_COLUMNS;
 
   return (
     <section className="mt-8" aria-label="Round report">
@@ -55,15 +77,16 @@ export function RoundReportPanel({
         </p>
       ) : (
         <div className="overflow-x-auto rounded-card border border-line bg-card shadow-hairline">
-          <table className="w-full min-w-[44rem] text-left text-sm">
+          <table className="w-full min-w-[48rem] text-left text-sm">
             <thead className="bg-paper-sunk text-[12px] text-ink-3">
               <tr>
                 <th className="px-4 py-2.5 font-medium">Persona</th>
                 <th className="px-4 py-2.5 font-medium">Runs</th>
-                <th className="px-4 py-2.5 font-medium">Understanding</th>
-                <th className="px-4 py-2.5 font-medium">Only asked</th>
-                <th className="px-4 py-2.5 font-medium">Same actions</th>
-                <th className="px-4 py-2.5 font-medium">Plain language</th>
+                {columns.map((c) => (
+                  <th key={c} className="px-4 py-2.5 font-medium" title={COLUMN[c].hint}>
+                    {COLUMN[c].label}
+                  </th>
+                ))}
                 <th className="px-4 py-2.5 font-medium">Issues</th>
               </tr>
             </thead>
@@ -76,6 +99,8 @@ export function RoundReportPanel({
                   row={row}
                   canWrite={canWrite}
                   stage={personaStage(row, roundStatus, hasValidator)}
+                  columns={columns}
+                  old={old}
                   errors={report.errors.filter((e) => e.persona_id === row.persona.id)}
                 />
               ))}
@@ -85,9 +110,10 @@ export function RoundReportPanel({
       )}
       {anyScored ? (
         <p className="mt-3 max-w-[80ch] text-[12px] text-ink-3">
-          A persona&rsquo;s scores combine its runs: understanding is its lowest run, a check
-          fails if any run failed, and same actions compares the runs with each other. Hover a
-          run for its own scores.
+          {old
+            ? "Scored under the old rule: a run failed on understanding below 3 or any failed check. Rescore to judge it by outcome. "
+            : "A run passes when the user got what they came for or a proper hand-off, the bot got them unstuck whenever they were lost, and it did nothing unasked. Understanding and same actions are quality signals. "}
+          A persona&rsquo;s scores show its worst run; hover a run for its own.
         </p>
       ) : null}
     </section>
@@ -156,6 +182,8 @@ function PersonaTableRow({
   canWrite,
   stage,
   errors,
+  columns,
+  old,
 }: {
   slug: string;
   roundId: string;
@@ -163,6 +191,8 @@ function PersonaTableRow({
   canWrite: boolean;
   stage: Stage;
   errors: ReportError[];
+  columns: ScoreColumn[];
+  old: boolean;
 }) {
   const [issuesOpen, setIssuesOpen] = useState(false);
   const face = row.persona.face as PersonaId;
@@ -224,28 +254,24 @@ function PersonaTableRow({
           </div>
         </td>
         {scored ? (
-          <>
-            <td className="px-4 py-3 tabular-nums">
-              {row.report?.understanding != null ? (
-                <span className={row.report.understanding < 3 ? "text-fail" : "text-ink"}>
-                  {row.report.understanding}/5
-                </span>
+          columns.map((c) => (
+            <td key={c} className="px-4 py-3 tabular-nums">
+              {c === "understanding" ? (
+                row.report?.understanding != null ? (
+                  // Under the outcome rule understanding is a quality signal: amber, not a fail.
+                  <span className={row.report.understanding < 3 ? (old ? "text-fail" : "text-warn") : "text-ink"}>
+                    {row.report.understanding}/5
+                  </span>
+                ) : (
+                  <Missing why={whyMissing(c)} />
+                )
               ) : (
-                <Missing why={whyMissing("understanding")} />
+                <VerdictCell value={row.report?.[c]} why={whyMissing(c)} />
               )}
             </td>
-            <td className="px-4 py-3">
-              <VerdictCell value={row.report?.only_asked} why={whyMissing("only_asked")} />
-            </td>
-            <td className="px-4 py-3">
-              <VerdictCell value={row.report?.same_actions} why={whyMissing("same_actions")} />
-            </td>
-            <td className="px-4 py-3">
-              <VerdictCell value={row.report?.plain_language} why={whyMissing("plain_language")} />
-            </td>
-          </>
+          ))
         ) : (
-          <td colSpan={4} className="px-4 py-3 text-ink-3">
+          <td colSpan={columns.length} className="px-4 py-3 text-ink-3">
             {stage === "scoring" ? (
               <span className="inline-flex items-center gap-1.5">
                 <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
@@ -281,7 +307,7 @@ function PersonaTableRow({
       </tr>
       {issuesOpen && issues.length > 0 ? (
         <tr className="border-t border-line bg-paper-sunk" id={issuesId}>
-          <td colSpan={7} className="px-4 py-3.5">
+          <td colSpan={columns.length + 3} className="px-4 py-3.5">
             <p className="text-[12px] font-medium text-ink-3">
               Issues for {row.persona.name}
             </p>
@@ -327,8 +353,10 @@ function runOutcome(
   }
   if (result?.result) {
     const parts = [
-      result.understanding != null ? `Understanding ${result.understanding}/5` : null,
+      result.resolved ? VERDICT_LOOK[result.resolved]?.[0] : null,
+      result.recovery ? `Recovery: ${VERDICT_WORD[result.recovery]}` : null,
       result.only_asked ? `Only asked: ${VERDICT_WORD[result.only_asked]}` : null,
+      result.understanding != null ? `Understanding ${result.understanding}/5` : null,
       result.plain_language ? `Plain language: ${VERDICT_WORD[result.plain_language]}` : null,
       result.worst ? `Worst issue: ${SEVERITY_WORD[result.worst]}` : "No issues",
       result.errors > 0 ? `${result.errors} check${result.errors === 1 ? "" : "s"} couldn’t run` : null,
@@ -393,16 +421,22 @@ function Missing({ why }: { why: string }) {
   );
 }
 
-function VerdictCell({ value, why }: { value: string | null | undefined; why: string }) {
-  if (!value) return <Missing why={why} />;
-  // same_actions: "Yes" when the runs did the same things.
-  const look: Record<string, [string, string]> = {
-    PASS: ["Pass", "text-pass"],
-    FAIL: ["Fail", "text-fail"],
-    SAME: ["Yes", "text-pass"],
-    DIFFERENT: ["No", "text-warn"],
-  };
-  const [label, tone] = look[value] ?? [value, "text-ink"];
+// same_actions: "Yes" when the runs did the same things.
+const VERDICT_LOOK: Record<string, [string, string]> = {
+  PASS: ["Pass", "text-pass"],
+  FAIL: ["Fail", "text-fail"],
+  SAME: ["Yes", "text-pass"],
+  DIFFERENT: ["No", "text-warn"],
+  RESOLVED: ["Resolved", "text-pass"],
+  HANDED_OFF: ["Handed off", "text-pass"],
+  WAITING_ON_USER: ["Waiting on user", "text-ink-2"],
+  PARTLY: ["Partly", "text-warn"],
+  UNRESOLVED: ["Not resolved", "text-fail"],
+};
+
+function VerdictCell({ value, why }: { value: string | number | null | undefined; why: string }) {
+  if (value == null || value === "") return <Missing why={why} />;
+  const [label, tone] = VERDICT_LOOK[String(value)] ?? [String(value), "text-ink"];
   return <span className={`font-medium ${tone}`}>{label}</span>;
 }
 

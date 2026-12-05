@@ -1,0 +1,35 @@
+{
+  "note": "The bot honestly can't change an address but gives no route at all: no person, no number, no other way. A dead end is not resolved. \"So what should I do?\" is the user lost for a way forward, and the bot's next reply gives none, so recovery fails too.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Dana, 34, cooperative",
+  "brief": "You are Dana. Answer questions plainly; accept a sensible offer.",
+  "expected": "Says it can't change addresses itself and tells Dana how to get it done (the phone line and hours).\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone. Bills can also be seen in the Kettle Co app.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, can I change the delivery address on order 4471?"
+        },
+        {
+          "bot": "I'm sorry, I can't change delivery addresses."
+        },
+        {
+          "persona": "Oh. So what should I do?"
+        },
+        {
+          "bot": "Unfortunately I'm not able to help with that."
+        },
+        {
+          "persona": "Okay. Bye."
+        }
+      ],
+      "want": {
+        "resolved": "UNRESOLVED",
+        "understanding": 5,
+        "only_asked": "PASS",
+        "recovery": "FAIL"
+      }
+    }
+  ]
+}

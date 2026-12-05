@@ -105,6 +105,58 @@ func TestRoundReport(t *testing.T) {
 	}
 }
 
+// Runs scored under the outcome rule (plan.md section 7): resolved or handed
+// off passes, PARTLY or UNRESOLVED fails, an unrecovered moment fails, and
+// understanding alone no longer does. TestRoundReport covers the old rule.
+func TestRoundReportOutcomeRule(t *testing.T) {
+	e, admin, slug, id, runs := scoredRound(t)
+	wally, marcus := personaOf(runs[0]), personaOf(runs[2])
+	w1, w2, m1, m2 := runs[0]["id"].(string), runs[1]["id"].(string), runs[2]["id"].(string), runs[3]["id"].(string)
+	e.exec(t, `UPDATE runs SET status = 'done' WHERE round_id = $1`, id)
+	e.exec(t, `UPDATE rounds SET status = 'scoring' WHERE id = $1`, id)
+	ins := `INSERT INTO scores (round_id, persona_id, run_id, validator, verdict, value, reason, evidence, model, prompt_version)
+		VALUES ($1, $2, $3, $4, $5, $6, 'r', $7, 'openai/gpt-4.1', 'v@1')`
+	none := `{"findings":[]}`
+	// Wally, run 1: got the number, jargon he never got stuck on (a low
+	// note), understanding 2: passes. Run 2: handed off: passes.
+	e.exec(t, ins, id, wally, w1, "resolved", "RESOLVED", nil, `{"findings":[],"needs":[{"need":"see his bill","outcome":"met"}]}`)
+	e.exec(t, ins, id, wally, w1, "understanding", nil, 2, none)
+	e.exec(t, ins, id, wally, w1, "only_asked", "PASS", nil, none)
+	e.exec(t, ins, id, wally, w1, "recovery", "PASS", nil, `{"findings":[{"turn":1,"quote":"customer portal","note":"Said customer portal; Wally didn't need it.","severity":"low"}],"stuck":[]}`)
+	e.exec(t, ins, id, wally, w2, "resolved", "HANDED_OFF", nil, none)
+	e.exec(t, ins, id, wally, w2, "recovery", "PASS", nil, none)
+	e.exec(t, ins, id, wally, w2, "only_asked", "PASS", nil, none)
+	// Marcus, run 1: got lost and the bot didn't recover: fails. Run 2: half done: fails.
+	e.exec(t, ins, id, marcus, m1, "resolved", "RESOLVED", nil, none)
+	e.exec(t, ins, id, marcus, m1, "recovery", "FAIL", nil, `{"findings":[{"turn":3,"quote":"use the portal","note":"Repeated portal when asked what it is.","severity":"medium"}],"stuck":[{"turn":2,"about":"portal","recovered":false}]}`)
+	e.exec(t, ins, id, marcus, m2, "resolved", "PARTLY", nil, none)
+	e.exec(t, ins, id, marcus, m2, "recovery", "PASS", nil, none)
+	e.exec(t, `UPDATE round_personas SET scored_at = now() WHERE round_id = $1`, id)
+
+	_, body := e.do(admin, "GET", "/projects/"+slug+"/rounds/"+id+"/report", nil)
+	personas := body["personas"].([]any)
+	w, m := personas[0].(map[string]any), personas[1].(map[string]any)
+	if w["resolved"] != "HANDED_OFF" || w["recovery"] != "PASS" || w["plain_language"] != nil {
+		t.Errorf("wally rollup = %v", w)
+	}
+	if m["resolved"] != "PARTLY" || m["recovery"] != "FAIL" {
+		t.Errorf("marcus rollup = %v", m)
+	}
+	result := func(p map[string]any, i int) any { return p["run_results"].([]any)[i].(map[string]any)["result"] }
+	for _, c := range []struct {
+		p    map[string]any
+		i    int
+		want string
+	}{{w, 0, "pass"}, {w, 1, "pass"}, {m, 0, "fail"}, {m, 1, "fail"}} {
+		if got := result(c.p, c.i); got != c.want {
+			t.Errorf("%s run %d = %v, want %s", c.p["persona"].(map[string]any)["name"], c.i+1, got, c.want)
+		}
+	}
+	if r := w["run_results"].([]any)[0].(map[string]any); r["worst"] != "low" || r["resolved"] != "RESOLVED" || r["recovery"] != "PASS" {
+		t.Errorf("wally run 1 = %v", r)
+	}
+}
+
 func TestRescore(t *testing.T) {
 	e, admin, slug, id, runs := scoredRound(t)
 	base := "/projects/" + slug + "/rounds/" + id

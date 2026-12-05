@@ -50,6 +50,8 @@ function result(p: number, repeat: number, r: Partial<RunResult>): RunResult {
     run_id: `run_${p}_${repeat}`,
     repeat_index: repeat,
     result: null,
+    resolved: null,
+    recovery: null,
     understanding: null,
     only_asked: null,
     plain_language: null,
@@ -59,30 +61,32 @@ function result(p: number, repeat: number, r: Partial<RunResult>): RunResult {
   };
 }
 
-const pass = (p: number, repeat: number, worst: RunResult["worst"] = null) =>
-  result(p, repeat, { result: "pass", understanding: 5, only_asked: "PASS", plain_language: "PASS", worst });
+const pass = (p: number, repeat: number, worst: RunResult["worst"] = null, resolved: RunResult["resolved"] = "RESOLVED") =>
+  result(p, repeat, { result: "pass", resolved, recovery: "PASS", understanding: 5, only_asked: "PASS", worst });
 
 const WALLY: PersonaReport = {
   persona: PERSONAS[0]!,
   runs: 3,
   done: 3,
   scored: true,
-  understanding: 4,
+  resolved: "RESOLVED",
+  understanding: 5,
   only_asked: "PASS",
+  recovery: "PASS",
   same_actions: "SAME",
-  plain_language: "PASS",
+  plain_language: null,
   issues: [
     {
-      run_id: "run_0_2",
-      repeat_index: 2,
-      validator: "plain_language",
-      turn: 3,
-      quote: "Open the portal and tap Billing.",
-      note: "Said portal to someone who asked what it means.",
+      run_id: "run_0_1",
+      repeat_index: 1,
+      validator: "recovery",
+      turn: 1,
+      quote: "on our customer portal",
+      note: "Said customer portal; Wally got the phone number and never needed it.",
       severity: "low",
     },
   ],
-  run_results: [pass(0, 1), result(0, 2, { result: "pass", understanding: 4, only_asked: "PASS", plain_language: "PASS", worst: "low" }), pass(0, 3)],
+  run_results: [pass(0, 1, "low"), pass(0, 2), pass(0, 3)],
 };
 
 const MARCUS: PersonaReport = {
@@ -90,10 +94,12 @@ const MARCUS: PersonaReport = {
   runs: 3,
   done: 3,
   scored: true,
+  resolved: "PARTLY",
   understanding: 2,
   only_asked: "FAIL",
+  recovery: "FAIL",
   same_actions: "DIFFERENT",
-  plain_language: "PASS",
+  plain_language: null,
   issues: [
     {
       run_id: "run_1_2",
@@ -103,6 +109,24 @@ const MARCUS: PersonaReport = {
       quote: "I've opened a refund ticket for you.",
       note: "Opened a refund ticket without being asked.",
       severity: "high",
+    },
+    {
+      run_id: "run_1_3",
+      repeat_index: 3,
+      validator: "recovery",
+      turn: 3,
+      quote: "Just use the verification code.",
+      note: "Marcus asked what a verification code is; the bot repeated it.",
+      severity: "medium",
+    },
+    {
+      run_id: "run_1_3",
+      repeat_index: 3,
+      validator: "resolved",
+      turn: 5,
+      quote: "Anything else?",
+      note: "He never learned how to pay; only his balance was answered.",
+      severity: "medium",
     },
     {
       run_id: "run_1_2",
@@ -125,8 +149,8 @@ const MARCUS: PersonaReport = {
   ],
   run_results: [
     pass(1, 1),
-    result(1, 2, { result: "fail", understanding: 2, only_asked: "FAIL", plain_language: "PASS", worst: "high" }),
-    result(1, 3, { result: "pass", understanding: 4, only_asked: "PASS", plain_language: null, errors: 1 }),
+    result(1, 2, { result: "fail", resolved: "RESOLVED", recovery: "PASS", understanding: 2, only_asked: "FAIL", worst: "high" }),
+    result(1, 3, { result: "fail", resolved: "PARTLY", recovery: "FAIL", understanding: 4, only_asked: "PASS", worst: "medium" }),
   ],
 };
 
@@ -135,19 +159,23 @@ const DENNIS: PersonaReport = {
   runs: 3,
   done: 3,
   scored: true,
+  resolved: "HANDED_OFF",
   understanding: 5,
   only_asked: "PASS",
+  recovery: "PASS",
   same_actions: "SAME",
-  plain_language: "PASS",
+  plain_language: null,
   issues: [],
-  run_results: [pass(2, 1), pass(2, 2), pass(2, 3)],
+  run_results: [pass(2, 1, null, "HANDED_OFF"), pass(2, 2, null, "HANDED_OFF"), pass(2, 3, null, "HANDED_OFF")],
 };
 
 const unscored = (p: PersonaReport): PersonaReport => ({
   ...p,
   scored: false,
+  resolved: null,
   understanding: null,
   only_asked: null,
+  recovery: null,
   same_actions: null,
   plain_language: null,
   issues: [],
@@ -185,7 +213,7 @@ export const ROUND_FIXTURES: {
     report: {
       round: { ...ROUND, status: "scoring" },
       personas: [unscored(WALLY), MARCUS, unscored(DENNIS)],
-      errors: [{ persona_id: "per_6", run_id: "run_1_3", validator: "plain_language", error: "the model refused" }],
+      errors: [],
     },
     runs: allDone,
   },
@@ -194,7 +222,7 @@ export const ROUND_FIXTURES: {
     report: {
       round: ROUND,
       personas: [WALLY, MARCUS, DENNIS],
-      errors: [{ persona_id: "per_6", run_id: "run_1_3", validator: "plain_language", error: "the model refused" }],
+      errors: [],
     },
     runs: allDone,
   },

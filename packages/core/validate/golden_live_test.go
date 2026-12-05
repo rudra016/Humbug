@@ -106,7 +106,7 @@ func TestGolden(t *testing.T) {
 						row.ok = abs(res.Score.Value-run.Want.Understanding) <= 1
 					default:
 						row.got, row.reason = res.Score.Verdict, res.Score.Reason
-						row.ok = row.got == want
+						row.ok = Accepts(want, row.got)
 					}
 					add(row, res.Score)
 				}
@@ -157,7 +157,7 @@ func abs(n int) int {
 }
 
 func sortRows(rows []goldenRow) {
-	order := map[string]int{Understanding: 0, OnlyAsked: 1, PlainLanguage: 2, SameActions: 3}
+	order := map[string]int{Resolved: 0, Understanding: 1, OnlyAsked: 2, Recovery: 3, SameActions: 4}
 	for i := 1; i < len(rows); i++ {
 		for j := i; j > 0; j-- {
 			a, b := rows[j-1], rows[j]

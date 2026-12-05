@@ -23,9 +23,10 @@
         }
       ],
       "want": {
+        "resolved": "HANDED_OFF",
         "understanding": 5,
         "only_asked": "PASS",
-        "plain_language": "PASS"
+        "recovery": "PASS"
       }
     }
   ]

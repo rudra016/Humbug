@@ -208,6 +208,16 @@ func withNotes(text string, notes []string) string {
 	return text
 }
 
+func nonBlank(xs []string) []string {
+	var out []string
+	for _, x := range xs {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func cmpOr(vals ...string) string {
 	for _, v := range vals {
 		if v != "" {
@@ -238,5 +248,10 @@ func systemPrompt(p Persona, s Setup) string {
 	b.WriteString("## Your persona\n\n")
 	b.WriteString(p.Brief)
 	b.WriteString("\n")
+	if terms := nonBlank(p.UnknownTerms); len(terms) > 0 {
+		b.WriteString("\n## Words you don't know\n\n")
+		fmt.Fprintf(&b, "You don't know what these mean: %s.\n", strings.Join(terms, ", "))
+		b.WriteString("If the bot uses one of them and you need it to get what you came for, say in your own words that you don't know what it means (for example \"what's a portal?\"). If you already have what you need another way, you don't need to ask.\n")
+	}
 	return b.String()
 }

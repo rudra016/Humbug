@@ -162,16 +162,16 @@ func TestLiveRound(t *testing.T) {
 
 	_, report := e.do(admin, "GET", "/projects/"+slug+"/rounds/"+roundID+"/report", nil)
 	t.Logf("=== report: validator %v", report["round"].(map[string]any)["validator"])
-	t.Logf("%-8s %-13s %-10s %-12s %-14s", "persona", "understanding", "only asked", "same actions", "plain language")
+	t.Logf("%-8s %-15s %-13s %-10s %-9s %-12s", "persona", "resolved", "understanding", "only asked", "recovery", "same actions")
 	for _, item := range report["personas"].([]any) {
 		p := item.(map[string]any)
 		name := p["persona"].(map[string]any)["name"]
-		t.Logf("%-8v %-13v %-10v %-12v %-14v", name, p["understanding"], p["only_asked"], p["same_actions"], p["plain_language"])
+		t.Logf("%-8v %-15v %-13v %-10v %-9v %-12v", name, p["resolved"], p["understanding"], p["only_asked"], p["recovery"], p["same_actions"])
 		for _, is := range p["issues"].([]any) {
 			i := is.(map[string]any)
 			t.Logf("    [%v] r%v turn %v %v: %v", i["severity"], i["repeat_index"], i["turn"], i["validator"], i["note"])
 		}
-		if p["scored"] != true || p["understanding"] == nil || p["only_asked"] == nil || p["same_actions"] == nil || p["plain_language"] == nil {
+		if p["scored"] != true || p["understanding"] == nil || p["only_asked"] == nil || p["same_actions"] == nil || p["resolved"] == nil || p["recovery"] == nil {
 			t.Errorf("%v isn't fully scored: %v", name, p)
 		}
 	}

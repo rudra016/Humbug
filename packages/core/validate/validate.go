@@ -1,6 +1,6 @@
-// Package validate scores persona conversations: understanding, only did
-// what was asked and plain language per run, and same actions across a
-// persona's runs (docs/api.md, Scores). Each validator is one model call with
+// Package validate scores persona conversations: resolved, understanding,
+// only did what was asked and recovery per run, and same actions across a
+// persona's runs (docs/api.md, Scores; the pass rule is plan.md section 7). Each validator is one model call with
 // structured output, and sees only the case and the transcript, never another
 // validator's answer.
 package validate
@@ -18,14 +18,27 @@ import (
 )
 
 const (
+	Resolved      = "resolved"
 	Understanding = "understanding"
 	OnlyAsked     = "only_asked"
-	PlainLanguage = "plain_language"
+	Recovery      = "recovery"
 	SameActions   = "same_actions"
+	// PlainLanguage no longer runs (recovery replaced it); old rounds still
+	// have its scores.
+	PlainLanguage = "plain_language"
 )
 
 // PerRun are the validators that score each run on its own, in report order.
-var PerRun = []string{Understanding, OnlyAsked, PlainLanguage}
+var PerRun = []string{Resolved, Understanding, OnlyAsked, Recovery}
+
+// Resolved verdicts. RESOLVED, HANDED_OFF and WAITING_ON_USER pass.
+const (
+	VerdictResolved   = "RESOLVED"
+	VerdictHandedOff  = "HANDED_OFF"
+	VerdictWaiting    = "WAITING_ON_USER"
+	VerdictPartly     = "PARTLY"
+	VerdictUnresolved = "UNRESOLVED"
+)
 
 // Version is the prompt version a validator's scores are stored with.
 func Version(validator string) string { return versions[validator] }
@@ -67,6 +80,21 @@ type RunActions struct {
 	Actions     []string `json:"actions"`
 }
 
+// Need is one thing the user came for, and how it ended (resolved).
+type Need struct {
+	Need    string `json:"need"`
+	Outcome string `json:"outcome"` // met, handed_off, waiting_on_user or missed
+}
+
+// Stuck is a moment the user showed they were lost, and whether the bot's
+// next reply got them unstuck (recovery).
+type Stuck struct {
+	Turn      *int   `json:"turn,omitempty"` // the user's turn
+	About     string `json:"about"`
+	Quote     string `json:"quote,omitempty"` // the user's words that show it
+	Recovered bool   `json:"recovered"`
+}
+
 // Evidence is the score's evidence column (docs/api.md, Score.evidence).
 type Evidence struct {
 	Turn     *int         `json:"turn,omitempty"`
@@ -74,6 +102,8 @@ type Evidence struct {
 	Findings []Finding    `json:"findings"`
 	Actions  []string     `json:"actions,omitzero"` // only_asked; [] when the bot took none
 	Runs     []RunActions `json:"runs,omitempty"`
+	Needs    []Need       `json:"needs,omitempty"` // resolved
+	Stuck    []Stuck      `json:"stuck,omitzero"`  // recovery; [] when the user never got stuck
 }
 
 type Score struct {
@@ -138,6 +168,47 @@ type answer struct {
 		Note     string `json:"note"`
 		Severity string `json:"severity"`
 	} `json:"findings"`
+	Needs []struct {
+		Need    string `json:"need"`
+		Outcome string `json:"outcome"`
+	} `json:"needs"`
+	Moments []struct {
+		Turn      int    `json:"turn"`
+		About     string `json:"about"`
+		Recovered bool   `json:"recovered"`
+	} `json:"moments_stuck"`
+}
+
+// resolvedVerdict applies the owner's rule (plan.md section 7) to the needs.
+// Nothing met, routed or waiting is UNRESOLVED; some missed beside others is
+// PARTLY. With none missed: any waiting on the user is WAITING_ON_USER, else
+// any routed is HANDED_OFF, else RESOLVED.
+func resolvedVerdict(needs []Need) string {
+	met, routed, waiting, missed := 0, 0, 0, 0
+	for _, n := range needs {
+		switch n.Outcome {
+		case "met":
+			met++
+		case "handed_off":
+			routed++
+		case "waiting_on_user":
+			waiting++
+		default:
+			missed++
+		}
+	}
+	switch {
+	case met+routed+waiting == 0:
+		return VerdictUnresolved
+	case missed > 0:
+		return VerdictPartly
+	case waiting > 0:
+		return VerdictWaiting
+	case routed > 0:
+		return VerdictHandedOff
+	default:
+		return VerdictResolved
+	}
 }
 
 // One runs a single validator. Per-run validators take exactly one
@@ -213,6 +284,34 @@ func parse(m llm.Model, validator string, runs []Transcript, resp *llm.Response)
 	}
 
 	switch validator {
+	case Resolved:
+		for _, n := range a.Needs {
+			if need := strings.TrimSpace(n.Need); need != "" {
+				o := n.Outcome
+				if o != "met" && o != "handed_off" && o != "waiting_on_user" {
+					o = "missed"
+				}
+				s.Evidence.Needs = append(s.Evidence.Needs, Need{Need: need, Outcome: o})
+			}
+		}
+		if len(s.Evidence.Needs) == 0 {
+			return nil, badAnswer(validator, "lists no needs", resp.Text)
+		}
+		s.Verdict = resolvedVerdict(s.Evidence.Needs)
+	case Recovery:
+		s.Evidence.Stuck = []Stuck{}
+		s.Verdict = "PASS"
+		for _, m := range a.Moments {
+			st := Stuck{About: strings.TrimSpace(m.About), Recovered: m.Recovered}
+			if m.Turn >= 0 && m.Turn < len(runs[0].Turns) {
+				turn := m.Turn
+				st.Turn = &turn
+			}
+			s.Evidence.Stuck = append(s.Evidence.Stuck, st)
+			if !m.Recovered {
+				s.Verdict = "FAIL"
+			}
+		}
 	case Understanding:
 		if a.Score == nil || *a.Score < 1 || *a.Score > 5 {
 			return nil, badAnswer(validator, fmt.Sprintf("score %v is not 1 to 5", a.Score), resp.Text)

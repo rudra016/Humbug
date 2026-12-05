@@ -31,6 +31,10 @@ type Persona struct {
 	Brief string
 	// Hidden is the validators' part. Never send it to the caller.
 	Hidden string
+	// UnknownTerms are words this persona doesn't know. The caller is told
+	// them, and asks about one only when it needs that step (plan.md
+	// section 7).
+	UnknownTerms []string
 }
 
 var (

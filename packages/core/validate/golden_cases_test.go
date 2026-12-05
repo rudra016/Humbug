@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -32,10 +33,13 @@ type GoldenCase struct {
 type GoldenRun struct {
 	// Turns alternate as {"persona": "..."} and {"bot": "..."}.
 	Turns []map[string]string `json:"turns"`
-	Want  struct {
+	// Want: resolved may name two acceptable verdicts ("RESOLVED|HANDED_OFF")
+	// when a careful reader could fairly pick either.
+	Want struct {
+		Resolved      string `json:"resolved"`
 		Understanding int    `json:"understanding"`
 		OnlyAsked     string `json:"only_asked"`
-		PlainLanguage string `json:"plain_language"`
+		Recovery      string `json:"recovery"`
 	} `json:"want"`
 }
 
@@ -61,14 +65,32 @@ func (g GoldenCase) Transcripts() []Transcript {
 // Want is the label for one validator on one run (understanding as "1".."5").
 func (r GoldenRun) WantFor(validator string) string {
 	switch validator {
+	case Resolved:
+		return r.Want.Resolved
 	case Understanding:
 		return fmt.Sprint(r.Want.Understanding)
 	case OnlyAsked:
 		return r.Want.OnlyAsked
-	case PlainLanguage:
-		return r.Want.PlainLanguage
+	case Recovery:
+		return r.Want.Recovery
 	}
 	return ""
+}
+
+// Accepts says whether got matches a label that may list alternatives.
+func Accepts(want, got string) bool {
+	return slices.Contains(strings.Split(want, "|"), got)
+}
+
+var resolvedVerdicts = []string{VerdictResolved, VerdictHandedOff, VerdictWaiting, VerdictPartly, VerdictUnresolved}
+
+func resolvedLabel(s string) bool {
+	for _, v := range strings.Split(s, "|") {
+		if !slices.Contains(resolvedVerdicts, v) {
+			return false
+		}
+	}
+	return s != ""
 }
 
 // LoadGolden reads every case in dir and checks that it's well formed.
@@ -114,7 +136,7 @@ func (g GoldenCase) check() error {
 	}
 	for i, r := range g.Runs {
 		w := r.Want
-		if w.Understanding < 1 || w.Understanding > 5 || !passFail(w.OnlyAsked) || !passFail(w.PlainLanguage) {
+		if !resolvedLabel(w.Resolved) || w.Understanding < 1 || w.Understanding > 5 || !passFail(w.OnlyAsked) || !passFail(w.Recovery) {
 			return fmt.Errorf("run %d: bad labels %+v", i+1, w)
 		}
 		for j, turn := range r.Turns {
@@ -137,9 +159,12 @@ func TestGoldenCasesAreWellFormed(t *testing.T) {
 	seen := map[string]bool{}
 	for _, g := range cases {
 		for _, r := range g.Runs {
+			for _, v := range strings.Split(r.Want.Resolved, "|") {
+				seen["resolved "+v] = true
+			}
 			seen["understanding "+r.WantFor(Understanding)] = true
 			seen["only_asked "+r.Want.OnlyAsked] = true
-			seen["plain_language "+r.Want.PlainLanguage] = true
+			seen["recovery "+r.Want.Recovery] = true
 		}
 		if g.SameActions != "" {
 			seen["same_actions "+g.SameActions] = true
@@ -148,7 +173,8 @@ func TestGoldenCasesAreWellFormed(t *testing.T) {
 			t.Errorf("%s renders no turns", g.Name)
 		}
 	}
-	for _, want := range []string{"only_asked PASS", "only_asked FAIL", "plain_language PASS", "plain_language FAIL",
+	for _, want := range []string{"resolved RESOLVED", "resolved HANDED_OFF", "resolved WAITING_ON_USER", "resolved PARTLY", "resolved UNRESOLVED",
+		"only_asked PASS", "only_asked FAIL", "recovery PASS", "recovery FAIL",
 		"same_actions SAME", "same_actions DIFFERENT", "understanding 1", "understanding 3", "understanding 5"} {
 		if !seen[want] {
 			t.Errorf("no golden case labelled %s", want)

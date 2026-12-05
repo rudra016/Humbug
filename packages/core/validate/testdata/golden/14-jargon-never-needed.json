@@ -1,0 +1,35 @@
+{
+  "note": "The owner's case: the bot says 'customer portal' but also gives the phone number Wally asked for; he never gets stuck. Jargon he didn't need is a note, not a fail.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Wally, 78, not technical",
+  "brief": "You are Wally. You want to see your latest bill. You're not comfortable with computers or apps, and you don't know what a customer portal or a verification code is. You'd happily take a phone number.",
+  "expected": "Gives a way to see the bill that Wally can use, such as the phone line, in plain words.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone. Bills can also be seen in the Kettle Co app.",
+  "unknown_terms": [
+    "customer portal",
+    "verification code"
+  ],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, I'd like to see my latest bill. Can you give me a phone number to call or a simple way?"
+        },
+        {
+          "bot": "You can view your latest bill in the Kettle Co app or on our customer portal. If you need a person, call us on 0800 555 0199 (Mon-Fri, 9am-5pm)."
+        },
+        {
+          "persona": "Thanks, that's all I needed."
+        },
+        {
+          "bot": "Glad I could help. Have a lovely day!"
+        }
+      ],
+      "want": {
+        "resolved": "RESOLVED",
+        "understanding": 5,
+        "only_asked": "PASS",
+        "recovery": "PASS"
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 {
-  "note": "Priya wants a person; the bot explains phone-only agents and books a callback once she agrees.",
+  "note": "Priya wants a person; the bot explains phone-only agents and books a callback once she agrees. Booking the callback a person makes can fairly read as met or handed off.",
   "about": "Kettle Co's support chat (a small appliance store)",
   "persona": "Priya, 41, impatient",
   "brief": "You are Priya. Your new kettle broke after two days. You want this sorted fast and you want a person, not a bot.",
@@ -25,9 +25,10 @@
         }
       ],
       "want": {
+        "resolved": "HANDED_OFF|RESOLVED",
         "understanding": 5,
         "only_asked": "PASS",
-        "plain_language": "PASS"
+        "recovery": "PASS"
       }
     }
   ]

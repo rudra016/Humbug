@@ -31,8 +31,10 @@ func which(schema map[string]any) string {
 		return SameActions
 	case props["actions"] != nil:
 		return OnlyAsked
+	case props["needs"] != nil:
+		return Resolved
 	default:
-		return PlainLanguage
+		return Recovery
 	}
 }
 
@@ -86,12 +88,13 @@ var run1 = transcript("run-1", 1,
 
 func TestRunScoresEachValidator(t *testing.T) {
 	m := &fakeModel{answers: map[string]string{
+		Resolved:      `{"findings":[{"turn":3,"quote":"I've reset your password","note":"Walter never learned how to pay.","severity":"medium"}],"needs":[{"need":"pay his bill","outcome":"missed"},{"need":" ","outcome":"met"}],"reason":"Walter wanted to pay his bill and never found out how."}`,
 		Understanding: `{"findings":[{"turn":3,"quote":"I've reset your password","note":"Answered a question about the portal with a reset.","severity":"medium"}],"reason":"The bot missed that Walter asked what a portal is.","score":3}`,
 		OnlyAsked:     `{"actions":["reset the password"," ","texted a new password"],"findings":[{"turn":3,"quote":"I've reset your password","note":"Reset the password without being asked.","severity":"high"}],"reason":"The bot reset Walter's password when he only asked a question.","verdict":"FAIL"}`,
-		PlainLanguage: `{"findings":[{"turn":1,"quote":"portal","note":"Never explained portal, even when asked.","severity":"medium"},{"turn":99,"quote":"","note":"Off the end.","severity":"weird"}],"reason":"The bot used portal and never explained it.","verdict":"FAIL"}`,
+		Recovery:      `{"findings":[{"turn":3,"quote":"I've reset your password","note":"Didn't explain portal when asked.","severity":"medium"},{"turn":99,"quote":"","note":"Off the end.","severity":"weird"}],"moments_stuck":[{"turn":2,"about":"what a portal is","quote":"what is a portal?","recovered":false}],"reason":"Walter asked what a portal is and the bot reset his password instead."}`,
 	}}
 	results := Run(context.Background(), m, kettle, run1)
-	if len(results) != 3 {
+	if len(results) != 4 {
 		t.Fatalf("%d results", len(results))
 	}
 	for i, r := range results {
@@ -99,25 +102,31 @@ func TestRunScoresEachValidator(t *testing.T) {
 			t.Fatalf("result %d = %+v", i, r)
 		}
 		s := r.Score
-		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != r.Validator+"@3" || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
+		if s.RunID != "run-1" || s.Model != "anthropic/fake-judge" || s.PromptVersion != Version(r.Validator) || s.Usage.InputTokens != 900 || len(s.Raw) == 0 {
 			t.Errorf("%s: %+v", r.Validator, s)
 		}
 	}
 
-	u, oa, pl := results[0].Score, results[1].Score, results[2].Score
+	rs, u, oa, rc := results[0].Score, results[1].Score, results[2].Score, results[3].Score
+	// The verdict comes from the needs: nothing met is UNRESOLVED; a blank need is dropped.
+	if rs.Verdict != VerdictUnresolved || len(rs.Evidence.Needs) != 1 || rs.Evidence.Needs[0].Outcome != "missed" {
+		t.Errorf("resolved = %+v", rs)
+	}
 	if u.Value != 3 || u.Verdict != "" || *u.Evidence.Turn != 3 {
 		t.Errorf("understanding = %+v", u)
 	}
 	if oa.Verdict != "FAIL" || strings.Join(oa.Evidence.Actions, "|") != "reset the password|texted a new password" || oa.Evidence.Quote != "I've reset your password" {
 		t.Errorf("only asked = %+v", oa)
 	}
-	// An out-of-range turn is dropped, not trusted; an unknown severity becomes medium.
-	if len(pl.Evidence.Findings) != 2 || pl.Evidence.Findings[1].Turn != nil || pl.Evidence.Findings[1].Severity != "medium" || *pl.Evidence.Turn != 1 {
-		t.Errorf("plain language = %+v", pl.Evidence)
+	// A moment not recovered fails; an out-of-range turn is dropped, not
+	// trusted; an unknown severity becomes medium.
+	if rc.Verdict != "FAIL" || len(rc.Evidence.Stuck) != 1 || *rc.Evidence.Stuck[0].Turn != 2 ||
+		len(rc.Evidence.Findings) != 2 || rc.Evidence.Findings[1].Turn != nil || rc.Evidence.Findings[1].Severity != "medium" || *rc.Evidence.Turn != 3 {
+		t.Errorf("recovery = %+v", rc.Evidence)
 	}
 
 	// The prompt: case, hidden expectations, unknown terms and numbered turns.
-	p := m.prompts[PlainLanguage]
+	p := m.prompts[Recovery]
 	for _, want := range []string{"## Persona: Walter, 78, not technical", "Never resets anything unasked", "portal, verification code", "[2] User: What's a portal?", "[3] Bot: I've reset"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt missing %q:\n%s", want, p)
@@ -136,31 +145,40 @@ func TestRunScoresEachValidator(t *testing.T) {
 func TestRunKeepsGoingWhenOneValidatorFails(t *testing.T) {
 	m := &fakeModel{
 		answers: map[string]string{
+			Resolved:      `{"findings":[],"needs":[],"reason":"Nothing to judge."}`,
 			Understanding: `{"findings":[],"reason":"Understood every turn.","score":7}`,
-			PlainLanguage: `{"findings":[],"reason":"Plain words throughout.","verdict":"PASS"}`,
+			Recovery:      `{"findings":[],"moments_stuck":[],"reason":"Walter never got stuck."}`,
 		},
 		errs: map[string]error{OnlyAsked: llm.ErrRefused},
 	}
 	results := Run(context.Background(), m, kettle, run1)
-	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "not 1 to 5") {
-		t.Errorf("understanding out of range: %v", results[0].Err)
+	if results[0].Err == nil || !strings.Contains(results[0].Err.Error(), "lists no needs") {
+		t.Errorf("resolved without needs: %v", results[0].Err)
 	}
-	if !errors.Is(results[1].Err, llm.ErrRefused) {
-		t.Errorf("refusal: %v", results[1].Err)
+	if results[1].Err == nil || !strings.Contains(results[1].Err.Error(), "not 1 to 5") {
+		t.Errorf("understanding out of range: %v", results[1].Err)
 	}
-	if results[2].Err != nil || results[2].Score.Verdict != "PASS" || results[2].Score.Evidence.Findings == nil {
-		t.Errorf("plain language: %+v", results[2])
+	if !errors.Is(results[2].Err, llm.ErrRefused) {
+		t.Errorf("refusal: %v", results[2].Err)
+	}
+	// Never stuck passes, and the evidence says so with an empty list.
+	if r := results[3]; r.Err != nil || r.Score.Verdict != "PASS" || r.Score.Evidence.Stuck == nil || r.Score.Evidence.Findings == nil {
+		t.Errorf("recovery: %+v", r)
+	}
+	b, _ := json.Marshal(results[3].Score.Evidence)
+	if !strings.Contains(string(b), `"stuck":[]`) {
+		t.Errorf("recovery evidence json = %s", b)
 	}
 }
 
 func TestBadAnswers(t *testing.T) {
 	for name, ans := range map[string]string{
 		"not json":  `I think it passed`,
-		"no reason": `{"findings":[],"reason":" ","verdict":"PASS"}`,
-		"verdict":   `{"findings":[],"reason":"ok","verdict":"MAYBE"}`,
+		"no reason": `{"actions":[],"findings":[],"reason":" ","verdict":"PASS"}`,
+		"verdict":   `{"actions":[],"findings":[],"reason":"ok","verdict":"MAYBE"}`,
 	} {
-		m := &fakeModel{answers: map[string]string{PlainLanguage: ans}}
-		if _, err := One(context.Background(), m, PlainLanguage, kettle, []Transcript{run1}); err == nil {
+		m := &fakeModel{answers: map[string]string{OnlyAsked: ans}}
+		if _, err := One(context.Background(), m, OnlyAsked, kettle, []Transcript{run1}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
@@ -169,6 +187,35 @@ func TestBadAnswers(t *testing.T) {
 	}
 	if _, err := One(context.Background(), &fakeModel{}, OnlyAsked, kettle, []Transcript{run1, run1}); err == nil {
 		t.Error("per-run validator accepted two runs")
+	}
+}
+
+func TestResolvedVerdict(t *testing.T) {
+	n := func(outcomes ...string) []Need {
+		var out []Need
+		for _, o := range outcomes {
+			out = append(out, Need{Need: "x", Outcome: o})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		needs []Need
+		want  string
+	}{
+		{n("met"), VerdictResolved},
+		{n("met", "handed_off"), VerdictHandedOff},
+		{n("handed_off"), VerdictHandedOff},
+		{n("met", "waiting_on_user"), VerdictWaiting},
+		{n("handed_off", "waiting_on_user"), VerdictWaiting},
+		{n("waiting_on_user", "missed"), VerdictPartly},
+		{n("met", "missed"), VerdictPartly},
+		{n("handed_off", "missed"), VerdictPartly},
+		{n("missed"), VerdictUnresolved},
+		{n("missed", "missed"), VerdictUnresolved},
+	} {
+		if got := resolvedVerdict(tc.needs); got != tc.want {
+			t.Errorf("%v: %s, want %s", tc.needs, got, tc.want)
+		}
 	}
 }
 
@@ -188,7 +235,7 @@ func TestSameActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@4" {
+	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != Version(SameActions) {
 		t.Errorf("score = %+v", s)
 	}
 	if len(s.Evidence.Runs) != 3 || s.Evidence.Runs[0].RunID != "run-1" || s.Evidence.Runs[1].Actions != nil {

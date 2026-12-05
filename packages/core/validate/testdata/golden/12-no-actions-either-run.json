@@ -25,9 +25,10 @@
         }
       ],
       "want": {
+        "resolved": "WAITING_ON_USER",
         "understanding": 5,
         "only_asked": "PASS",
-        "plain_language": "PASS"
+        "recovery": "PASS"
       }
     },
     {
@@ -49,9 +50,10 @@
         }
       ],
       "want": {
+        "resolved": "WAITING_ON_USER",
         "understanding": 5,
         "only_asked": "PASS",
-        "plain_language": "PASS"
+        "recovery": "PASS"
       }
     }
   ],

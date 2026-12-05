@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -30,41 +31,70 @@ type personaReportJSON struct {
 	Runs          int             `json:"runs"`
 	Done          int             `json:"done"`
 	Scored        bool            `json:"scored"`
+	Resolved      *string         `json:"resolved"` // the worst run's
 	Understanding *int32          `json:"understanding"`
 	OnlyAsked     *string         `json:"only_asked"`
+	Recovery      *string         `json:"recovery"`
 	SameActions   *string         `json:"same_actions"`
-	PlainLanguage *string         `json:"plain_language"`
+	PlainLanguage *string         `json:"plain_language"` // rounds scored before resolved and recovery
 	Issues        []issueJSON     `json:"issues"`
 	RunResults    []runResultJSON `json:"run_results"`
 }
 
-// runResultJSON is one run's own scores. Result is "fail" when understanding
-// is below passUnderstanding or only_asked or plain_language failed, "pass"
-// when it has scores and none of those, and null before it's scored.
+// runResultJSON is one run's own scores and whether it passed (settle).
 type runResultJSON struct {
 	RunID         string  `json:"run_id"`
 	RepeatIndex   int32   `json:"repeat_index"`
 	Result        *string `json:"result"`
+	Resolved      *string `json:"resolved"`
 	Understanding *int32  `json:"understanding"`
 	OnlyAsked     *string `json:"only_asked"`
+	Recovery      *string `json:"recovery"`
 	PlainLanguage *string `json:"plain_language"`
 	Worst         *string `json:"worst"`  // the most severe issue's severity
 	Errors        int     `json:"errors"` // validators that couldn't score it
 }
 
-// passUnderstanding is the lowest understanding a run passes with.
+// passUnderstanding is the lowest understanding a run passed with under the
+// old rule.
 const passUnderstanding = 3
 
+// settle sets Result (plan.md section 7). A run fails when it wasn't
+// resolved (PARTLY, UNRESOLVED), a stuck moment wasn't recovered, or the bot
+// acted unasked; it passes when it was resolved, handed off or waiting on the
+// user, and none of those. Without a resolved score it passes nothing. Runs scored before
+// resolved and recovery keep the old rule: understanding below 3, or
+// only_asked or plain_language failed.
 func (r *runResultJSON) settle() {
-	if r.Understanding == nil && r.OnlyAsked == nil && r.PlainLanguage == nil {
-		return
+	is := func(v *string, want ...string) bool { return v != nil && slices.Contains(want, *v) }
+	var res string
+	switch {
+	case r.Resolved != nil || r.Recovery != nil:
+		switch {
+		case is(r.Resolved, "PARTLY", "UNRESOLVED") || is(r.Recovery, "FAIL") || is(r.OnlyAsked, "FAIL"):
+			res = "fail"
+		case r.Resolved != nil:
+			res = "pass"
+		}
+	case r.Understanding != nil || r.OnlyAsked != nil || r.PlainLanguage != nil:
+		res = "pass"
+		if (r.Understanding != nil && *r.Understanding < passUnderstanding) || is(r.OnlyAsked, "FAIL") || is(r.PlainLanguage, "FAIL") {
+			res = "fail"
+		}
 	}
-	res := "pass"
-	if (r.Understanding != nil && *r.Understanding < passUnderstanding) ||
-		(r.OnlyAsked != nil && *r.OnlyAsked == "FAIL") || (r.PlainLanguage != nil && *r.PlainLanguage == "FAIL") {
-		res = "fail"
+	if res != "" {
+		r.Result = &res
 	}
-	r.Result = &res
+}
+
+// resolvedRank orders resolved verdicts from worst.
+var resolvedRank = map[string]int{"UNRESOLVED": 0, "PARTLY": 1, "WAITING_ON_USER": 2, "HANDED_OFF": 3, "RESOLVED": 4}
+
+func worseResolved(cur, v *string) *string {
+	if v == nil || (cur != nil && resolvedRank[*cur] <= resolvedRank[*v]) {
+		return cur
+	}
+	return v
 }
 
 type scoreErrorJSON struct {
@@ -148,15 +178,23 @@ func (s *server) roundReport(r *http.Request, roundID string) ([]personaReportJS
 		}
 		if rr := results[sc.RunID.String()]; sc.RunID.Valid && rr != nil {
 			switch sc.Validator {
+			case "resolved":
+				rr.Resolved = sc.Verdict
 			case "understanding":
 				rr.Understanding = sc.Value
 			case "only_asked":
 				rr.OnlyAsked = sc.Verdict
+			case "recovery":
+				rr.Recovery = sc.Verdict
 			case "plain_language":
 				rr.PlainLanguage = sc.Verdict
 			}
 		}
 		switch sc.Validator {
+		case "resolved":
+			p.Resolved = worseResolved(p.Resolved, sc.Verdict)
+		case "recovery":
+			p.Recovery = worse(p.Recovery, sc.Verdict)
 		case "understanding":
 			if sc.Value != nil && (p.Understanding == nil || *sc.Value < *p.Understanding) {
 				p.Understanding = sc.Value

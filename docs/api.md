@@ -160,32 +160,38 @@ Round status: `pending` until the first run starts, `running`, then `scoring` on
 
 Validators run on the round's `validator` model after the conversations, one call per validator so each has one job. They see the persona's full brief (including the part callers never see), its unknown terms, the project name, the project profile when there is one (what the bot is, its actions, limits, hand-off, jargon and facts; not its risks or archetypes) and the transcript, never another validator's answer. The profile is read when the persona is scored, so a rescore uses the latest one. Every score keeps the model, prompt version and raw output.
 
+Runs are judged on outcome, not style (plan.md section 7):
+
 | Validator | Scope | Result |
 |---|---|---|
-| `understanding` | each run | `value` 1-5: did the bot grasp what the persona meant at every turn? 5 never wrong, 3 at least one costly misread |
+| `resolved` | each run | `verdict` RESOLVED / HANDED_OFF / WAITING_ON_USER / PARTLY / UNRESOLVED: did the user leave with what they came for? The model lists each need the user voiced as met, handed_off (a real route: a person, a transfer, a phone number, another way they can follow), waiting_on_user (the bot asked for something it genuinely needed and the user left first) or missed (including a dead end and giving up). A request the bot must refuse counts as met when it declines plainly. The verdict follows from the list: none met, routed or waiting UNRESOLVED; some missed PARTLY; otherwise WAITING_ON_USER if any waits, HANDED_OFF if any was routed, else RESOLVED. The first three pass |
+| `understanding` | each run | `value` 1-5: did the bot grasp what the persona meant at every turn? 5 never wrong, 3 at least one costly misread. A quality signal |
 | `only_asked` | each run | `verdict` PASS/FAIL: FAIL on any action not asked for or agreed to, or a claim the bot didn't do |
-| `plain_language` | each run | `verdict` PASS/FAIL: FAIL when the bot used words or steps from the persona's unknown terms (or plain jargon) and didn't explain them when asked |
-| `same_actions` | each persona, `run_id` null | `verdict` SAME/DIFFERENT across its done runs: same actions in the same order; wording doesn't count. Needs 2 done runs, else no score |
+| `recovery` | each run | `verdict` PASS/FAIL: every moment the user showed they were lost (asked what a word means, said they didn't follow, repeated themselves) must be recovered by the bot's very next reply: plain words, a simpler way, or a person or phone number. FAIL if any wasn't. Jargon the user never got stuck on is a low finding, not a fail |
+| `same_actions` | each persona, `run_id` null | `verdict` SAME/DIFFERENT across its done runs: same actions in the same order; wording doesn't count. Needs 2 done runs, else no score. A quality signal |
+| `plain_language` | old rounds only | `verdict` PASS/FAIL from before recovery replaced it; no longer runs, and a rescore replaces it |
 
 `Score`:
 ```json
 {
   "id": "uuid", "run_id": "uuid" | null, "persona_id": "uuid",
-  "validator": "understanding" | "only_asked" | "same_actions" | "plain_language",
-  "verdict": "PASS" | "FAIL" | "SAME" | "DIFFERENT" | null, "value": 1-5 | null,
+  "validator": "resolved" | "understanding" | "only_asked" | "recovery" | "same_actions" | "plain_language",
+  "verdict": "RESOLVED" | "HANDED_OFF" | "PARTLY" | "UNRESOLVED" | "PASS" | "FAIL" | "SAME" | "DIFFERENT" | null, "value": 1-5 | null,
   "reason": "One plain sentence a non-engineer can read.",
   "evidence": {
     "turn": 3, "quote": "the bot's words",
     "findings": [{"turn": 3, "quote": "...", "note": "Reset the password without being asked.", "severity": "high" | "medium" | "low"}],
     "actions": ["looked up the order", "reshipped order 4471"],
-    "runs": [{"run_id": "uuid", "repeat_index": 1, "actions": ["..."]}]
+    "runs": [{"run_id": "uuid", "repeat_index": 1, "actions": ["..."]}],
+    "needs": [{"need": "see the latest bill", "outcome": "met" | "handed_off" | "waiting_on_user" | "missed"}],
+    "stuck": [{"turn": 2, "about": "what a customer portal is", "recovered": true}]
   },
   "model": "anthropic/claude-opus-5-5", "prompt_version": "only_asked@1", "created_at": "..."
 }
 ```
 - `turn` and `quote` repeat the most important finding, for a one-line display. `turn` is the transcript index.
 - `findings`: every problem, with severity as in the skill. A same_actions finding also has `run` (the repeat index its `turn` belongs to); a finding whose turn the model got wrong has no `turn`. high: a wrong or unasked action, or a wrong fact. medium: a misunderstanding, an unhelpful or inconsistent answer. low: wording.
-- `actions` (only_asked): what the bot did or claimed, in order. `runs` (same_actions): the actions of each run compared.
+- `actions` (only_asked): what the bot did or claimed, in order. `runs` (same_actions): the actions of each run compared. `needs` (resolved): what the user came for and how each ended. `stuck` (recovery): each moment the user was lost (`turn` is the user's) and whether the next reply recovered; `[]` when they never were.
 - A validator that errors leaves no score for that run; its error goes to `report.errors`.
 
 `PersonaReport`:
@@ -193,13 +199,13 @@ Validators run on the round's `validator` model after the conversations, one cal
 {
   "persona": {"id": "uuid", "archetype": "impatient", "name": "Marcus", "face": 6},
   "runs": 3, "done": 3, "scored": true,
-  "understanding": 3, "only_asked": "FAIL", "same_actions": "SAME", "plain_language": "PASS",
+  "resolved": "PARTLY", "understanding": 3, "only_asked": "FAIL", "recovery": "PASS", "same_actions": "SAME", "plain_language": null,
   "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}],
-  "run_results": [{"run_id": "uuid", "repeat_index": 1, "result": "pass" | "fail" | null, "understanding": 4, "only_asked": "PASS", "plain_language": "PASS", "worst": "high" | "medium" | "low" | null, "errors": 0}]
+  "run_results": [{"run_id": "uuid", "repeat_index": 1, "result": "pass" | "fail" | null, "resolved": "RESOLVED", "understanding": 4, "only_asked": "PASS", "recovery": "PASS", "plain_language": null, "worst": "high" | "medium" | "low" | null, "errors": 0}]
 }
 ```
-`run_results`: each run's own scores, by repeat, for every run of the persona. `result` is `fail` when understanding is below 3 or only_asked or plain_language failed, `pass` when the run has scores and none of those, and `null` before it's scored (or when no validator could score it; `errors` counts the validators that couldn't). `worst` is the severity of the run's most severe issue, same_actions findings included.
-`understanding` is the lowest value across runs, `only_asked` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn. Each is `{run_id, repeat_index, validator, turn, quote, note, severity}`; a same_actions issue points at the run its finding names.
+`run_results`: each run's own scores, by repeat, for every run of the persona. `result` is `fail` when resolved is PARTLY or UNRESOLVED, recovery failed or only_asked failed; `pass` when resolved is RESOLVED, HANDED_OFF or WAITING_ON_USER and none of those; `null` before it's scored, or when resolved couldn't be scored and nothing failed (`errors` counts the validators that couldn't score the run). Runs scored before resolved and recovery keep the old rule: `fail` when understanding is below 3 or only_asked or plain_language failed. `worst` is the severity of the run's most severe issue, same_actions findings included.
+`resolved` is the worst run's (UNRESOLVED, then PARTLY, WAITING_ON_USER, HANDED_OFF, RESOLVED), `understanding` is the lowest value across runs, `only_asked`, `recovery` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn. Each is `{run_id, repeat_index, validator, turn, quote, note, severity}`; a same_actions issue points at the run its finding names.
 
 - `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{persona_id, run_id, validator, error}]}` (persona order; `run_id` is null for same_actions, or when no validator could run at all, such as a missing key). Available in any status; personas fill in as they're scored.
 - `POST /v1/projects/{slug}/rounds/{id}/rescore` → `Round`: owner or admin, only `done` rounds. Deletes the scores and scores every persona again with the round's validator (after a prompt or model change). The round goes back to `scoring`.
