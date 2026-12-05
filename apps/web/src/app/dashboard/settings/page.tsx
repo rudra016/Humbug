@@ -57,7 +57,7 @@ async function SettingsBody() {
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink-2">
         Keys are encrypted and only used to run your rounds. The caller and the validator
-        must use different providers — add at least two. Without your own key, a provider
+        must use different providers, so add at least two. Without your own key, a provider
         may run on the platform’s key within your plan’s allowance.
       </p>
 

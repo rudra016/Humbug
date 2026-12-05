@@ -12,7 +12,7 @@ export function PlanUsagePanel({ usage }: { usage: UsageSummary }) {
   const used = Math.max(0, allowance.used);
   const ratio = cap > 0 ? Math.min(1, used / cap) : 0;
   const exhausted = cap > 0 ? used >= cap : cap === 0;
-  const planLabel = plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : "—";
+  const planLabel = plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : "None";
 
   return (
     <section className="space-y-6" aria-label="Plan and usage">
@@ -79,12 +79,12 @@ export function PlanUsagePanel({ usage }: { usage: UsageSummary }) {
                   </div>
                   {source == null && exhausted ? (
                     <p className="mt-0.5 text-[12px] text-ink-3">
-                      Allowance used —{" "}
+                      Allowance used.{" "}
                       <Link
                         href="#provider-keys"
                         className="underline-offset-2 hover:underline"
                       >
-                        add your own key
+                        Add your own key
                       </Link>{" "}
                       to keep running.
                     </p>

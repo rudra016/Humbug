@@ -137,10 +137,10 @@ async function ProjectBody({ params }: PageProps) {
             <dl className="mt-4 space-y-2.5 text-sm">
               <Row label="Adapter" value={adapterLabel(cfg)} />
               {cfg.type === "http" || cfg.type === "chat_completions" ? (
-                <Row label="Endpoint" value={String(cfg.url ?? "—")} mono />
+                <Row label="Endpoint" value={String(cfg.url ?? "Not set")} mono />
               ) : null}
               {cfg.type === "command" ? (
-                <Row label="Command" value={String(cfg.command ?? "—")} mono />
+                <Row label="Command" value={String(cfg.command ?? "Not set")} mono />
               ) : null}
               <Row label="Updated" value={formatDate(project.updated_at)} />
             </dl>

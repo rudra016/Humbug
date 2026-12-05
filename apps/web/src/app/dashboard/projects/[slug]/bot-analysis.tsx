@@ -462,8 +462,8 @@ function ProfileDetails({ profile }: { profile: BotProfile }) {
           title="Actions"
           items={profile.actions.map((a) =>
             a.needs_confirmation
-              ? `${a.name} (needs confirmation) — ${a.description}`
-              : `${a.name} — ${a.description}`,
+              ? `${a.name} (needs confirmation): ${a.description}`
+              : `${a.name}: ${a.description}`,
           )}
         />
       ) : null}

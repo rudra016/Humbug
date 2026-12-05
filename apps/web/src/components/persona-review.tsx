@@ -313,7 +313,7 @@ function PersonaDetailDrawer({
           <div className="mt-5">
             <p className="text-[13px] font-medium text-ink">Expected</p>
             <p className="mt-0.5 text-[12px] text-ink-3">
-              Validators only — not shown to the caller.
+              For validators only. The caller never sees this.
             </p>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{persona.version.expected}</p>
           </div>
@@ -507,7 +507,7 @@ function PersonaReviewCard({
       {persona.version.expected ? (
         <div className="mt-4">
           <p className="text-[13px] font-medium text-ink">Expected</p>
-          <p className="mt-0.5 text-[12px] text-ink-3">Validators only — not shown to the caller.</p>
+          <p className="mt-0.5 text-[12px] text-ink-3">For validators only. The caller never sees this.</p>
           <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{persona.version.expected}</p>
         </div>
       ) : null}

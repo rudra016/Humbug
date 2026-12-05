@@ -241,7 +241,7 @@ function scoreLabel(s: Score): string {
   if (s.verdict === "FAIL") return "Fail";
   if (s.verdict === "SAME") return "Same";
   if (s.verdict === "DIFFERENT") return "Different";
-  return "—";
+  return "No score";
 }
 
 function verdictClass(verdict: ScoreVerdict): string {

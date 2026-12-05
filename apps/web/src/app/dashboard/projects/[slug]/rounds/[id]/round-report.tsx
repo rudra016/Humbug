@@ -237,7 +237,7 @@ function PersonaTableRow({
         <td className="px-4 py-3">
           <div className="flex flex-wrap gap-1.5">
             {row.runs.length === 0 ? (
-              <span className="text-ink-3">—</span>
+              <span className="text-ink-3">No runs</span>
             ) : (
               row.runs.map((run) => (
                 <RunChip
@@ -416,7 +416,7 @@ function RunChip({
 function Missing({ why }: { why: string }) {
   return (
     <span className="text-ink-3" title={why}>
-      —<span className="sr-only"> {why}</span>
+      n/a<span className="sr-only"> {why}</span>
     </span>
   );
 }
@@ -503,7 +503,7 @@ function ValidatorErrors({ errors }: { errors: ReportError[] }) {
           {errors.map((e, i) => (
             <li key={`${e.validator}-${i}`} className="text-sm text-fail">
               {VALIDATOR_LABEL[e.validator] ?? e.validator}
-              <span className="text-ink-2"> — {e.error}</span>
+              <span className="text-ink-2">: {e.error}</span>
             </li>
           ))}
         </ul>
