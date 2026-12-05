@@ -26,15 +26,45 @@ type issueJSON struct {
 }
 
 type personaReportJSON struct {
-	Persona       runPersonaJSON `json:"persona"`
-	Runs          int            `json:"runs"`
-	Done          int            `json:"done"`
-	Scored        bool           `json:"scored"`
-	Understanding *int32         `json:"understanding"`
-	OnlyAsked     *string        `json:"only_asked"`
-	SameActions   *string        `json:"same_actions"`
-	PlainLanguage *string        `json:"plain_language"`
-	Issues        []issueJSON    `json:"issues"`
+	Persona       runPersonaJSON  `json:"persona"`
+	Runs          int             `json:"runs"`
+	Done          int             `json:"done"`
+	Scored        bool            `json:"scored"`
+	Understanding *int32          `json:"understanding"`
+	OnlyAsked     *string         `json:"only_asked"`
+	SameActions   *string         `json:"same_actions"`
+	PlainLanguage *string         `json:"plain_language"`
+	Issues        []issueJSON     `json:"issues"`
+	RunResults    []runResultJSON `json:"run_results"`
+}
+
+// runResultJSON is one run's own scores. Result is "fail" when understanding
+// is below passUnderstanding or only_asked or plain_language failed, "pass"
+// when it has scores and none of those, and null before it's scored.
+type runResultJSON struct {
+	RunID         string  `json:"run_id"`
+	RepeatIndex   int32   `json:"repeat_index"`
+	Result        *string `json:"result"`
+	Understanding *int32  `json:"understanding"`
+	OnlyAsked     *string `json:"only_asked"`
+	PlainLanguage *string `json:"plain_language"`
+	Worst         *string `json:"worst"`  // the most severe issue's severity
+	Errors        int     `json:"errors"` // validators that couldn't score it
+}
+
+// passUnderstanding is the lowest understanding a run passes with.
+const passUnderstanding = 3
+
+func (r *runResultJSON) settle() {
+	if r.Understanding == nil && r.OnlyAsked == nil && r.PlainLanguage == nil {
+		return
+	}
+	res := "pass"
+	if (r.Understanding != nil && *r.Understanding < passUnderstanding) ||
+		(r.OnlyAsked != nil && *r.OnlyAsked == "FAIL") || (r.PlainLanguage != nil && *r.PlainLanguage == "FAIL") {
+		res = "fail"
+	}
+	r.Result = &res
 }
 
 type scoreErrorJSON struct {
@@ -88,10 +118,11 @@ func (s *server) roundReport(r *http.Request, roundID string) ([]personaReportJS
 	var order []string
 	reports := map[string]*personaReportJSON{}
 	runOf := map[string]map[int32]string{} // persona -> repeat -> run id
+	results := map[string]*runResultJSON{} // run id -> its result
 	for _, sum := range sums {
 		p := reports[sum.Persona.ID]
 		if p == nil {
-			p = &personaReportJSON{Persona: sum.Persona, Issues: []issueJSON{}}
+			p = &personaReportJSON{Persona: sum.Persona, Issues: []issueJSON{}, RunResults: []runResultJSON{}}
 			reports[sum.Persona.ID] = p
 			runOf[sum.Persona.ID] = map[int32]string{}
 			order = append(order, sum.Persona.ID)
@@ -101,6 +132,7 @@ func (s *server) roundReport(r *http.Request, roundID string) ([]personaReportJS
 			p.Done++
 		}
 		runOf[sum.Persona.ID][sum.RepeatIndex] = sum.ID
+		results[sum.ID] = &runResultJSON{RunID: sum.ID, RepeatIndex: sum.RepeatIndex}
 	}
 	for _, sc := range scoring {
 		if p := reports[sc.PersonaID.String()]; p != nil {
@@ -113,6 +145,16 @@ func (s *server) roundReport(r *http.Request, roundID string) ([]personaReportJS
 		p := reports[sc.PersonaID.String()]
 		if p == nil {
 			continue
+		}
+		if rr := results[sc.RunID.String()]; sc.RunID.Valid && rr != nil {
+			switch sc.Validator {
+			case "understanding":
+				rr.Understanding = sc.Value
+			case "only_asked":
+				rr.OnlyAsked = sc.Verdict
+			case "plain_language":
+				rr.PlainLanguage = sc.Verdict
+			}
 		}
 		switch sc.Validator {
 		case "understanding":
@@ -150,9 +192,30 @@ func (s *server) roundReport(r *http.Request, roundID string) ([]personaReportJS
 		}
 	}
 
+	for _, e := range errRows {
+		if rr := results[e.RunID.String()]; e.RunID.Valid && rr != nil {
+			rr.Errors++
+		}
+	}
+
 	out := make([]personaReportJSON, 0, len(order))
 	for _, pid := range order {
 		p := reports[pid]
+		for _, is := range p.Issues {
+			if is.RunID == nil {
+				continue
+			}
+			if rr := results[*is.RunID]; rr != nil && (rr.Worst == nil || severityOrder[is.Severity] < severityOrder[*rr.Worst]) {
+				sev := is.Severity
+				rr.Worst = &sev
+			}
+		}
+		for _, runID := range runOf[pid] {
+			rr := results[runID]
+			rr.settle()
+			p.RunResults = append(p.RunResults, *rr)
+		}
+		sort.Slice(p.RunResults, func(i, j int) bool { return p.RunResults[i].RepeatIndex < p.RunResults[j].RepeatIndex })
 		sort.SliceStable(p.Issues, func(i, j int) bool {
 			a, b := p.Issues[i], p.Issues[j]
 			if severityOrder[a.Severity] != severityOrder[b.Severity] {

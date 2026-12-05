@@ -194,9 +194,11 @@ Validators run on the round's `validator` model after the conversations, one cal
   "persona": {"id": "uuid", "archetype": "impatient", "name": "Marcus", "face": 6},
   "runs": 3, "done": 3, "scored": true,
   "understanding": 3, "only_asked": "FAIL", "same_actions": "SAME", "plain_language": "PASS",
-  "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}]
+  "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}],
+  "run_results": [{"run_id": "uuid", "repeat_index": 1, "result": "pass" | "fail" | null, "understanding": 4, "only_asked": "PASS", "plain_language": "PASS", "worst": "high" | "medium" | "low" | null, "errors": 0}]
 }
 ```
+`run_results`: each run's own scores, by repeat, for every run of the persona. `result` is `fail` when understanding is below 3 or only_asked or plain_language failed, `pass` when the run has scores and none of those, and `null` before it's scored (or when no validator could score it; `errors` counts the validators that couldn't). `worst` is the severity of the run's most severe issue, same_actions findings included.
 `understanding` is the lowest value across runs, `only_asked` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn. Each is `{run_id, repeat_index, validator, turn, quote, note, severity}`; a same_actions issue points at the run its finding names.
 
 - `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{persona_id, run_id, validator, error}]}` (persona order; `run_id` is null for same_actions, or when no validator could run at all, such as a missing key). Available in any status; personas fill in as they're scored.

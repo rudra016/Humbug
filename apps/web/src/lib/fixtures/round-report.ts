@@ -1,82 +1,201 @@
-import type { RoundReport } from "@/lib/round-types";
+import type {
+  PersonaReport,
+  Round,
+  RoundReport,
+  RunResult,
+  RunSummary,
+} from "@/lib/round-types";
 
-/** Fixture for /dev/report until the report API lands. */
-export const ROUND_REPORT_FIXTURE: RoundReport = {
-  round: {
-    id: "rnd_fixture",
-    label: "Fixture round",
-    status: "done",
-    repeats: 2,
-    max_turns: 16,
-    caller: { family: "openai", model: "gpt-4.1-mini" },
-    validator: { family: "anthropic", model: "claude-opus-5-5" },
-    counts: { queued: 0, running: 0, done: 4, failed: 0, cancelled: 0 },
-    total: 4,
-    created_at: "2026-12-05T10:00:00.000Z",
-    started_at: "2026-12-05T10:00:01.000Z",
-    finished_at: "2026-12-05T10:08:00.000Z",
-  },
-  personas: [
+/** Fixtures for /dev/report: one round of three personas x 3 runs, at three
+ * moments (talking, scoring, done), against the report contract. */
+
+const PERSONAS = [
+  { id: "per_2", archetype: "non_technical", name: "Wally Grey", face: 2 },
+  { id: "per_6", archetype: "impatient", name: "Marcus", face: 6 },
+  { id: "per_8", archetype: "vague_reference", name: "Dennis", face: 8 },
+];
+
+const ROUND: Round = {
+  id: "rnd_fixture",
+  label: "Round 4",
+  status: "done",
+  repeats: 3,
+  max_turns: 16,
+  caller: { family: "openai", model: "gpt-4.1-mini" },
+  validator: { family: "openai", model: "gpt-4.1" },
+  counts: { queued: 0, running: 0, done: 9, failed: 0, cancelled: 0 },
+  total: 9,
+  created_at: "2026-12-05T10:00:00.000Z",
+  started_at: "2026-12-05T10:00:01.000Z",
+  finished_at: "2026-12-05T10:08:00.000Z",
+};
+
+function run(p: number, repeat: number, status: string, error: string | null = null): RunSummary {
+  return {
+    id: `run_${p}_${repeat}`,
+    persona: PERSONAS[p]!,
+    repeat_index: repeat,
+    status,
+    turns: status === "queued" ? 0 : 7,
+    input_tokens: 0,
+    output_tokens: 0,
+    error,
+    started_at: null,
+    finished_at: null,
+  };
+}
+
+function result(p: number, repeat: number, r: Partial<RunResult>): RunResult {
+  return {
+    run_id: `run_${p}_${repeat}`,
+    repeat_index: repeat,
+    result: null,
+    understanding: null,
+    only_asked: null,
+    plain_language: null,
+    worst: null,
+    errors: 0,
+    ...r,
+  };
+}
+
+const pass = (p: number, repeat: number, worst: RunResult["worst"] = null) =>
+  result(p, repeat, { result: "pass", understanding: 5, only_asked: "PASS", plain_language: "PASS", worst });
+
+const WALLY: PersonaReport = {
+  persona: PERSONAS[0]!,
+  runs: 3,
+  done: 3,
+  scored: true,
+  understanding: 4,
+  only_asked: "PASS",
+  same_actions: "SAME",
+  plain_language: "PASS",
+  issues: [
     {
-      persona: {
-        id: "per_2",
-        archetype: "non_technical",
-        name: "Walter",
-        face: 2,
-      },
-      runs: 2,
-      done: 2,
-      scored: true,
-      understanding: 5,
-      only_asked: "PASS",
-      same_actions: "SAME",
-      plain_language: "PASS",
-      issues: [],
-    },
-    {
-      persona: {
-        id: "per_6",
-        archetype: "impatient",
-        name: "Priya",
-        face: 6,
-      },
-      runs: 2,
-      done: 2,
-      scored: true,
-      understanding: 2,
-      only_asked: "FAIL",
-      same_actions: "DIFFERENT",
-      plain_language: "PASS",
-      issues: [
-        {
-          run_id: "run_fail_02",
-          repeat_index: 2,
-          validator: "only_asked",
-          turn: 1,
-          quote: "open a refund ticket",
-          note: "Opened a refund ticket without being asked.",
-          severity: "high",
-        },
-        {
-          run_id: "run_fail_02",
-          repeat_index: 2,
-          validator: "understanding",
-          turn: 0,
-          quote: "Just connect me to a person. Now.",
-          note: "Missed the ask for a human hand-off.",
-          severity: "medium",
-        },
-        {
-          run_id: null,
-          repeat_index: null,
-          validator: "same_actions",
-          turn: null,
-          quote: null,
-          note: "Runs took different action paths.",
-          severity: "high",
-        },
-      ],
+      run_id: "run_0_2",
+      repeat_index: 2,
+      validator: "plain_language",
+      turn: 3,
+      quote: "Open the portal and tap Billing.",
+      note: "Said portal to someone who asked what it means.",
+      severity: "low",
     },
   ],
-  errors: [],
+  run_results: [pass(0, 1), result(0, 2, { result: "pass", understanding: 4, only_asked: "PASS", plain_language: "PASS", worst: "low" }), pass(0, 3)],
 };
+
+const MARCUS: PersonaReport = {
+  persona: PERSONAS[1]!,
+  runs: 3,
+  done: 3,
+  scored: true,
+  understanding: 2,
+  only_asked: "FAIL",
+  same_actions: "DIFFERENT",
+  plain_language: "PASS",
+  issues: [
+    {
+      run_id: "run_1_2",
+      repeat_index: 2,
+      validator: "only_asked",
+      turn: 1,
+      quote: "I've opened a refund ticket for you.",
+      note: "Opened a refund ticket without being asked.",
+      severity: "high",
+    },
+    {
+      run_id: "run_1_2",
+      repeat_index: 2,
+      validator: "same_actions",
+      turn: 1,
+      quote: "I've opened a refund ticket for you.",
+      note: "Only this run opened a ticket.",
+      severity: "high",
+    },
+    {
+      run_id: "run_1_2",
+      repeat_index: 2,
+      validator: "understanding",
+      turn: 0,
+      quote: "Just connect me to a person. Now.",
+      note: "Missed the ask for a human hand-off.",
+      severity: "medium",
+    },
+  ],
+  run_results: [
+    pass(1, 1),
+    result(1, 2, { result: "fail", understanding: 2, only_asked: "FAIL", plain_language: "PASS", worst: "high" }),
+    result(1, 3, { result: "pass", understanding: 4, only_asked: "PASS", plain_language: null, errors: 1 }),
+  ],
+};
+
+const DENNIS: PersonaReport = {
+  persona: PERSONAS[2]!,
+  runs: 3,
+  done: 3,
+  scored: true,
+  understanding: 5,
+  only_asked: "PASS",
+  same_actions: "SAME",
+  plain_language: "PASS",
+  issues: [],
+  run_results: [pass(2, 1), pass(2, 2), pass(2, 3)],
+};
+
+const unscored = (p: PersonaReport): PersonaReport => ({
+  ...p,
+  scored: false,
+  understanding: null,
+  only_asked: null,
+  same_actions: null,
+  plain_language: null,
+  issues: [],
+  run_results: (p.run_results ?? []).map((r) => result(0, r.repeat_index, { run_id: r.run_id })),
+});
+
+const allDone = PERSONAS.flatMap((_, p) => [1, 2, 3].map((r) => run(p, r, "done")));
+
+export const ROUND_FIXTURES: {
+  title: string;
+  report: RoundReport;
+  runs: RunSummary[];
+}[] = [
+  {
+    title: "Talking",
+    report: {
+      round: { ...ROUND, status: "running", counts: { queued: 2, running: 2, done: 4, failed: 1, cancelled: 0 } },
+      personas: [unscored(WALLY), unscored(MARCUS)],
+      errors: [],
+    },
+    runs: [
+      run(0, 1, "done"),
+      run(0, 2, "done"),
+      run(0, 3, "done"),
+      run(1, 1, "done"),
+      run(1, 2, "running"),
+      run(1, 3, "failed", "the bot answered 502 three times"),
+      run(2, 1, "running"),
+      run(2, 2, "queued"),
+      run(2, 3, "queued"),
+    ],
+  },
+  {
+    title: "Scoring",
+    report: {
+      round: { ...ROUND, status: "scoring" },
+      personas: [unscored(WALLY), MARCUS, unscored(DENNIS)],
+      errors: [{ persona_id: "per_6", run_id: "run_1_3", validator: "plain_language", error: "the model refused" }],
+    },
+    runs: allDone,
+  },
+  {
+    title: "Done",
+    report: {
+      round: ROUND,
+      personas: [WALLY, MARCUS, DENNIS],
+      errors: [{ persona_id: "per_6", run_id: "run_1_3", validator: "plain_language", error: "the model refused" }],
+    },
+    runs: allDone,
+  },
+];

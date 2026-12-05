@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { Check, CircleDashed, LoaderCircle, OctagonX, Pause, X } from "lucide-react";
 import { PersonaFace, type PersonaId } from "@humbug/faces";
-import { StatusPill } from "@/components/status-pill";
 import { RetryRunButton } from "../../round-actions";
 import type {
   PersonaReport,
   ReportError,
   ReportIssue,
   RoundReport,
+  RunResult,
   RunSummary,
 } from "@/lib/round-types";
 
@@ -26,16 +27,21 @@ export function RoundReportPanel({
   report,
   runs,
   canWrite,
-  scoring,
+  roundStatus,
+  hasValidator,
 }: {
   slug: string;
   roundId: string;
   report: RoundReport;
   runs: RunSummary[];
   canWrite: boolean;
-  scoring: boolean;
+  /** The round's status: decides whether an unscored persona is still being scored. */
+  roundStatus: string;
+  hasValidator: boolean;
 }) {
   const rows = buildRows(report, runs);
+  const active = ["pending", "running", "scoring"].includes(roundStatus);
+  const anyScored = rows.some((r) => r.report?.scored);
 
   return (
     <section className="mt-8" aria-label="Round report">
@@ -45,7 +51,7 @@ export function RoundReportPanel({
 
       {rows.length === 0 ? (
         <p className="mt-2 text-sm text-ink-3">
-          {scoring ? "Waiting for the first persona…" : "No personas in this round yet."}
+          {active ? "Waiting for the first persona…" : "No personas in this round yet."}
         </p>
       ) : (
         <div className="overflow-x-auto rounded-card border border-line bg-card shadow-hairline">
@@ -69,14 +75,36 @@ export function RoundReportPanel({
                   roundId={roundId}
                   row={row}
                   canWrite={canWrite}
+                  stage={personaStage(row, roundStatus, hasValidator)}
+                  errors={report.errors.filter((e) => e.persona_id === row.persona.id)}
                 />
               ))}
             </tbody>
           </table>
         </div>
       )}
+      {anyScored ? (
+        <p className="mt-3 max-w-[80ch] text-[12px] text-ink-3">
+          A persona&rsquo;s scores combine its runs: understanding is its lowest run, a check
+          fails if any run failed, and same actions compares the runs with each other. Hover a
+          run for its own scores.
+        </p>
+      ) : null}
     </section>
   );
+}
+
+/** Where a persona is: its runs are still talking, they're being scored,
+ * it's scored, none of its runs finished, or it won't be scored. */
+type Stage = "talking" | "scoring" | "scored" | "no_runs" | "unscored";
+
+function personaStage(row: TableRow, roundStatus: string, hasValidator: boolean): Stage {
+  if (row.report?.scored) return "scored";
+  const active = ["pending", "running", "scoring"].includes(roundStatus);
+  if (row.runs.length === 0) return active ? "talking" : "unscored";
+  if (row.runs.some((r) => r.status === "queued" || r.status === "running")) return "talking";
+  if (!row.runs.some((r) => r.status === "done")) return "no_runs";
+  return hasValidator && active ? "scoring" : "unscored";
 }
 
 type TableRow = {
@@ -96,17 +124,18 @@ function buildRows(report: RoundReport, runs: RunSummary[]): TableRow[] {
     list.sort((a, b) => a.repeat_index - b.repeat_index);
   }
 
-  if (report.personas.length > 0) {
-    return report.personas.map((p) => ({
-      persona: p.persona,
-      report: p,
-      runs: byPersona.get(p.persona.id) ?? [],
-    }));
-  }
-
-  return [...byPersona.entries()].map(([id, personaRuns]) => {
+  // The report's personas in its order, then any persona that so far only
+  // has runs.
+  const rows: TableRow[] = report.personas.map((p) => ({
+    persona: p.persona,
+    report: p,
+    runs: byPersona.get(p.persona.id) ?? [],
+  }));
+  const listed = new Set(rows.map((r) => r.persona.id));
+  for (const [id, personaRuns] of byPersona) {
+    if (listed.has(id)) continue;
     const sample = personaRuns[0]!;
-    return {
+    rows.push({
       persona: {
         id,
         archetype: sample.persona.archetype,
@@ -115,8 +144,9 @@ function buildRows(report: RoundReport, runs: RunSummary[]): TableRow[] {
       },
       report: null,
       runs: personaRuns,
-    };
-  });
+    });
+  }
+  return rows;
 }
 
 function PersonaTableRow({
@@ -124,17 +154,29 @@ function PersonaTableRow({
   roundId,
   row,
   canWrite,
+  stage,
+  errors,
 }: {
   slug: string;
   roundId: string;
   row: TableRow;
   canWrite: boolean;
+  stage: Stage;
+  errors: ReportError[];
 }) {
   const [issuesOpen, setIssuesOpen] = useState(false);
   const face = row.persona.face as PersonaId;
-  const scored = row.report?.scored ?? false;
+  const scored = stage === "scored";
   const issues = row.report?.issues ?? [];
   const issuesId = `issues-${row.persona.id}`;
+  const results = new Map((row.report?.run_results ?? []).map((r) => [r.run_id, r]));
+  const done = row.runs.filter((r) => r.status === "done").length;
+  const judged = [...results.values()].filter((r) => r.result !== null);
+  const passed = judged.filter((r) => r.result === "pass").length;
+  const whyMissing = (validator: string) => {
+    const e = errors.find((x) => x.validator === validator);
+    return e ? `Couldn’t be scored: ${e.error}` : "Not scored";
+  };
 
   return (
     <>
@@ -146,16 +188,18 @@ function PersonaTableRow({
             </div>
             <div className="min-w-0">
               <p className="font-medium text-ink">{row.persona.name}</p>
-              <p className="text-[12px] text-ink-3">
-                {scored ? "Scored" : row.report ? "Scoring…" : "Running"}
-                {row.report ? (
-                  <>
-                    <span> · </span>
-                    <span className="tabular-nums">
-                      {row.report.done}/{row.report.runs} done
-                    </span>
-                  </>
-                ) : null}
+              <p className="text-[12px] tabular-nums text-ink-3">
+                {stage === "talking"
+                  ? `Talking · ${done} of ${row.runs.length} runs done`
+                  : stage === "scoring"
+                    ? `Scoring ${done} run${done === 1 ? "" : "s"}`
+                    : stage === "scored"
+                      ? judged.length > 0
+                        ? `${passed} of ${judged.length} runs passed`
+                        : "Scored"
+                      : stage === "no_runs"
+                        ? "No run finished"
+                        : "Not scored"}
               </p>
             </div>
           </div>
@@ -171,33 +215,56 @@ function PersonaTableRow({
                   slug={slug}
                   roundId={roundId}
                   run={run}
+                  result={results.get(run.id)}
+                  scoring={stage === "scoring"}
                   canWrite={canWrite}
                 />
               ))
             )}
           </div>
         </td>
-        <td className="px-4 py-3 tabular-nums">
-          {scored && row.report?.understanding != null ? (
-            <span className={row.report.understanding < 3 ? "text-fail" : "text-ink"}>
-              {row.report.understanding}/5
-            </span>
-          ) : (
-            <span className="text-ink-3">—</span>
-          )}
-        </td>
+        {scored ? (
+          <>
+            <td className="px-4 py-3 tabular-nums">
+              {row.report?.understanding != null ? (
+                <span className={row.report.understanding < 3 ? "text-fail" : "text-ink"}>
+                  {row.report.understanding}/5
+                </span>
+              ) : (
+                <Missing why={whyMissing("understanding")} />
+              )}
+            </td>
+            <td className="px-4 py-3">
+              <VerdictCell value={row.report?.only_asked} why={whyMissing("only_asked")} />
+            </td>
+            <td className="px-4 py-3">
+              <VerdictCell value={row.report?.same_actions} why={whyMissing("same_actions")} />
+            </td>
+            <td className="px-4 py-3">
+              <VerdictCell value={row.report?.plain_language} why={whyMissing("plain_language")} />
+            </td>
+          </>
+        ) : (
+          <td colSpan={4} className="px-4 py-3 text-ink-3">
+            {stage === "scoring" ? (
+              <span className="inline-flex items-center gap-1.5">
+                <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                Scoring…
+              </span>
+            ) : stage === "talking" ? (
+              "Scored when its runs finish"
+            ) : stage === "no_runs" ? (
+              "Nothing to score: no run finished"
+            ) : errors.length > 0 ? (
+              `Couldn’t be scored: ${errors[0]!.error}`
+            ) : (
+              "Not scored"
+            )}
+          </td>
+        )}
         <td className="px-4 py-3">
-          <VerdictCell value={scored ? row.report?.only_asked : null} />
-        </td>
-        <td className="px-4 py-3">
-          <VerdictCell value={scored ? row.report?.same_actions : null} />
-        </td>
-        <td className="px-4 py-3">
-          <VerdictCell value={scored ? row.report?.plain_language : null} />
-        </td>
-        <td className="px-4 py-3">
-          {issues.length === 0 ? (
-            <span className="text-ink-3">—</span>
+          {!scored ? null : issues.length === 0 ? (
+            <span className="text-ink-3">None</span>
           ) : (
             <button
               type="button"
@@ -238,54 +305,104 @@ function PersonaTableRow({
   );
 }
 
+const VERDICT_WORD: Record<string, string> = { PASS: "Pass", FAIL: "Fail" };
+const SEVERITY_WORD: Record<string, string> = { high: "High", medium: "Medium", low: "Low" };
+
+/** What a run's chip says: its conversation while that's going or broke,
+ * then its own scored result. */
+function runOutcome(
+  run: RunSummary,
+  result: RunResult | undefined,
+  scoring: boolean,
+): { word: string; tone: string; Icon: typeof Check; spin?: boolean; detail: string } {
+  switch (run.status) {
+    case "queued":
+      return { word: "Queued", tone: "text-ink-2", Icon: CircleDashed, detail: "Waiting to start" };
+    case "running":
+      return { word: "Talking", tone: "text-warn", Icon: LoaderCircle, spin: true, detail: `${run.turns} turns so far` };
+    case "failed":
+      return { word: "Failed", tone: "text-fail", Icon: OctagonX, detail: run.error ?? "The conversation failed" };
+    case "cancelled":
+      return { word: "Cancelled", tone: "text-ink-2", Icon: Pause, detail: "Cancelled" };
+  }
+  if (result?.result) {
+    const parts = [
+      result.understanding != null ? `Understanding ${result.understanding}/5` : null,
+      result.only_asked ? `Only asked: ${VERDICT_WORD[result.only_asked]}` : null,
+      result.plain_language ? `Plain language: ${VERDICT_WORD[result.plain_language]}` : null,
+      result.worst ? `Worst issue: ${SEVERITY_WORD[result.worst]}` : "No issues",
+      result.errors > 0 ? `${result.errors} check${result.errors === 1 ? "" : "s"} couldn’t run` : null,
+    ].filter(Boolean);
+    return result.result === "pass"
+      ? { word: "Pass", tone: "text-pass", Icon: Check, detail: parts.join(" · ") }
+      : { word: "Fail", tone: "text-fail", Icon: X, detail: parts.join(" · ") };
+  }
+  if (scoring) {
+    return { word: "Talked", tone: "text-ink-2", Icon: CircleDashed, detail: `Talked for ${run.turns} turns; being scored` };
+  }
+  return {
+    word: "Talked",
+    tone: "text-ink-2",
+    Icon: CircleDashed,
+    detail: result && result.errors > 0 ? "Its checks couldn’t run" : `Talked for ${run.turns} turns; not scored`,
+  };
+}
+
 function RunChip({
   slug,
   roundId,
   run,
+  result,
+  scoring,
   canWrite,
 }: {
   slug: string;
   roundId: string;
   run: RunSummary;
+  result: RunResult | undefined;
+  scoring: boolean;
   canWrite: boolean;
 }) {
   const retryable =
     canWrite && (run.status === "failed" || run.status === "cancelled");
+  const o = runOutcome(run, result, scoring);
   return (
     <div className="inline-flex flex-col gap-1">
       <Link
         href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(roundId)}`}
         className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-2 py-1 hover:border-line-strong"
-        title={run.error ?? `Repeat ${run.repeat_index}`}
+        title={`Run ${run.repeat_index}: ${o.detail}`}
       >
         <span className="text-[11px] tabular-nums text-ink-3">R{run.repeat_index}</span>
-        <StatusPill status={run.status} />
+        <span className={`inline-flex items-center gap-1 text-[12px] font-medium ${o.tone}`}>
+          <o.Icon className={`size-3 shrink-0 ${o.spin ? "animate-spin" : ""}`} aria-hidden />
+          {o.word}
+        </span>
       </Link>
       {retryable ? <RetryRunButton slug={slug} runId={run.id} /> : null}
     </div>
   );
 }
 
-function VerdictCell({ value }: { value: string | null | undefined }) {
-  if (!value) return <span className="text-ink-3">—</span>;
-  const tone =
-    value === "PASS" || value === "SAME"
-      ? "text-pass"
-      : value === "FAIL"
-        ? "text-fail"
-        : value === "DIFFERENT"
-          ? "text-warn"
-          : "text-ink";
-  const label =
-    value === "PASS"
-      ? "Pass"
-      : value === "FAIL"
-        ? "Fail"
-        : value === "SAME"
-          ? "Same"
-          : value === "DIFFERENT"
-            ? "Different"
-            : value;
+/** A score that's missing from a scored persona: why, on hover. */
+function Missing({ why }: { why: string }) {
+  return (
+    <span className="text-ink-3" title={why}>
+      —<span className="sr-only"> {why}</span>
+    </span>
+  );
+}
+
+function VerdictCell({ value, why }: { value: string | null | undefined; why: string }) {
+  if (!value) return <Missing why={why} />;
+  // same_actions: "Yes" when the runs did the same things.
+  const look: Record<string, [string, string]> = {
+    PASS: ["Pass", "text-pass"],
+    FAIL: ["Fail", "text-fail"],
+    SAME: ["Yes", "text-pass"],
+    DIFFERENT: ["No", "text-warn"],
+  };
+  const [label, tone] = look[value] ?? [value, "text-ink"];
   return <span className={`font-medium ${tone}`}>{label}</span>;
 }
 

@@ -93,6 +93,21 @@ export type PersonaReport = {
   same_actions: "SAME" | "DIFFERENT" | null;
   plain_language: "PASS" | "FAIL" | null;
   issues: ReportIssue[];
+  /** Each run's own scores, by repeat (docs/api.md PersonaReport). */
+  run_results?: RunResult[];
+};
+
+/** One run's own scores. result is null until the run is scored. */
+export type RunResult = {
+  run_id: string;
+  repeat_index: number;
+  result: "pass" | "fail" | null;
+  understanding: number | null;
+  only_asked: "PASS" | "FAIL" | null;
+  plain_language: "PASS" | "FAIL" | null;
+  worst: "high" | "medium" | "low" | null;
+  /** Validators that couldn't score this run. */
+  errors: number;
 };
 
 export type ReportError = {

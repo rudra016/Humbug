@@ -77,7 +77,25 @@ func TestRoundReport(t *testing.T) {
 	if got := strings.Join(order, ","); got != "high:only_asked,high:same_actions,medium:understanding,low:plain_language" {
 		t.Errorf("issue order = %s", got)
 	}
+	// Each run's own result: run 1 passes with a low issue; run 2 fails
+	// (understanding 2, only_asked FAIL), its worst issue is high, and one
+	// validator couldn't score it.
+	rr := w["run_results"].([]any)
+	r1, r2 := rr[0].(map[string]any), rr[1].(map[string]any)
+	if len(rr) != 2 || r1["run_id"] != w1 || r1["repeat_index"] != float64(1) || r1["result"] != "pass" || r1["understanding"] != float64(4) ||
+		r1["only_asked"] != "PASS" || r1["plain_language"] != "PASS" || r1["worst"] != "low" || r1["errors"] != float64(0) {
+		t.Errorf("run 1 = %v", r1)
+	}
+	if r2["run_id"] != w2 || r2["result"] != "fail" || r2["understanding"] != float64(2) || r2["only_asked"] != "FAIL" ||
+		r2["plain_language"] != nil || r2["worst"] != "high" || r2["errors"] != float64(1) {
+		t.Errorf("run 2 = %v", r2)
+	}
 	p := personas[2].(map[string]any)
+	for _, item := range p["run_results"].([]any) {
+		if r := item.(map[string]any); r["result"] != nil || r["worst"] != nil {
+			t.Errorf("unscored run result = %v", r)
+		}
+	}
 	if p["persona"].(map[string]any)["id"] != dennis || p["done"] != float64(0) || p["scored"] != false || p["understanding"] != nil || p["only_asked"] != nil || len(p["issues"].([]any)) != 0 {
 		t.Errorf("unscored persona = %v", p)
 	}

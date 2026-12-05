@@ -193,7 +193,6 @@ export function LiveRound({
   }, [getToken, initial.id, mergeRound, mergeRun, mergeScore, slug]);
 
   const active = round.status === "pending" || round.status === "running";
-  const scoring = round.status === "scoring";
   const displayReport: RoundReport = report ?? {
     round,
     personas: [],
@@ -224,17 +223,7 @@ export function LiveRound({
               </>
             ) : null}
             <span className="text-ink-3">·</span>
-            <span className="tabular-nums">
-              {round.counts.done}/{round.total}
-            </span>
-            <span className="text-ink-3">·</span>
-            <span className="tabular-nums text-ink-3">
-              {round.counts.running} running · {round.counts.queued} queued
-              {round.counts.failed > 0 ? ` · ${round.counts.failed} failed` : ""}
-              {round.counts.cancelled > 0
-                ? ` · ${round.counts.cancelled} cancelled`
-                : ""}
-            </span>
+            <span className="tabular-nums">{progressLine(round, runs, report)}</span>
           </div>
         </div>
 
@@ -287,10 +276,38 @@ export function LiveRound({
         report={displayReport}
         runs={runs}
         canWrite={canWrite}
-        scoring={scoring || active}
+        roundStatus={round.status}
+        hasValidator={Boolean(round.validator)}
       />
     </>
   );
+}
+
+/** What the round is doing, in words: conversations while they run, then
+ * scoring, then how the runs came out. */
+function progressLine(round: Round, runs: RunSummary[], report: RoundReport | null): string {
+  const c = round.counts;
+  const broken = [
+    c.failed > 0 ? `${c.failed} failed` : null,
+    c.cancelled > 0 ? `${c.cancelled} cancelled` : null,
+  ].filter(Boolean);
+  const tail = broken.length > 0 ? ` · ${broken.join(" · ")}` : "";
+  const personas = new Set(runs.map((r) => r.persona.id)).size;
+  const scored = report?.personas.filter((p) => p.scored).length ?? 0;
+  const results = (report?.personas ?? []).flatMap((p) => p.run_results ?? []).filter((r) => r.result);
+  const passed = results.filter((r) => r.result === "pass").length;
+
+  switch (round.status) {
+    case "pending":
+    case "running":
+      return `${c.done} of ${round.total} conversations done · ${c.running} talking · ${c.queued} queued${tail}`;
+    case "scoring":
+      return `Conversations done · ${scored} of ${personas} personas scored${tail}`;
+    default:
+      return results.length > 0
+        ? `${passed} of ${results.length} runs passed${tail}`
+        : `${c.done} of ${round.total} conversations done${tail}`;
+  }
 }
 
 function ModelRef({ family, model }: { family: string; model?: string }) {
