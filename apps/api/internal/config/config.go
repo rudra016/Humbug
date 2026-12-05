@@ -43,7 +43,9 @@ type Config struct {
 var DefaultPlanTokenCaps = map[string]int64{"free": 300_000, "pro": 5_000_000}
 
 // DefaultLLMConcurrency: Gemini's free tier allows only a few requests a minute.
-var DefaultLLMConcurrency = map[string]int{"anthropic": 8, "openai": 8, "gemini": 2}
+// Groq's free tier allows about 8,000 tokens a minute per model: one call
+// at a time keeps its retries from fighting each other.
+var DefaultLLMConcurrency = map[string]int{"anthropic": 8, "openai": 8, "gemini": 2, "groq": 1}
 
 // Load reads the environment. It fails only on values that are present but
 // malformed, or on what every process needs (a database URL). Features whose
@@ -89,7 +91,7 @@ func Load() (*Config, error) {
 		}
 	}
 	c.PlatformKeys = map[string]string{}
-	for provider, name := range map[string]string{"anthropic": "PLATFORM_ANTHROPIC_API_KEY", "openai": "PLATFORM_OPENAI_API_KEY", "gemini": "PLATFORM_GEMINI_API_KEY"} {
+	for provider, name := range map[string]string{"anthropic": "PLATFORM_ANTHROPIC_API_KEY", "openai": "PLATFORM_OPENAI_API_KEY", "gemini": "PLATFORM_GEMINI_API_KEY", "groq": "PLATFORM_GROQ_API_KEY"} {
 		if k := strings.TrimSpace(os.Getenv(name)); k != "" {
 			c.PlatformKeys[provider] = k
 		}

@@ -21,10 +21,14 @@ const (
 	Anthropic Family = "anthropic"
 	OpenAI    Family = "openai"
 	Gemini    Family = "gemini"
+	// Groq hosts other makers' open models behind an OpenAI-compatible API.
+	Groq Family = "groq"
 )
 
+const groqBaseURL = "https://api.groq.com/openai/v1"
+
 // DefaultAnthropicModel is used when Config.Model is empty for Anthropic.
-// OpenAI and Gemini have no default: name the model explicitly.
+// OpenAI, Gemini and Groq have no default: name the model explicitly.
 const DefaultAnthropicModel = "claude-opus-5-5"
 
 const (
@@ -140,19 +144,64 @@ func New(cfg Config) (Model, error) {
 			return nil, errors.New("llm: gemini model is required")
 		}
 		return newGemini(cfg), nil
+	case Groq:
+		if cfg.Model == "" {
+			return nil, errors.New("llm: groq model is required")
+		}
+		if cfg.BaseURL == "" {
+			cfg.BaseURL = groqBaseURL
+		}
+		return newOpenAI(cfg), nil
 	default:
-		return nil, fmt.Errorf("llm: unknown family %q (anthropic, openai, gemini)", cfg.Family)
+		return nil, fmt.Errorf("llm: unknown family %q (anthropic, openai, gemini, groq)", cfg.Family)
 	}
 }
 
 // ErrSameFamily is returned by CheckSeparation.
 var ErrSameFamily = errors.New("llm: caller and validator must use different model families")
 
-// CheckSeparation fails when the persona (caller) and the validator would use
-// the same family. Run it wherever a round's models are chosen.
-func CheckSeparation(caller, validator Family) error {
-	if caller == validator {
-		return fmt.Errorf("%w (both are %s)", ErrSameFamily, caller)
+// Maker is who made a model, which is what separation is about: Groq hosts
+// other makers' models ("openai/gpt-oss-20b" is OpenAI's, "qwen/..." Alibaba's).
+// Gemini and Gemma are both Google's.
+func Maker(f Family, model string) string {
+	switch f {
+	case Anthropic, OpenAI:
+		return string(f)
+	case Gemini:
+		return "google"
+	}
+	m := strings.ToLower(strings.TrimSpace(model))
+	prefix, rest, hasPrefix := strings.Cut(m, "/")
+	if !hasPrefix {
+		rest = m
+	}
+	switch prefix {
+	case "openai":
+		return "openai"
+	case "google":
+		return "google"
+	case "meta-llama", "meta":
+		return "meta"
+	case "qwen", "alibaba":
+		return "qwen"
+	case "moonshotai":
+		return "moonshot"
+	}
+	for _, guess := range []struct{ part, maker string }{
+		{"gpt-oss", "openai"}, {"llama", "meta"}, {"gemma", "google"}, {"qwen", "qwen"}, {"kimi", "moonshot"}, {"mistral", "mistral"}, {"deepseek", "deepseek"},
+	} {
+		if strings.Contains(rest, guess.part) {
+			return guess.maker
+		}
+	}
+	return string(f) + "/" + m // unknown: its own maker
+}
+
+// CheckSeparation fails when the persona (caller) and the validator would
+// use models from the same maker. Run it wherever a round's models are chosen.
+func CheckSeparation(callerFamily Family, callerModel string, validatorFamily Family, validatorModel string) error {
+	if a, b := Maker(callerFamily, callerModel), Maker(validatorFamily, validatorModel); a == b {
+		return fmt.Errorf("%w (both are made by %s)", ErrSameFamily, a)
 	}
 	return nil
 }
@@ -172,6 +221,9 @@ type APIError struct {
 	// Quota: the key is out of quota for a long while (a daily limit,
 	// billing), not just rate limited. Retrying soon won't help.
 	Quota bool
+	// Transient: retry despite the status (a model that failed to produce
+	// valid JSON this time).
+	Transient bool
 }
 
 // ErrQuota matches an APIError whose key is out of quota.
@@ -187,7 +239,9 @@ func (e *APIError) Error() string {
 func (e *APIError) Is(target error) bool { return target == ErrQuota && e.Quota }
 
 // Retryable reports whether the status is worth retrying later.
-func (e *APIError) Retryable() bool { return !e.Quota && retryableStatus(e.StatusCode) }
+func (e *APIError) Retryable() bool {
+	return !e.Quota && (e.Transient || retryableStatus(e.StatusCode))
+}
 
 func retryableStatus(code int) bool {
 	return code == 408 || code == 429 || code >= 500

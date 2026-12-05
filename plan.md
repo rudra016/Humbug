@@ -112,9 +112,9 @@ Local runner (Go binary, open source)  ◄── pulls jobs over outbound HTTPS 
 - **Secrets**: provider keys are bring-your-own, encrypted at rest (envelope encryption), never logged, and never sent to the browser after being saved. Local runs can read keys from the runner's environment so they never reach our servers.
 
 ### Provider-agnostic LLM layer
-One Go interface, `Model.Complete(ctx, messages, opts)`, in `packages/core/llm`. Anthropic goes through the official Go SDK (`anthropic-sdk-go/v2`, default model `claude-opus-5-5`). OpenAI (Chat Completions) and Gemini (`generateContent`) go over plain HTTP with a shared client, so they add no dependencies. All three have timeouts, retries on 408/429/5xx, token usage and JSON-schema structured output. Config picks one model for the **caller** (persona) and one for the **validators**; `llm.CheckSeparation` rejects the same family for both.
+One Go interface, `Model.Complete(ctx, messages, opts)`, in `packages/core/llm`. Anthropic goes through the official Go SDK (`anthropic-sdk-go/v2`, default model `claude-opus-5-5`). OpenAI (Chat Completions) and Gemini (`generateContent`) go over plain HTTP with a shared client, so they add no dependencies. Groq (added 2026-12-05) reuses the OpenAI client against Groq's OpenAI-compatible endpoint. All four have timeouts, retries on 408/429/5xx, token usage and JSON-schema structured output. Config picks one model for the **caller** (persona) and one for the **validators**; `llm.CheckSeparation` rejects models from the same maker for both (`llm.Maker`: Groq's `openai/gpt-oss-*` counts as OpenAI's).
 
-Rule: **validators must run on a different model family than the caller.** The platform enforces this and warns when only one provider key exists.
+Rule: **validators must run on a model from a different maker than the caller** (a different family, or on Groq a different model maker). The platform enforces this and warns when only one provider key exists. Validators stay on strong models (OpenAI for now); Groq is for local testing and the demo bot and is never chosen as a validator unless asked for (2026-12-05; per-tier model policy in hb-56).
 
 ### Bot adapters
 Same shapes as `bot.json` in the skill, plus agent support:
@@ -167,7 +167,7 @@ Port the skill's validators as prompts plus structured output (JSON schema), one
 
 Quality controls:
 - Validators see the transcript and the brief, never the other validators' answers.
-- Different model family from the caller (section 4).
+- Different model maker from the caller (section 4).
 - A small **golden set** of hand-labeled transcripts in the repo, run in CI, to catch validator drift when prompts or models change.
 - Every score stores the model, prompt version and raw output for audit.
 

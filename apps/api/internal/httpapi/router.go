@@ -20,6 +20,7 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/llm"
 )
 
 type server struct {
@@ -32,6 +33,8 @@ type server struct {
 	jobQueue string
 	// ssePoll is how often round event streams poll; 0 means once a second.
 	ssePoll time.Duration
+	// listModels checks a provider key; tests swap it. nil means llm.ListModels.
+	listModels func(ctx context.Context, f llm.Family, key, baseURL string) ([]string, error)
 }
 
 func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
@@ -69,6 +72,7 @@ func (s *server) v1Routes(r chi.Router) {
 	r.Get("/usage", s.getUsage)
 	r.Put("/provider-keys/{provider}", s.putProviderKey)
 	r.Delete("/provider-keys/{provider}", s.deleteProviderKey)
+	r.Post("/provider-keys/{provider}/check", s.checkProviderKey)
 	r.Route("/projects", func(r chi.Router) {
 		r.Get("/", s.listProjects)
 		r.Post("/", s.createProject)

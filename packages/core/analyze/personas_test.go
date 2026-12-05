@@ -101,10 +101,10 @@ func TestUnsafeText(t *testing.T) {
 	known := "Call 0800 555 0199 or write to help@kettle.co."
 	for text, bad := range map[string]bool{
 		"Order TEST-1001, phone 0000 000000, sam.test@example.com": false,
-		"Ring 0800-555-0199 or help@kettle.co":                    false,
-		"Ring 07700 900123":                                       true,
-		"Write to jo@kettle.co":                                   true,
-		"Short numbers like 4471 or 12345678 are fine":            false,
+		"Ring 0800-555-0199 or help@kettle.co":                     false,
+		"Ring 07700 900123":                                        true,
+		"Write to jo@kettle.co":                                    true,
+		"Short numbers like 4471 or 12345678 are fine":             false,
 	} {
 		if got := unsafeText(text, known) != ""; got != bad {
 			t.Errorf("%q: unsafe = %v, want %v", text, got, bad)

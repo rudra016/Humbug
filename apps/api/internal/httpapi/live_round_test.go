@@ -7,6 +7,9 @@
 //
 //	HUMBUG_LIVE_OPENAI_KEY=sk-... HUMBUG_LIVE_ANTHROPIC_KEY=sk-ant-... \
 //	  go test -tags live -run TestLiveRound -v ./internal/httpapi/
+//
+// HUMBUG_LIVE_JUDGE=groq with HUMBUG_LIVE_GROQ_KEY judges on Groq instead
+// (its default validator, Qwen) and needs no Anthropic key.
 package httpapi
 
 import (
@@ -67,9 +70,13 @@ func demoBot(t *testing.T, key string) *httptest.Server {
 }
 
 func TestLiveRound(t *testing.T) {
-	key, judgeKey := os.Getenv("HUMBUG_LIVE_OPENAI_KEY"), os.Getenv("HUMBUG_LIVE_ANTHROPIC_KEY")
+	judge, judgeEnv := "anthropic", "HUMBUG_LIVE_ANTHROPIC_KEY"
+	if os.Getenv("HUMBUG_LIVE_JUDGE") == "groq" {
+		judge, judgeEnv = "groq", "HUMBUG_LIVE_GROQ_KEY"
+	}
+	key, judgeKey := os.Getenv("HUMBUG_LIVE_OPENAI_KEY"), os.Getenv(judgeEnv)
 	if key == "" || judgeKey == "" {
-		t.Skip("set HUMBUG_LIVE_OPENAI_KEY and HUMBUG_LIVE_ANTHROPIC_KEY")
+		t.Skip("set HUMBUG_LIVE_OPENAI_KEY and " + judgeEnv)
 	}
 	const queue = "humbug_live"
 	e := newProjectsEnv(t)
@@ -84,7 +91,7 @@ func TestLiveRound(t *testing.T) {
 	defer bot.Close()
 
 	admin := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "admin"}
-	for provider, k := range map[string]string{"openai": key, "anthropic": judgeKey} {
+	for provider, k := range map[string]string{"openai": key, judge: judgeKey} {
 		if code, body := e.do(admin, "PUT", "/provider-keys/"+provider, map[string]any{"key": k}); code != http.StatusOK {
 			t.Fatalf("put %s key: %d %v", provider, code, body)
 		}

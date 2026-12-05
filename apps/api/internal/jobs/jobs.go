@@ -151,6 +151,10 @@ func ptr[T any](v T) *T { return &v }
 
 // loadModel builds the round's caller or validator model from its
 // {family, model} spec and the workspace's key for that family.
+// maxRetries per family: Groq's free tier is a few calls a minute per model,
+// and each 429 says how long to wait, so a call may need several tries.
+var maxRetries = map[string]int{"anthropic": 4, "openai": 4, "gemini": 4, "groq": 8}
+
 func loadModel(ctx context.Context, q *store.Queries, cfg *config.Config, workspaceID string, spec []byte, role string,
 	newModel func(llm.Config) (llm.Model, error)) (llm.Model, error) {
 	var m struct {
@@ -168,7 +172,7 @@ func loadModel(ctx context.Context, q *store.Queries, cfg *config.Config, worksp
 	if newModel == nil {
 		newModel = llm.New
 	}
-	model, err := newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key.Value, MaxRetries: 4})
+	model, err := newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key.Value, MaxRetries: maxRetries[m.Family]})
 	if err != nil {
 		return nil, err
 	}

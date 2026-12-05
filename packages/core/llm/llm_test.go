@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -366,11 +367,55 @@ func TestTimeout(t *testing.T) {
 }
 
 func TestCheckSeparation(t *testing.T) {
-	if err := CheckSeparation(Anthropic, Anthropic); !errors.Is(err, ErrSameFamily) {
-		t.Errorf("same family: err = %v", err)
+	for _, c := range []struct {
+		cf     Family
+		cm     string
+		vf     Family
+		vm     string
+		apart  bool
+		reason string
+	}{
+		{Anthropic, "claude-opus-5-5", Anthropic, "claude-opus-5-5", false, "same family"},
+		{Anthropic, "", OpenAI, "gpt-4.1", true, "different families"},
+		{OpenAI, "gpt-4.1-mini", Groq, "openai/gpt-oss-120b", false, "gpt-oss on groq is openai's"},
+		{OpenAI, "gpt-4.1-mini", Groq, "qwen/qwen3.8-27b", true, "qwen on groq"},
+		{Groq, "openai/gpt-oss-20b", Groq, "qwen/qwen3.8-27b", true, "two makers on groq"},
+		{Gemini, "gemini-3.5-flash-lite", Groq, "google/gemma-3-27b", false, "gemma is google's"},
+		{Groq, "llama-3.3-70b-versatile", Groq, "meta-llama/llama-4-scout", false, "both meta"},
+		{Groq, "allam-2-7b", Groq, "something-else", true, "unknown makers differ"},
+	} {
+		err := CheckSeparation(c.cf, c.cm, c.vf, c.vm)
+		if (err == nil) != c.apart || (err != nil && !errors.Is(err, ErrSameFamily)) {
+			t.Errorf("%s: err = %v", c.reason, err)
+		}
 	}
-	if err := CheckSeparation(Anthropic, OpenAI); err != nil {
-		t.Errorf("different families: err = %v", err)
+}
+
+func TestGroqUsesTheOpenAIAPI(t *testing.T) {
+	var path, auth string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth = r.URL.Path, r.Header.Get("Authorization")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = io.WriteString(w, `{"error":{"message":"Invalid API Key","type":"invalid_request_error","code":"invalid_api_key"}}`)
+	}))
+	defer srv.Close()
+	m, err := New(Config{Family: Groq, Model: "openai/gpt-oss-20b", APIKey: "gsk-test", BaseURL: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.Family() != Groq || m.Name() != "openai/gpt-oss-20b" {
+		t.Errorf("family %s name %s", m.Family(), m.Name())
+	}
+	_, err = m.Complete(context.Background(), []Message{{Role: User, Content: "hi"}}, Options{})
+	var apiErr *APIError
+	if !errors.As(err, &apiErr) || apiErr.Family != Groq || apiErr.StatusCode != 401 || !strings.Contains(err.Error(), "groq") {
+		t.Errorf("err = %v", err)
+	}
+	if path != "/chat/completions" || auth != "Bearer gsk-test" {
+		t.Errorf("path %q auth %q", path, auth)
+	}
+	if _, err := New(Config{Family: Groq, APIKey: "k"}); err == nil {
+		t.Error("groq without a model should fail")
 	}
 }
 

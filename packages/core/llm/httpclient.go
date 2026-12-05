@@ -8,6 +8,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func (c *jsonClient) post(ctx context.Context, url string, headers map[string]st
 			return fmt.Errorf("llm: read %s response: %w", c.family, readErr)
 		}
 		info := parseError(data)
-		apiErr := &APIError{Family: c.family, StatusCode: resp.StatusCode, Message: info.message, Quota: info.quota}
+		apiErr := &APIError{Family: c.family, StatusCode: resp.StatusCode, Message: info.message, Quota: info.quota, Transient: info.retry}
 		if apiErr.Retryable() && attempt < c.maxRetries {
 			wait, ok := retryWait(attempt, resp.Header.Get("Retry-After"), info.retryAfter)
 			if !ok {
@@ -118,6 +119,7 @@ type errorInfo struct {
 	message    string
 	retryAfter time.Duration
 	quota      bool
+	retry      bool // a failure worth retrying despite its status (Groq's json_validate_failed)
 }
 
 // parseError reads the {"error": {...}} body OpenAI and Gemini share: the
@@ -147,6 +149,20 @@ func parseError(data []byte) errorInfo {
 	if code == "insufficient_quota" || e.Error.Type == "insufficient_quota" {
 		info.quota = true
 	}
+	// Groq: a model that can't hold the JSON schema says json_validate_failed
+	// (400); the next sample usually can. Its 429s say "try again in 6.9s" in
+	// the message, and a per-day limit won't lift within a job.
+	if code == "json_validate_failed" {
+		info.retry = true
+	}
+	if m := tryAgainRe.FindStringSubmatch(e.Error.Message); m != nil {
+		if dur, err := time.ParseDuration(m[1]); err == nil {
+			info.retryAfter = dur
+		}
+	}
+	if strings.Contains(e.Error.Message, "per day (") {
+		info.quota = true
+	}
 	for _, d := range e.Error.Details {
 		switch {
 		case strings.HasSuffix(d.Type, "google.rpc.RetryInfo"):
@@ -163,6 +179,8 @@ func parseError(data []byte) errorInfo {
 	}
 	return info
 }
+
+var tryAgainRe = regexp.MustCompile(`try again in ([0-9.]+(?:ms|s|m))`)
 
 func sleep(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)

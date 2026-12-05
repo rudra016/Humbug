@@ -127,3 +127,21 @@ func TestLimitSharesOneCapPerKey(t *testing.T) {
 }
 
 type blocked struct{ slowModel }
+
+func TestGroqErrors(t *testing.T) {
+	limited := parseError([]byte(`{"error":{"message":"Rate limit reached for model ` + "`qwen/qwen3.8-27b`" + ` on tokens per minute (TPM): Limit 8000, Used 7685, Requested 1337. Please try again in 7.665s. Need more tokens?","type":"tokens","code":"rate_limit_exceeded"}}`))
+	if limited.quota || limited.retryAfter != 7665*time.Millisecond {
+		t.Errorf("per-minute limit: %+v", limited)
+	}
+	daily := parseError([]byte(`{"error":{"message":"Rate limit reached on tokens per day (TPD): Limit 200000. Please try again in 12m3s.","code":"rate_limit_exceeded"}}`))
+	if !daily.quota {
+		t.Errorf("per-day limit: %+v", daily)
+	}
+	badJSON := parseError([]byte(`{"error":{"message":"Failed to generate JSON. Please adjust your prompt.","type":"invalid_request_error","code":"json_validate_failed"}}`))
+	if !badJSON.retry || !(&APIError{StatusCode: 400, Transient: badJSON.retry}).Retryable() {
+		t.Errorf("json_validate_failed: %+v", badJSON)
+	}
+	if (&APIError{StatusCode: 400}).Retryable() {
+		t.Error("a plain 400 is not retryable")
+	}
+}

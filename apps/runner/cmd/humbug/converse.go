@@ -25,9 +25,9 @@ Plays one persona against your bot and prints the transcript.
 
   --persona file    persona brief (PERSONAS.md format; only the part above "---" reaches the caller)
   --bot file        bot config (bot.json: http or chat_completions)
-  --caller name     caller model family: anthropic, openai or gemini
+  --caller name     caller model family: anthropic, openai, gemini or groq
                     (default: the first one with a key set, in that order)
-  --model id        caller model (required for openai and gemini)
+  --model id        caller model (required for openai, gemini and groq)
   --about text      one line on the bot, for example "Kettle Co's support chat"
   --channel name    chat (default) or phone
   --max-turns n     cap on persona messages (default: the bot config's max_turns, else 20)
@@ -35,7 +35,7 @@ Plays one persona against your bot and prints the transcript.
   --caller-id id    sent as {{caller}} (default: the persona's "Caller id:", else the run name)
   --out file        also write the run as JSON (the transcript format the web app reads)
 
-Provider keys come from the environment only: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY.
+Provider keys come from the environment only: ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, GROQ_API_KEY.
 ${NAME} in the bot config reads the environment, then the config's env_file.
 `
 
@@ -46,6 +46,7 @@ var keyVars = []struct {
 	{llm.Anthropic, "ANTHROPIC_API_KEY"},
 	{llm.OpenAI, "OPENAI_API_KEY"},
 	{llm.Gemini, "GEMINI_API_KEY"},
+	{llm.Groq, "GROQ_API_KEY"},
 }
 
 // runJSON is what --out writes: the run contract shared with the web app (hb-11).

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"slices"
@@ -8,13 +9,15 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/llm"
 )
 
-var providers = []string{"anthropic", "openai", "gemini"}
+var providers = []string{"anthropic", "openai", "gemini", "groq"}
 
 type providerKeyJSON struct {
 	Provider  string    `json:"provider"`
@@ -107,8 +110,44 @@ func (s *server) keyRequest(w http.ResponseWriter, r *http.Request) (auth.Princi
 	}
 	provider := chi.URLParam(r, "provider")
 	if !slices.Contains(providers, provider) {
-		writeError(w, http.StatusNotFound, "unknown provider: use anthropic, openai or gemini")
+		writeError(w, http.StatusNotFound, "unknown provider: use one of "+strings.Join(providers, ", "))
 		return p, "", false
 	}
 	return p, provider, true
+}
+
+var providerNames = map[string]string{"anthropic": "Anthropic", "openai": "OpenAI", "gemini": "Google", "groq": "Groq"}
+
+// checkProviderKey makes one cheap call with the workspace's stored key (a
+// model list) and says whether it works. Answers 200 either way: ok says.
+func (s *server) checkProviderKey(w http.ResponseWriter, r *http.Request) {
+	p, provider, ok := s.keyRequest(w, r)
+	if !ok {
+		return
+	}
+	key, err := secrets.LoadProviderKey(r.Context(), s.q, s.cfg.EncryptionKey, p.WorkspaceID, provider)
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "this workspace has no "+provider+" key")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not read the key")
+		return
+	}
+	list := s.listModels
+	if list == nil {
+		list = llm.ListModels
+	}
+	models, err := list(r.Context(), llm.Family(provider), key, "")
+	name := providerNames[provider]
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "models": models})
+	case errors.Is(err, llm.ErrKeyRejected):
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": name + " rejected this key. Check it was copied in full, or create a new one."})
+	case errors.Is(err, llm.ErrQuota):
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": name + " accepted the key but it is out of quota or rate limited right now."})
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": "Could not reach " + name + " to check the key. Try again in a minute."})
+	}
 }

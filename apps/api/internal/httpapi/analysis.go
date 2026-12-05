@@ -56,7 +56,7 @@ func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *s
 	}
 	var model callerJSON
 	for _, f := range providers {
-		if sources[f] != "" {
+		if sources[f] != "" && !manualOnly[f] {
 			model = callerJSON{Family: f, Model: defaultValidatorModel[f]}
 			break
 		}

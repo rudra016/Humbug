@@ -43,7 +43,7 @@ When the project has no personas yet, the analysis then writes them from the pro
 ```
 `Profile`: `{summary, purpose, audience, actions: [{name, description, needs_confirmation}], facts: [], limits: [], handoff, tone, jargon: [], risks: [], archetypes: [{archetype, why}]}`. A probe with `message: ""` is the bot's opening line.
 
-- `POST /v1/projects/{slug}/analyze` → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the workspace has no provider key. Model: the first family with a key (anthropic, openai, gemini), with the validator default model.
+- `POST /v1/projects/{slug}/analyze` → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the workspace has no provider key. Model: the first family with a key (anthropic, openai, gemini; never groq), with the validator default model.
 - `GET /v1/projects/{slug}/analysis` → the latest `Analysis`, `404` before the first. Poll it every second or two while `queued` or `running`: `probes` grow as the agent goes.
 
 ## Personas
@@ -71,11 +71,12 @@ The four faces that exist are the four starter archetypes: `non_technical` (face
 
 Workspace keys for the caller, validator and analysis models. Stored encrypted; the key itself is never returned. Without one, a provider may still run on the platform's key (Plans and usage).
 
-`ProviderKey`: `{provider: "anthropic"|"openai"|"gemini", last4, created_at}`
+`ProviderKey`: `{provider: "anthropic"|"openai"|"gemini"|"groq", last4, created_at}`. Groq (console.groq.com) hosts other makers' open models behind an OpenAI-compatible API.
 
 - `GET /v1/provider-keys` → `{keys: ProviderKey[]}` (any role)
 - `PUT /v1/provider-keys/{provider}` `{key}` → `ProviderKey` (owner/admin; replaces an existing key)
 - `DELETE /v1/provider-keys/{provider}` → `204` (owner/admin)
+- `POST /v1/provider-keys/{provider}/check` → `200 {ok: true, models: ["..."]}` or `200 {ok: false, error: "Groq rejected this key. Check it was copied in full, or create a new one."}` (owner/admin; `404` without a stored key). One cheap call with the stored key (the provider's model list). The error says whether the key was rejected, is out of quota or rate limited, or the provider couldn't be reached.
 
 ## Plans and usage
 
@@ -88,7 +89,7 @@ Every model call (caller, validator, analysis) is recorded with its workspace, p
 {
   "plan": "free", "allowance": {"cap": 300000, "used": 41250},
   "platform_providers": ["anthropic", "openai"],
-  "sources": {"anthropic": "platform", "openai": "workspace", "gemini": null},
+  "sources": {"anthropic": "platform", "openai": "workspace", "gemini": null, "groq": null},
   "usage": [{"provider": "openai", "key_source": "workspace", "calls": 42, "input_tokens": 61000, "output_tokens": 3900}]
 }
 ```
@@ -112,9 +113,9 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 
 `Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
-- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}, validator?: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`, gemini `gemini-3.5-flash-lite`.
-  - Default validator models: anthropic `claude-opus-5-5`, openai `gpt-4.1` (a stronger judge than the caller default; see the golden set), gemini `gemini-3.5-flash-lite`. Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 at a time by default), and an out-of-quota key gives a plain validator error instead of retries.
-  - The validator must be a **different family** from the caller. Without `validator`, the API picks the first family with a key in the order anthropic, openai, gemini, skipping the caller's. `400` with `fields.validator` when it is the caller's family or has no key, including when the workspace has only one key ("Validators must use a different model family from the caller. Add a key for another provider.").
+- `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller: {family, model?}, validator?: {family, model?}}` → `201 Round`. `400` with `fields.caller` when the workspace has no key for that family, `fields.personas` when no persona is enabled. Default models: anthropic `claude-opus-5-5`, openai `gpt-4.1-mini`, gemini `gemini-3.5-flash-lite`, groq `openai/gpt-oss-20b`.
+  - Default validator models: anthropic `claude-opus-5-5`, openai `gpt-4.1` (a stronger judge than the caller default; see the golden set), gemini `gemini-3.5-flash-lite`, groq `openai/gpt-oss-120b` (or `qwen/qwen3.8-27b` for an OpenAI-made caller). Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 and groq 1 at a time by default, for their free tiers), and an out-of-quota key gives a plain validator error instead of retries.
+  - The validator must come from a **different model maker** than the caller, so a model never grades its own kind of output. The maker is the provider for anthropic, openai and gemini (Google); on groq it is the model's own maker, so `openai/gpt-oss-*` counts as OpenAI's and `qwen/*` as Qwen's. A groq validator can therefore judge a groq caller from another maker. Without `validator`, the API picks the first family with a key in the order anthropic, openai, gemini whose default validator model has a different maker. Groq is never picked on its own (it is for local testing and the demo bot); ask for it with `validator: {family: "groq"}`. `400` with `fields.validator` when the makers match or the family has no key, including when the workspace has only one usable key ("Validators must come from a different model maker than the caller. Add a key for another provider.").
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
 - `GET /v1/projects/{slug}/rounds/{id}` → `Round` plus `runs: RunSummary[]` (persona order, then repeat)
 - `POST /v1/projects/{slug}/rounds/{id}/cancel` → `Round`: queued and running runs become `cancelled`.

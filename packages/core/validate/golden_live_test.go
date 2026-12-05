@@ -2,7 +2,7 @@
 
 // The golden set against a real model: make golden. Needs the key for the
 // family in the environment (ANTHROPIC_API_KEY, OPENAI_API_KEY or
-// GEMINI_API_KEY). Picks HUMBUG_GOLDEN_MODEL ("openai/gpt-4.1"), else
+// GEMINI_API_KEY or GROQ_API_KEY). Picks HUMBUG_GOLDEN_MODEL ("openai/gpt-4.1"), else
 // the first family with a key.
 package validate
 
@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,7 @@ var goldenDefaults = []struct {
 	{llm.Anthropic, "ANTHROPIC_API_KEY", llm.DefaultAnthropicModel},
 	{llm.OpenAI, "OPENAI_API_KEY", "gpt-4.1"},
 	{llm.Gemini, "GEMINI_API_KEY", "gemini-3.5-flash-lite"},
+	{llm.Groq, "GROQ_API_KEY", "openai/gpt-oss-120b"},
 }
 
 func goldenModel(t *testing.T) llm.Model {
@@ -45,7 +47,7 @@ func goldenModel(t *testing.T) llm.Model {
 			}
 			continue
 		}
-		m, err := llm.New(llm.Config{Family: d.family, Model: model, APIKey: key, Timeout: 2 * time.Minute})
+		m, err := llm.New(llm.Config{Family: d.family, Model: model, APIKey: key, Timeout: 2 * time.Minute, MaxRetries: 8})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,14 +68,14 @@ func TestGolden(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Minute) // free tiers run one call at a time
 	defer cancel()
 
 	var (
 		mu   sync.Mutex
 		rows []goldenRow
 		wg   sync.WaitGroup
-		sem  = make(chan struct{}, 4)
+		sem  = make(chan struct{}, goldenParallel())
 		in   llm.Usage
 	)
 	add := func(r goldenRow, s *Score) {
@@ -166,4 +168,13 @@ func sortRows(rows []goldenRow) {
 			rows[j-1], rows[j] = b, a
 		}
 	}
+}
+
+// goldenParallel is HUMBUG_GOLDEN_PARALLEL, default 4. Free tiers with a
+// small tokens-per-minute budget (Groq) want 1 or 2.
+func goldenParallel() int {
+	if n, err := strconv.Atoi(os.Getenv("HUMBUG_GOLDEN_PARALLEL")); err == nil && n > 0 {
+		return n
+	}
+	return 4
 }

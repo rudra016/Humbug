@@ -7,8 +7,10 @@ import (
 
 const openAIBaseURL = "https://api.openai.com/v1"
 
-// openAIModel calls the Chat Completions API over plain HTTP.
+// openAIModel calls the Chat Completions API over plain HTTP: OpenAI's, or
+// an OpenAI-compatible one such as Groq's (family says which).
 type openAIModel struct {
+	family  Family
 	c       *jsonClient
 	model   string
 	baseURL string
@@ -20,10 +22,10 @@ func newOpenAI(cfg Config) *openAIModel {
 	if base == "" {
 		base = openAIBaseURL
 	}
-	return &openAIModel{c: newJSONClient(cfg), model: cfg.Model, baseURL: strings.TrimRight(base, "/"), apiKey: cfg.APIKey}
+	return &openAIModel{family: cfg.Family, c: newJSONClient(cfg), model: cfg.Model, baseURL: strings.TrimRight(base, "/"), apiKey: cfg.APIKey}
 }
 
-func (m *openAIModel) Family() Family { return OpenAI }
+func (m *openAIModel) Family() Family { return m.family }
 func (m *openAIModel) Name() string   { return m.model }
 
 type openAIMessage struct {
@@ -78,14 +80,14 @@ func (m *openAIModel) Complete(ctx context.Context, messages []Message, opts Opt
 		return nil, err
 	}
 	if len(out.Choices) == 0 {
-		return nil, &APIError{Family: OpenAI, StatusCode: 200, Message: "response has no choices"}
+		return nil, &APIError{Family: m.family, StatusCode: 200, Message: "response has no choices"}
 	}
 	choice := out.Choices[0]
 	if choice.Message.Refusal != nil && *choice.Message.Refusal != "" {
-		return nil, refused(OpenAI, *choice.Message.Refusal)
+		return nil, refused(m.family, *choice.Message.Refusal)
 	}
 	if choice.FinishReason == "content_filter" {
-		return nil, refused(OpenAI, "content filter")
+		return nil, refused(m.family, "content filter")
 	}
 	resp := &Response{
 		Stop:  openAIStop(choice.FinishReason),
