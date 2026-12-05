@@ -9,29 +9,42 @@ import {
   isTerminalRoundStatus,
   streamRoundEvents,
 } from "@/lib/round-events";
-import type { Round, RoundDetail, RunSummary } from "@/lib/round-types";
+import type {
+  PersonaReport,
+  Round,
+  RoundDetail,
+  RoundReport,
+  RunSummary,
+} from "@/lib/round-types";
 import { CancelRoundButton, RetryRunButton } from "../../round-actions";
+import { RoundReportPanel } from "./round-report";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
 export function LiveRound({
   slug,
   initial,
+  initialReport,
   canWrite,
+  canRescore,
 }: {
   slug: string;
   initial: RoundDetail;
+  initialReport: RoundReport | null;
   canWrite: boolean;
+  canRescore: boolean;
 }) {
   const { getToken } = useAuth();
   const [round, setRound] = useState<Round>(initial);
   const [runs, setRuns] = useState<RunSummary[]>(initial.runs ?? []);
+  const [report, setReport] = useState<RoundReport | null>(initialReport);
   const [streamNote, setStreamNote] = useState<string | null>(null);
   const [live, setLive] = useState(false);
   const finishedRef = useRef(isTerminalRoundStatus(initial.status));
 
   const mergeRound = useCallback((next: Round) => {
     setRound(next);
+    setReport((prev) => (prev ? { ...prev, round: next } : prev));
     if (isTerminalRoundStatus(next.status)) {
       finishedRef.current = true;
     }
@@ -47,6 +60,24 @@ export function LiveRound({
     });
   }, []);
 
+  const mergeScore = useCallback((persona: PersonaReport) => {
+    setReport((prev) => {
+      if (!prev) {
+        return {
+          round,
+          personas: [persona],
+          errors: [],
+        };
+      }
+      const i = prev.personas.findIndex((p) => p.persona.id === persona.persona.id);
+      const personas =
+        i < 0
+          ? [...prev.personas, persona]
+          : prev.personas.map((p, idx) => (idx === i ? persona : p));
+      return { ...prev, personas };
+    });
+  }, [round]);
+
   useEffect(() => {
     if (finishedRef.current) return;
 
@@ -56,16 +87,27 @@ export function LiveRound({
     async function refetch() {
       const token = await getToken();
       if (!token || cancelled) return;
-      const res = await fetch(
-        `${API_URL}/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(initial.id)}`,
-        { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: ac.signal },
-      );
-      if (!res.ok) return;
-      const body = (await res.json()) as RoundDetail;
-      mergeRound(body);
-      if (Array.isArray(body.runs)) setRuns(body.runs);
-      if (isTerminalRoundStatus(body.status)) {
-        finishedRef.current = true;
+      const [roundRes, reportRes] = await Promise.all([
+        fetch(
+          `${API_URL}/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(initial.id)}`,
+          { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: ac.signal },
+        ),
+        fetch(
+          `${API_URL}/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(initial.id)}/report`,
+          { headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: ac.signal },
+        ),
+      ]);
+      if (roundRes.ok) {
+        const body = (await roundRes.json()) as RoundDetail;
+        mergeRound(body);
+        if (Array.isArray(body.runs)) setRuns(body.runs);
+        if (isTerminalRoundStatus(body.status)) {
+          finishedRef.current = true;
+        }
+      }
+      if (reportRes.ok) {
+        const body = (await reportRes.json()) as RoundReport;
+        setReport(body);
       }
     }
 
@@ -93,6 +135,7 @@ export function LiveRound({
                 ),
               );
             },
+            onScore: mergeScore,
             onEnd: (r) => {
               mergeRound(r);
               finishedRef.current = true;
@@ -109,7 +152,6 @@ export function LiveRound({
 
         setLive(false);
         if (cancelled || finishedRef.current || result === "abort" || unavailable) return;
-        // Dropped: refetch then reconnect.
         try {
           await refetch();
         } catch {
@@ -125,9 +167,10 @@ export function LiveRound({
       cancelled = true;
       ac.abort();
     };
-  }, [getToken, initial.id, mergeRound, mergeRun, slug]);
+  }, [getToken, initial.id, mergeRound, mergeRun, mergeScore, slug]);
 
   const active = round.status === "pending" || round.status === "running";
+  const scoring = round.status === "scoring";
 
   return (
     <>
@@ -136,9 +179,7 @@ export function LiveRound({
           {round.label || "Round"}
         </h1>
         <StatusPill status={round.status} />
-        {live ? (
-          <span className="text-[12px] text-ink-3">Live</span>
-        ) : null}
+        {live ? <span className="text-[12px] text-ink-3">Live</span> : null}
       </div>
       <p className="mt-2 text-sm text-ink-2">
         <span className="tabular-nums">
@@ -226,6 +267,16 @@ export function LiveRound({
           );
         })}
       </ul>
+
+      {report ? (
+        <RoundReportPanel
+          slug={slug}
+          roundId={round.id}
+          report={report}
+          canRescore={canRescore}
+          scoring={scoring}
+        />
+      ) : null}
     </>
   );
 }

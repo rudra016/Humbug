@@ -227,6 +227,23 @@ export async function cancelRound(slug: string, roundId: string): Promise<RoundA
   return { ok: true, round: res.data };
 }
 
+export async function rescoreRound(slug: string, roundId: string): Promise<RoundActionResult> {
+  const res = await apiPost<Round>(
+    `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}/rescore`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return { ok: false, error: "Only owners and admins can rescore.", status: 403 };
+    }
+    if (res.status === 409) {
+      return { ok: false, error: res.error || "Only done rounds can be rescored.", status: 409 };
+    }
+    return { ok: false, error: res.error || "Could not rescore.", status: res.status };
+  }
+  return { ok: true, round: res.data };
+}
+
 export async function retryRun(slug: string, runId: string): Promise<RetryRunResult> {
   const res = await apiPost<RunSummary>(
     `/v1/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}/retry`,

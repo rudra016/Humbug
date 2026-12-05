@@ -1,4 +1,4 @@
-import type { Round, RunSummary } from "@/lib/round-types";
+import type { PersonaReport, Round, RunSummary } from "@/lib/round-types";
 import type { Turn } from "@/lib/run-types";
 
 export type RoundTurnEvent = {
@@ -11,6 +11,7 @@ export type RoundEventHandlers = {
   onRound: (round: Round) => void;
   onRun: (run: RunSummary) => void;
   onTurn: (ev: RoundTurnEvent) => void;
+  onScore?: (report: PersonaReport) => void;
   onEnd: (round: Round) => void;
   onError?: (message: string) => void;
 };
@@ -80,6 +81,9 @@ export async function streamRoundEvents(
         break;
       case "turn":
         handlers.onTurn(data as RoundTurnEvent);
+        break;
+      case "score":
+        handlers.onScore?.(data as PersonaReport);
         break;
       case "end":
         handlers.onEnd(data as Round);

@@ -77,8 +77,9 @@ export function TranscriptViewer({
             const marked = findings.length > 0;
             return (
               <li
+                id={`turn-${i}`}
                 key={`${run.id}-${i}`}
-                className={`rounded-control px-1 py-1 ${marked ? "bg-accent-wash/50" : ""}`}
+                className={`scroll-mt-24 rounded-control px-1 py-1 ${marked ? "bg-accent-wash/50" : ""}`}
               >
                 {turn.role === "persona" ? (
                   <div className="flex gap-3">

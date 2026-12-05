@@ -65,3 +65,42 @@ export type RunSummary = {
 };
 
 export type RoundDetail = Round & { runs: RunSummary[] };
+
+export type ReportIssue = {
+  run_id: string;
+  repeat_index: number;
+  validator: string;
+  turn?: number;
+  quote?: string;
+  note: string;
+  severity: "high" | "medium" | "low";
+};
+
+export type PersonaReport = {
+  persona: {
+    id: string;
+    archetype: string;
+    name: string;
+    face: number;
+  };
+  runs: number;
+  done: number;
+  scored: boolean;
+  understanding: number | null;
+  only_asked: "PASS" | "FAIL" | null;
+  same_actions: "SAME" | "DIFFERENT" | null;
+  plain_language: "PASS" | "FAIL" | null;
+  issues: ReportIssue[];
+};
+
+export type ReportError = {
+  run_id?: string;
+  validator: string;
+  error: string;
+};
+
+export type RoundReport = {
+  round: Round;
+  personas: PersonaReport[];
+  errors: ReportError[];
+};
