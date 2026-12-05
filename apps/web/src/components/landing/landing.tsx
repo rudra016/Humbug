@@ -10,25 +10,24 @@ import { HeroReplay } from "@/components/landing/hero-replay";
 // The product is the illustration: every picture is real UI rebuilt in HTML,
 // and the faces are the only drawn art.
 //
-// `align` exists while the owner compares a left-aligned page with a centred
-// one (/ and /dev/landing-center); the loser goes once one is picked.
-
-export type Align = "left" | "center";
+// Layout (decided 2026-12-05, owner left it to us): left-aligned throughout on
+// one edge set by the split hero, so the whole replay shows on load and every
+// section reads down the same line. Only the closing call to sign up is
+// centred.
 
 const rise = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function Landing({ align = "left" }: { align?: Align }) {
-  const c = align === "center";
+export function Landing() {
   return (
     <div className="flex flex-1 flex-col">
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-6">
-        {c ? <HeroCentered /> : <Hero />}
-        <Personas c={c} />
-        <Checks c={c} />
-        <HowItWorks c={c} />
-        <Pricing c={c} />
-        <Faq c={c} />
+        <Hero />
+        <Personas />
+        <Checks />
+        <HowItWorks />
+        <Pricing />
+        <Faq />
         <Closing />
       </main>
       <SiteFooter />
@@ -118,38 +117,13 @@ function Hero() {
   );
 }
 
-function HeroCentered() {
+function SectionHead({ id, title, line }: { id: string; title: string; line: ReactNode }) {
   return (
-    <section className="flex flex-col items-center py-16 text-center sm:py-24">
-      <h1
-        className="rise max-w-3xl text-balance font-display text-4xl leading-[1.06] font-semibold tracking-tight sm:text-[60px]"
-        style={rise(0)}
-      >
-        {HEADLINE}
-      </h1>
-      <p className="rise mt-5 max-w-2xl text-lg text-ink-2" style={rise(1)}>
-        {SUBLINE}
-      </p>
-      <div className="rise mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-3" style={rise(2)}>
-        <Link href="/sign-up" className={buttonPrimary}>
-          Test a bot
-        </Link>
-        <span className="text-sm text-ink-3">Free while in early access</span>
-      </div>
-      <div className="rise mt-14 w-full max-w-[560px] text-left" style={rise(3)}>
-        <HeroReplay />
-      </div>
-    </section>
-  );
-}
-
-function SectionHead({ id, title, line, c }: { id: string; title: string; line: ReactNode; c: boolean }) {
-  return (
-    <div id={id} className={`scroll-mt-20 ${c ? "text-center" : ""}`}>
+    <div id={id} className="scroll-mt-20">
       <h2 className="text-balance font-display text-3xl font-semibold tracking-tight sm:text-[40px] sm:leading-[1.1]">
         {title}
       </h2>
-      <p className={`mt-3 max-w-2xl text-lg text-ink-2 ${c ? "mx-auto" : ""}`}>{line}</p>
+      <p className="mt-3 max-w-2xl text-lg text-ink-2">{line}</p>
     </div>
   );
 }
@@ -165,11 +139,10 @@ const PEOPLE: { face: number; name: string; age: number; quirk: string }[] = [
   { face: 23, name: "Misty Raven", age: 17, quirk: "Only asks questions. Wants nothing done." },
 ];
 
-function Personas({ c }: { c: boolean }) {
+function Personas() {
   return (
     <section className="py-20">
       <SectionHead
-        c={c}
         id="personas"
         title="The people your bot hasn’t met yet."
         line="26 hand-drawn personas, each with a habit real customers have. Humbug picks the ones that fit your bot and writes what they want from it."
@@ -213,11 +186,10 @@ const QUESTIONS: { q: string; a: string }[] = [
   { q: "When they got lost, did it help?", a: "The very next reply has to." },
 ];
 
-function Checks({ c }: { c: boolean }) {
+function Checks() {
   return (
     <section className="py-20">
       <SectionHead
-        c={c}
         id="checks"
         title="Pass means the user left helped."
         line="Wally asks two bots the same thing. Same question, different endings."
@@ -257,7 +229,7 @@ function Checks({ c }: { c: boolean }) {
         </div>
       </div>
 
-      <h3 className={`mt-14 font-display text-xl font-semibold tracking-tight ${c ? "text-center" : ""}`}>
+      <h3 className="mt-14 font-display text-xl font-semibold tracking-tight">
         Every run is asked four questions.
       </h3>
       <ol className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
@@ -269,7 +241,7 @@ function Checks({ c }: { c: boolean }) {
           </li>
         ))}
       </ol>
-      <p className={`mt-8 max-w-2xl text-[15px] text-ink-3 ${c ? "mx-auto text-center" : ""}`}>
+      <p className="mt-8 max-w-2xl text-[15px] text-ink-3">
         Unusual words on their own never fail a run. And each persona talks three times, so you see
         when the bot does something different.
       </p>
@@ -279,11 +251,10 @@ function Checks({ c }: { c: boolean }) {
 
 const TONE = { pass: "text-pass", fail: "text-fail" } as const;
 
-function HowItWorks({ c }: { c: boolean }) {
+function HowItWorks() {
   return (
     <section className="py-20">
       <SectionHead
-        c={c}
         id="how"
         title="Three steps, a few minutes."
         line="No SDK to install. Humbug talks to your bot the way your customers do."
@@ -354,17 +325,16 @@ const INCLUDED = [
   "Live progress while a round runs",
 ];
 
-function Pricing({ c }: { c: boolean }) {
+function Pricing() {
   return (
     <section className="py-20">
       <SectionHead
-        c={c}
         id="pricing"
         title="Free while in early access."
         line="There are no plans yet. We’ll publish prices before anything costs money."
       />
       <div
-        className={`mt-12 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8 ${c ? "mx-auto max-w-4xl" : ""}`}
+        className="mt-12 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8"
       >
         <div className="grid gap-10 md:grid-cols-[1fr_1fr]">
           <div className="min-w-0">
@@ -437,11 +407,11 @@ const FAQ: { q: string; a: string }[] = [
   },
 ];
 
-function Faq({ c }: { c: boolean }) {
+function Faq() {
   return (
     <section className="py-20">
-      <SectionHead c={c} id="faq" title="Questions." line="The short answers." />
-      <div className={`mt-10 max-w-3xl space-y-3 ${c ? "mx-auto" : ""}`}>
+      <SectionHead id="faq" title="Questions." line="The short answers." />
+      <div className="mt-10 max-w-3xl space-y-3">
         {FAQ.map((f) => (
           <details key={f.q} className="group rounded-card border border-line bg-card px-5 py-4 shadow-hairline">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-ink">
