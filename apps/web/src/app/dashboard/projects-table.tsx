@@ -6,7 +6,7 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
     return (
       <div className="mt-8 rounded-card border border-dashed border-line px-6 py-10 text-center">
         <p className="text-sm text-ink-3">
-          No projects yet. Create one below and point it at a bot endpoint.
+          No projects yet. Use New project to point Humbug at a bot endpoint.
         </p>
       </div>
     );
