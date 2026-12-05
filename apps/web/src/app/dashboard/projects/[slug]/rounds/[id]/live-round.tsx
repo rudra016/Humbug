@@ -238,9 +238,9 @@ export function LiveRound({
                 <div className="flex h-full flex-col rounded-card border border-line bg-card p-4 shadow-hairline">
                   <Link
                     href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(round.id)}`}
-                    className="flex gap-3 hover:opacity-90"
+                    className="flex items-start gap-3 hover:opacity-90"
                   >
-                    <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-[#f4efe4]">
+                    <div className="flex size-10 shrink-0 self-start items-center justify-center overflow-hidden rounded-[8px] bg-[#f4efe4]">
                       <PersonaFace persona={face} size={40} aria-label={run.persona.name} />
                     </div>
                     <div className="min-w-0 flex-1">
