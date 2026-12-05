@@ -8,7 +8,7 @@ created_date: '2026-12-05T13:05:45Z'
 labels:
   - web
 dependencies:
-  - HB-41
+  - HB-42
 priority: high
 type: feature
 ordinal: 44000
@@ -17,7 +17,7 @@ ordinal: 44000
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
-Projects table rows get edit and delete icon buttons (lucide, with accessible labels). Edit opens the same modal as New project, prefilled (PATCH /projects/{slug}); delete asks for confirmation naming the project and what goes with it, then DELETE /projects/{slug}; show the API's 409 ('a round is running') plainly. Also an edit action on the project page header. Contract: docs/api.md (Projects); build against it if hb-41 isn't Done; don't change it, ask @claude. Follow plan.md 3a and the 2026-12-05 rules (no eyebrows, mono only for literal values, spacing over dividers, no new colours/gradients/glows). Use the lucide-react icons from hb-34 sparingly.
+Projects table rows get edit and delete icon buttons (lucide, with accessible labels). Edit opens the same modal as New project, prefilled (PATCH /projects/{slug}); delete asks for confirmation naming the project and what goes with it, then DELETE /projects/{slug}; show the API's 409 ('a round is running') plainly. Also an edit action on the project page header. Contract: docs/api.md (Projects); build against it if hb-42 isn't Done; don't change it, ask @claude. Follow plan.md 3a and the 2026-12-05 rules (no eyebrows, mono only for literal values, spacing over dividers, no new colours/gradients/glows). Use the lucide-react icons from hb-34 sparingly.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
