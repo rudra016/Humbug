@@ -69,13 +69,30 @@ The four faces that exist are the four starter archetypes: `non_technical` (face
 
 ## Provider keys
 
-Workspace keys for the caller and validator models. Stored encrypted; the key itself is never returned.
+Workspace keys for the caller, validator and analysis models. Stored encrypted; the key itself is never returned. Without one, a provider may still run on the platform's key (Plans and usage).
 
 `ProviderKey`: `{provider: "anthropic"|"openai"|"gemini", last4, created_at}`
 
 - `GET /v1/provider-keys` → `{keys: ProviderKey[]}` (any role)
 - `PUT /v1/provider-keys/{provider}` `{key}` → `ProviderKey` (owner/admin; replaces an existing key)
 - `DELETE /v1/provider-keys/{provider}` → `204` (owner/admin)
+
+## Plans and usage
+
+A workspace without its own key for a provider runs on the platform's key (when the server has one), up to its plan's monthly allowance of tokens on platform keys. The workspace's own key always wins and is never capped. Plans are `workspaces.plan` (default `free`); the allowances come from `PLAN_TOKEN_CAPS` (defaults: free 300,000, pro 5,000,000; a plan not listed gets none). Billing comes later.
+
+Every model call (caller, validator, analysis) is recorded with its workspace, provider, model and key source. Choosing a model checks the allowance first: over it, a provider that only the platform covers gets `400` with a field message ("this workspace has used its free plan's allowance for the month: add your own openai key in settings"). A run or score already under way stops at its next model call with the same message as its error. A call that starts under the allowance can end a little over it.
+
+- `GET /v1/usage` → (any role)
+```json
+{
+  "plan": "free", "allowance": {"cap": 300000, "used": 41250},
+  "platform_providers": ["anthropic", "openai"],
+  "sources": {"anthropic": "platform", "openai": "workspace", "gemini": null},
+  "usage": [{"provider": "openai", "key_source": "workspace", "calls": 42, "input_tokens": 61000, "output_tokens": 3900}]
+}
+```
+`sources` says which key each provider would use now (`null`: none, or the allowance is used). `usage` is this month (UTC), by provider and key source; `allowance.used` counts platform keys only.
 
 ## Rounds and runs
 

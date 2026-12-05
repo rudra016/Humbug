@@ -66,6 +66,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
 func (s *server) v1Routes(r chi.Router) {
 	r.Get("/me", s.me)
 	r.Get("/provider-keys", s.listProviderKeys)
+	r.Get("/usage", s.getUsage)
 	r.Put("/provider-keys/{provider}", s.putProviderKey)
 	r.Delete("/provider-keys/{provider}", s.deleteProviderKey)
 	r.Route("/projects", func(r chi.Router) {

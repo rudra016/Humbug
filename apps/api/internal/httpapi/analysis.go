@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -49,17 +50,13 @@ var (
 
 // queueAnalysis creates the next analysis of project and its job, in one tx.
 func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *string) (store.ProjectAnalysis, error) {
-	keys, err := s.q.ListProviderKeys(r.Context(), project.WorkspaceID)
+	sources, _, err := keys.Sources(r.Context(), s.q, s.cfg, project.WorkspaceID)
 	if err != nil {
 		return store.ProjectAnalysis{}, err
 	}
-	hasKey := map[string]bool{}
-	for _, k := range keys {
-		hasKey[k.Provider] = true
-	}
 	var model callerJSON
 	for _, f := range providers {
-		if hasKey[f] {
+		if sources[f] != "" {
 			model = callerJSON{Family: f, Model: defaultValidatorModel[f]}
 			break
 		}

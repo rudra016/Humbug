@@ -16,7 +16,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
-	"github.com/rudra016/humbug/apps/api/internal/secrets"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/bot"
 	"github.com/rudra016/humbug/packages/core/converse"
@@ -160,20 +160,19 @@ func loadModel(ctx context.Context, q *store.Queries, cfg *config.Config, worksp
 	if err := json.Unmarshal(spec, &m); err != nil || m.Family == "" {
 		return nil, fmt.Errorf("the round has no %s model", role)
 	}
-	key, err := secrets.LoadProviderKey(ctx, q, cfg.EncryptionKey, workspaceID, m.Family)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("this workspace has no %s key any more; add it in settings and retry", m.Family)
-	}
+	// The workspace's key, else the platform's while the plan allows.
+	key, err := keys.Resolve(ctx, q, cfg, workspaceID, m.Family)
 	if err != nil {
-		return nil, fmt.Errorf("could not read the %s key: %w", m.Family, err)
+		return nil, err
 	}
 	if newModel == nil {
 		newModel = llm.New
 	}
-	model, err := newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key, MaxRetries: 4})
+	model, err := newModel(llm.Config{Family: llm.Family(m.Family), Model: m.Model, APIKey: key.Value, MaxRetries: 4})
 	if err != nil {
 		return nil, err
 	}
+	model = keys.Meter(model, q, cfg, workspaceID, role, key)
 	return llm.Limit(model, workspaceID+"/"+m.Family, cfg.LLMConcurrency[m.Family]), nil
 }
 

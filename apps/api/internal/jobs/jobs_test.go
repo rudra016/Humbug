@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/db"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/llm"
@@ -116,6 +118,7 @@ func newWorkerEnv(t *testing.T, botURL string, lines ...string) *workerEnv {
 	_, _ = rand.Read(master)
 	c := *cfg
 	c.EncryptionKey, c.AllowPrivateBotURLs = master, true
+	c.PlatformKeys = map[string]string{} // tests that want them set their own
 
 	q := store.New(pool)
 	suffix := fmt.Sprint(time.Now().UnixNano())
@@ -617,5 +620,83 @@ func TestScoreWorkerGivesValidatorsTheProfile(t *testing.T) {
 		if !strings.Contains(in, "## About this bot (project profile)\n\nWhat it is: Kettle Co's support chat.") || !strings.Contains(in, "- Cannot see orders.") || strings.Contains(in, "risky-word") {
 			t.Fatalf("judge input:\n%s", in)
 		}
+	}
+}
+
+func TestWorkersUsePlatformKeysByPlan(t *testing.T) {
+	srv := botServer(t, func(_ int, msg string) string { return `{"reply":"ok"}` })
+	e := newWorkerEnv(t, srv.URL, "I want a person.", "Thanks, bye.")
+	ctx := context.Background()
+	if _, err := e.pool.Exec(ctx, `DELETE FROM provider_keys WHERE workspace_id = $1`, e.ws); err != nil {
+		t.Fatal(err)
+	}
+	e.cfg.PlatformKeys = map[string]string{"openai": "sk-platform-openai", "anthropic": "sk-platform-anthropic"}
+	e.cfg.PlanTokenCaps = map[string]int64{"free": 1000}
+
+	cw := &ConverseWorker{Pool: e.pool, Cfg: e.cfg, Jobs: e.client, NewCaller: func(c llm.Config) (llm.Model, error) {
+		if c.APIKey != "sk-platform-openai" {
+			return nil, fmt.Errorf("caller key %q", c.APIKey)
+		}
+		return e.caller, nil
+	}}
+	if err := cw.Work(ctx, &river.Job[ConverseArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: ConverseArgs{RunID: e.runID.String()}}); err != nil {
+		t.Fatal(err)
+	}
+	if run, _ := e.state(); run.Status != "done" {
+		t.Fatalf("run %s %v", run.Status, run.Error)
+	}
+	sw := &ScoreWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(c llm.Config) (llm.Model, error) {
+		if c.APIKey != "sk-platform-anthropic" {
+			return nil, fmt.Errorf("validator key %q", c.APIKey)
+		}
+		return e.judge, nil
+	}}
+	for _, j := range e.queuedScoreJobs() {
+		if err := sw.Work(ctx, &river.Job[ScoreArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: j}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if scores, errs := e.scores(); len(scores) != 3 || len(errs) != 0 {
+		t.Fatalf("scores %d, errors %v", len(scores), errs)
+	}
+
+	type row struct {
+		role, source, provider string
+		calls, tokens          int64
+	}
+	rows, err := e.pool.Query(ctx, `SELECT role, key_source, provider, count(*), sum(input_tokens + output_tokens)
+		FROM llm_usage WHERE workspace_id = $1 GROUP BY 1, 2, 3 ORDER BY 1`, e.ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.role, &r.source, &r.provider, &r.calls, &r.tokens); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	if len(got) != 2 || got[0] != (row{"caller", "platform", "openai", 2, 110}) || got[1].role != "validator" || got[1].source != "platform" || got[1].calls != 3 {
+		t.Fatalf("usage = %+v", got)
+	}
+
+	// Over the allowance, resolving fails and a metered model stops calling.
+	if _, err := e.pool.Exec(ctx, `INSERT INTO llm_usage (workspace_id, provider, model, role, key_source, input_tokens, output_tokens)
+		VALUES ($1, 'openai', 'x', 'caller', 'platform', 1000, 0)`, e.ws); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := keys.Resolve(ctx, e.q, e.cfg, e.ws, "openai"); !errors.Is(err, keys.ErrCapReached) || !strings.Contains(err.Error(), "add your own openai key") {
+		t.Errorf("resolve over the cap: %v", err)
+	}
+	before := e.caller.n.Load()
+	m := keys.Meter(e.caller, e.q, e.cfg, e.ws, "caller", keys.Key{Provider: "openai", Value: "sk-platform-openai", Source: keys.Platform})
+	if _, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: "hi"}}, llm.Options{}); !errors.Is(err, keys.ErrCapReached) || e.caller.n.Load() != before {
+		t.Errorf("metered call over the cap: %v", err)
+	}
+	// The workspace's own key is never capped.
+	own := keys.Meter(e.caller, e.q, e.cfg, e.ws, "caller", keys.Key{Provider: "openai", Value: "sk-own", Source: keys.Workspace})
+	if _, err := own.Complete(ctx, []llm.Message{{Role: llm.User, Content: "hi"}}, llm.Options{}); err != nil {
+		t.Errorf("own key over the cap: %v", err)
 	}
 }

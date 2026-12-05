@@ -23,6 +23,18 @@ type ApiToken struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type LlmUsage struct {
+	ID           int64              `json:"id"`
+	WorkspaceID  string             `json:"workspace_id"`
+	Provider     string             `json:"provider"`
+	Model        string             `json:"model"`
+	Role         string             `json:"role"`
+	KeySource    string             `json:"key_source"`
+	InputTokens  int32              `json:"input_tokens"`
+	OutputTokens int32              `json:"output_tokens"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type Persona struct {
 	ID             pgtype.UUID        `json:"id"`
 	ProjectID      pgtype.UUID        `json:"project_id"`
@@ -174,6 +186,7 @@ type Workspace struct {
 	ImageUrl  *string            `json:"image_url"`
 	CreatedAt pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	Plan      string             `json:"plan"`
 }
 
 type WorkspaceMember struct {

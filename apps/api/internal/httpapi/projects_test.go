@@ -39,6 +39,7 @@ func newProjectsEnv(t *testing.T) *projectsEnv {
 	if err != nil {
 		t.Skip("no config:", err)
 	}
+	cfg.PlatformKeys = map[string]string{} // tests that want them set their own
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
 		t.Skip("no database:", err)

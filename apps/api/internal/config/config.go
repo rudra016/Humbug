@@ -30,7 +30,17 @@ type Config struct {
 	// LLMConcurrency caps model calls in flight per workspace and provider in
 	// one worker process, so parallel scoring stays under per-minute limits.
 	LLMConcurrency map[string]int
+	// PlatformKeys are the platform's own provider keys (provider -> key), for
+	// workspaces without their own; empty when none is set.
+	PlatformKeys map[string]string
+	// PlanTokenCaps is each plan's monthly allowance of tokens on platform
+	// keys. A plan that isn't listed gets none.
+	PlanTokenCaps map[string]int64
 }
+
+// DefaultPlanTokenCaps: a round of 3 personas, 2 repeats, 6 turns uses about
+// 100k tokens with scoring; a project analysis about 30k.
+var DefaultPlanTokenCaps = map[string]int64{"free": 300_000, "pro": 5_000_000}
 
 // DefaultLLMConcurrency: Gemini's free tier allows only a few requests a minute.
 var DefaultLLMConcurrency = map[string]int{"anthropic": 8, "openai": 8, "gemini": 2}
@@ -76,6 +86,26 @@ func Load() (*Config, error) {
 				return nil, fmt.Errorf("LLM_CONCURRENCY: want provider=n pairs like gemini=2,openai=8, got %q", part)
 			}
 			c.LLMConcurrency[strings.TrimSpace(name)] = v
+		}
+	}
+	c.PlatformKeys = map[string]string{}
+	for provider, name := range map[string]string{"anthropic": "PLATFORM_ANTHROPIC_API_KEY", "openai": "PLATFORM_OPENAI_API_KEY", "gemini": "PLATFORM_GEMINI_API_KEY"} {
+		if k := strings.TrimSpace(os.Getenv(name)); k != "" {
+			c.PlatformKeys[provider] = k
+		}
+	}
+	c.PlanTokenCaps = map[string]int64{}
+	for k, v := range DefaultPlanTokenCaps {
+		c.PlanTokenCaps[k] = v
+	}
+	if spec := os.Getenv("PLAN_TOKEN_CAPS"); spec != "" {
+		for _, part := range strings.Split(spec, ",") {
+			name, n, ok := strings.Cut(strings.TrimSpace(part), "=")
+			v, err := strconv.ParseInt(strings.TrimSpace(n), 10, 64)
+			if !ok || err != nil || v < 0 {
+				return nil, fmt.Errorf("PLAN_TOKEN_CAPS: want plan=tokens pairs like free=300000,pro=5000000, got %q", part)
+			}
+			c.PlanTokenCaps[strings.TrimSpace(name)] = v
 		}
 	}
 	if k := os.Getenv("ENCRYPTION_KEY"); k != "" {

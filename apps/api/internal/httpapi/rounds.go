@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/converse"
 	"github.com/rudra016/humbug/packages/core/llm"
@@ -190,6 +191,11 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 		fields["max_turns"] = "between 2 and 40"
 	}
 	caller := callerJSON{Family: strings.TrimSpace(req.Caller.Family), Model: strings.TrimSpace(req.Caller.Model)}
+	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, p.WorkspaceID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check provider keys")
+		return
+	}
 	switch {
 	case !slices.Contains(providers, caller.Family):
 		fields["caller"] = "family must be anthropic, openai or gemini"
@@ -199,19 +205,11 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 		if caller.Model == "" {
 			caller.Model = defaultCallerModel[caller.Family]
 		}
-		_, err := s.q.GetProviderKey(r.Context(), store.GetProviderKeyParams{WorkspaceID: p.WorkspaceID, Provider: caller.Family})
-		if errors.Is(err, pgx.ErrNoRows) {
-			fields["caller"] = "this workspace has no " + caller.Family + " key: add one in settings"
-		} else if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not check provider keys")
-			return
+		if sources[caller.Family] == "" {
+			fields["caller"] = keys.Problem(s.cfg, caller.Family, allowance)
 		}
 	}
-	validator, problem, err := s.pickValidator(r, p.WorkspaceID, caller.Family, req.Validator)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not check provider keys")
-		return
-	}
+	validator, problem := s.pickValidator(sources, allowance, caller.Family, req.Validator)
 	if problem != "" {
 		fields["validator"] = problem
 	}
@@ -269,49 +267,42 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 }
 
 // pickValidator chooses the round's validator model: the one asked for, or the
-// first family with a key (anthropic, openai, gemini) other than the caller's.
-// problem is the fields.validator message when there's no valid choice.
-func (s *server) pickValidator(r *http.Request, workspaceID, callerFamily string, req *callerJSON) (v callerJSON, problem string, err error) {
-	keys, err := s.q.ListProviderKeys(r.Context(), workspaceID)
-	if err != nil {
-		return v, "", err
-	}
-	hasKey := map[string]bool{}
-	for _, k := range keys {
-		hasKey[k.Provider] = true
-	}
+// first family with a usable key (anthropic, openai, gemini; the workspace's
+// own or the platform's) other than the caller's. problem is the
+// fields.validator message when there's no valid choice.
+func (s *server) pickValidator(sources map[string]keys.Source, allowance keys.Allowance, callerFamily string, req *callerJSON) (v callerJSON, problem string) {
 	if req != nil && strings.TrimSpace(req.Family) != "" {
 		v = callerJSON{Family: strings.TrimSpace(req.Family), Model: strings.TrimSpace(req.Model)}
 		switch {
 		case !slices.Contains(providers, v.Family):
-			return v, "family must be anthropic, openai or gemini", nil
+			return v, "family must be anthropic, openai or gemini"
 		case llm.CheckSeparation(llm.Family(callerFamily), llm.Family(v.Family)) != nil:
-			return v, errOneFamily, nil
-		case !hasKey[v.Family]:
-			return v, "this workspace has no " + v.Family + " key: add one in settings", nil
+			return v, errOneFamily
+		case sources[v.Family] == "":
+			return v, keys.Problem(s.cfg, v.Family, allowance)
 		case v.Model == "" && defaultValidatorModel[v.Family] == "":
-			return v, "name a " + v.Family + " model", nil
+			return v, "name a " + v.Family + " model"
 		}
 		if v.Model == "" {
 			v.Model = defaultValidatorModel[v.Family]
 		}
-		return v, "", nil
+		return v, ""
 	}
 	gemini := false
 	for _, f := range providers {
-		if f == callerFamily || !hasKey[f] {
+		if f == callerFamily || sources[f] == "" {
 			continue
 		}
 		if defaultValidatorModel[f] == "" {
 			gemini = true
 			continue
 		}
-		return callerJSON{Family: f, Model: defaultValidatorModel[f]}, "", nil
+		return callerJSON{Family: f, Model: defaultValidatorModel[f]}, ""
 	}
 	if gemini {
-		return v, "name a gemini model for the validator", nil
+		return v, "name a gemini model for the validator"
 	}
-	return v, errOneFamily, nil
+	return v, errOneFamily
 }
 
 // enqueueRuns adds one converse job per run inside tx, so jobs exist only if
