@@ -476,3 +476,54 @@ func TestConverseWorkerSkipsCancelledRun(t *testing.T) {
 		t.Errorf("status = %s", run.Status)
 	}
 }
+
+// fakeAgent probes once, then writes a profile.
+type fakeAgent struct{ steps int }
+
+func (f *fakeAgent) Family() llm.Family { return llm.Anthropic }
+func (f *fakeAgent) Name() string       { return "judge-test" }
+func (f *fakeAgent) Complete(_ context.Context, _ []llm.Message, opts llm.Options) (*llm.Response, error) {
+	if opts.Schema["properties"].(map[string]any)["summary"] != nil {
+		return &llm.Response{Text: `{"summary":"Kettle Co's support chat.","purpose":"Order help.","audience":"Customers.","actions":[],"facts":[],"limits":[],"handoff":"none seen","tone":"brief","jargon":[],"risks":[],"archetypes":[{"archetype":"cooperative","why":"baseline"}]}`}, nil
+	}
+	f.steps++
+	if f.steps > 1 {
+		return &llm.Response{Text: `{"learned":"enough","message":"","new_conversation":false}`}, nil
+	}
+	return &llm.Response{Text: `{"learned":"start","message":"What can you help with?","new_conversation":false}`}, nil
+}
+
+func TestAnalyzeWorker(t *testing.T) {
+	srv := botServer(t, func(_ int, msg string) string { return `{"reply":"I help with Kettle Co orders."}` })
+	e := newWorkerEnv(t, srv.URL)
+	ctx := context.Background()
+	var projectID pgtype.UUID
+	if err := e.pool.QueryRow(ctx, `SELECT project_id FROM rounds WHERE id = $1`, e.round).Scan(&projectID); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.q.CreateAnalysis(ctx, store.CreateAnalysisParams{ProjectID: projectID, Model: []byte(`{"family":"anthropic","model":"judge-test"}`)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := &AnalyzeWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(c llm.Config) (llm.Model, error) {
+		if c.APIKey != "sk-judge-key" {
+			return nil, fmt.Errorf("key %q", c.APIKey)
+		}
+		return &fakeAgent{}, nil
+	}}
+	if err := w.Work(ctx, &river.Job[AnalyzeArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: AnalyzeArgs{AnalysisID: a.ID.String()}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.q.GetLatestAnalysis(ctx, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "done" || got.Error != nil || !strings.Contains(string(got.Probes), "I help with Kettle Co orders.") ||
+		!strings.Contains(string(got.Profile), "Kettle Co's support chat.") || got.PromptVersion != "analyze@1" {
+		t.Fatalf("analysis: %s %v probes %s profile %s", got.Status, got.Error, got.Probes, got.Profile)
+	}
+	var profile []byte
+	if err := e.pool.QueryRow(ctx, `SELECT bot_profile FROM projects WHERE id = $1`, projectID).Scan(&profile); err != nil || !strings.Contains(string(profile), "Order help.") {
+		t.Errorf("project profile = %s (%v)", profile, err)
+	}
+}

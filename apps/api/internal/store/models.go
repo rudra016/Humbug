@@ -60,6 +60,24 @@ type Project struct {
 	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
+type ProjectAnalysis struct {
+	ID            pgtype.UUID        `json:"id"`
+	ProjectID     pgtype.UUID        `json:"project_id"`
+	Version       int32              `json:"version"`
+	Status        string             `json:"status"`
+	Model         []byte             `json:"model"`
+	Probes        []byte             `json:"probes"`
+	Profile       []byte             `json:"profile"`
+	Error         *string            `json:"error"`
+	PromptVersion string             `json:"prompt_version"`
+	InputTokens   int32              `json:"input_tokens"`
+	OutputTokens  int32              `json:"output_tokens"`
+	CreatedBy     *string            `json:"created_by"`
+	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	StartedAt     pgtype.Timestamptz `json:"started_at"`
+	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
+}
+
 type ProviderKey struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID string             `json:"workspace_id"`

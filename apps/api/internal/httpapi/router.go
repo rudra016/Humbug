@@ -75,6 +75,8 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Patch("/{slug}", s.updateProject)
 		r.Delete("/{slug}", s.deleteProject)
 		r.Post("/{slug}/check", s.checkProject)
+		r.Post("/{slug}/analyze", s.startAnalysis)
+		r.Get("/{slug}/analysis", s.getAnalysis)
 		r.Get("/{slug}/personas", s.listPersonas)
 		r.Post("/{slug}/personas", s.createPersona)
 		r.Post("/{slug}/personas/starter", s.addStarterPersonas)

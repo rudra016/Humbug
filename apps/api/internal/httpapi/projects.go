@@ -160,6 +160,7 @@ func (s *server) createProject(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not create project")
 			return
 		}
+		s.analyzeAfterCreate(r, row, &p.UserID)
 		writeJSON(w, http.StatusCreated, toProjectJSON(row))
 		return
 	}

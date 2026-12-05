@@ -104,6 +104,7 @@ func TestLiveRound(t *testing.T) {
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &jobs.ConverseWorker{Pool: e.s.pool, Cfg: e.s.cfg})
 	river.AddWorker(workers, &jobs.ScoreWorker{Pool: e.s.pool, Cfg: e.s.cfg})
+	river.AddWorker(workers, &jobs.AnalyzeWorker{Pool: e.s.pool, Cfg: e.s.cfg}) // creating the project queued one
 	client, err := river.NewClient(riverpgxv5.New(e.s.pool), &river.Config{
 		Queues: map[string]river.QueueConfig{queue: {MaxWorkers: 6}}, Workers: workers,
 	})

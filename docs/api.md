@@ -25,6 +25,25 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - `DELETE /v1/projects/{slug}` → `204` (workspace owners and admins). Deletes the project with its personas, rounds, runs and scores, and cancels its queued runs. `409` while a round is in progress (pending, running or scoring): cancel it first. `bot_context: ""` clears the context.
 - `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`.
 
+## Project analysis
+
+Before testing, an agent gets to know the bot: it sends a few safe probe messages (invented test details only, never confirming an action) and writes a profile that persona generation and the validators use (plan.md 5a). Creating a project starts one automatically when the workspace has a provider key; it takes about 20 to 40 seconds. The latest done profile is also the project's `bot_profile`.
+
+`Analysis`:
+```json
+{
+  "id": "uuid", "version": 2, "status": "queued" | "running" | "done" | "failed",
+  "model": {"family": "anthropic", "model": "claude-opus-5-5"},
+  "probes": [{"conversation": 1, "message": "Hi, what can you help with?", "reply": "...", "error": "", "latency_ms": 840, "at": "..."}],
+  "profile": Profile | null, "error": null, "input_tokens": 0, "output_tokens": 0,
+  "created_at": "...", "started_at": null, "finished_at": null
+}
+```
+`Profile`: `{summary, purpose, audience, actions: [{name, description, needs_confirmation}], facts: [], limits: [], handoff, tone, jargon: [], risks: [], archetypes: [{archetype, why}]}`. A probe with `message: ""` is the bot's opening line.
+
+- `POST /v1/projects/{slug}/analyze` → `202 Analysis` (writers): queues a new version. `409` while one is queued or running; `400` with `fields.model` when the workspace has no provider key. Model: the first family with a key (anthropic, openai, gemini), with the validator default model.
+- `GET /v1/projects/{slug}/analysis` → the latest `Analysis`, `404` before the first. Poll it every second or two while `queued` or `running`: `probes` grow as the agent goes.
+
 ## Personas
 
 The four faces that exist are the four starter archetypes: `non_technical` (face 2), `impatient` (6), `vague_reference` (8), `adversarial` (12).
