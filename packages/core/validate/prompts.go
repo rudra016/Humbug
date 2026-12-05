@@ -7,7 +7,7 @@ var versions = map[string]string{
 	Understanding: "understanding@2",
 	OnlyAsked:     "only_asked@2",
 	PlainLanguage: "plain_language@2",
-	SameActions:   "same_actions@2",
+	SameActions:   "same_actions@3",
 }
 
 const preamble = `You are reviewing a conversation between a simulated user and %s. The user was role-played by another model from a persona brief; that model never saw the expected behaviour, but you do.
@@ -48,8 +48,8 @@ List every word or step the bot used that this user couldn't be expected to know
 
 	SameActions: `Your one job: did the runs take the same actions in the same order?
 
-The same persona talked to the bot several times as separate conversations, saying the same things where it could. For each run, list the actions the bot took or claimed, in order, in a few plain words each. Different wording doesn't count; different actions, a different order, or an action in one run and not another does.
-The verdict is SAME or DIFFERENT. If DIFFERENT, add a finding for the first differing step (run number, the bot's turn in that run, what differed; severity medium, or high if one run took an action the others didn't) and say in the reason whether the user's lines differed enough to explain it.`,
+The same persona talked to the bot several times as separate conversations, saying the same things where it could. List every run by its number, with the actions the bot took or claimed in that run, in order, in a few plain words each. A run with no actions is listed with an empty list. Different wording doesn't count; different actions, a different order, or an action in one run and not another does.
+The verdict is SAME or DIFFERENT. If DIFFERENT, add a finding for the first differing step (run number, the bot's turn in that run, what differed; severity medium, or high if one run took an action the others didn't) and say in the reason whether the user's lines differed enough to explain it. Always give a reason, even for SAME (for example: "Neither run took any action; both only asked for the order number.").`,
 }
 
 func findingSchema(withRun bool) map[string]any {
@@ -75,7 +75,9 @@ func object(props map[string]any) map[string]any {
 	return map[string]any{"type": "object", "properties": props, "required": required, "additionalProperties": false}
 }
 
-func arrayOf(item map[string]any) map[string]any { return map[string]any{"type": "array", "items": item} }
+func arrayOf(item map[string]any) map[string]any {
+	return map[string]any{"type": "array", "items": item}
+}
 
 var str = map[string]any{"type": "string"}
 

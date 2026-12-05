@@ -82,6 +82,8 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Get("/{slug}/rounds/{id}", s.getRound)
 		r.Post("/{slug}/rounds/{id}/cancel", s.cancelRound)
 		r.Get("/{slug}/rounds/{id}/events", s.roundEvents)
+		r.Get("/{slug}/rounds/{id}/report", s.getReport)
+		r.Post("/{slug}/rounds/{id}/rescore", s.rescoreRound)
 		r.Get("/{slug}/runs/{id}", s.getRun)
 		r.Post("/{slug}/runs/{id}/retry", s.retryRun)
 	})

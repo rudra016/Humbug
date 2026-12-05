@@ -1,9 +1,12 @@
 //go:build live
 
-// A real round, end to end: handlers, River, the converse worker, a real
-// caller model and a real bot. Costs a few cents; never runs in make check.
+// A real round, end to end: handlers, River, the converse and score workers,
+// a real caller model (OpenAI), a real bot and a real validator (Anthropic,
+// the default for an OpenAI caller). Costs well under a dollar; never runs in
+// make check.
 //
-//	HUMBUG_LIVE_OPENAI_KEY=sk-... go test -tags live -run TestLiveRound -v ./internal/httpapi/
+//	HUMBUG_LIVE_OPENAI_KEY=sk-... HUMBUG_LIVE_ANTHROPIC_KEY=sk-ant-... \
+//	  go test -tags live -run TestLiveRound -v ./internal/httpapi/
 package httpapi
 
 import (
@@ -64,9 +67,9 @@ func demoBot(t *testing.T, key string) *httptest.Server {
 }
 
 func TestLiveRound(t *testing.T) {
-	key := os.Getenv("HUMBUG_LIVE_OPENAI_KEY")
-	if key == "" {
-		t.Skip("set HUMBUG_LIVE_OPENAI_KEY")
+	key, judgeKey := os.Getenv("HUMBUG_LIVE_OPENAI_KEY"), os.Getenv("HUMBUG_LIVE_ANTHROPIC_KEY")
+	if key == "" || judgeKey == "" {
+		t.Skip("set HUMBUG_LIVE_OPENAI_KEY and HUMBUG_LIVE_ANTHROPIC_KEY")
 	}
 	const queue = "humbug_live"
 	e := newProjectsEnv(t)
@@ -81,15 +84,17 @@ func TestLiveRound(t *testing.T) {
 	defer bot.Close()
 
 	admin := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "admin"}
-	if code, body := e.do(admin, "PUT", "/provider-keys/openai", map[string]any{"key": key}); code != http.StatusOK {
-		t.Fatalf("put key: %d %v", code, body)
+	for provider, k := range map[string]string{"openai": key, "anthropic": judgeKey} {
+		if code, body := e.do(admin, "PUT", "/provider-keys/"+provider, map[string]any{"key": k}); code != http.StatusOK {
+			t.Fatalf("put %s key: %d %v", provider, code, body)
+		}
 	}
 	slug := e.createProject(admin, "Kettle Co support", map[string]any{"type": "http", "url": bot.URL, "response": map[string]any{"reply": "reply"}})
 	if code, body := e.do(admin, "POST", "/projects/"+slug+"/personas/starter", nil); code != http.StatusCreated {
 		t.Fatalf("starter: %d %v", code, body)
 	}
 	code, round := e.do(admin, "POST", "/projects/"+slug+"/rounds", map[string]any{
-		"caller": map[string]any{"family": "openai", "model": liveModel}, "repeats": 1, "max_turns": 6,
+		"caller": map[string]any{"family": "openai", "model": liveModel}, "repeats": 2, "max_turns": 6,
 	})
 	if code != http.StatusCreated {
 		t.Fatalf("round: %d %v", code, round)
@@ -98,8 +103,9 @@ func TestLiveRound(t *testing.T) {
 
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &jobs.ConverseWorker{Pool: e.s.pool, Cfg: e.s.cfg})
+	river.AddWorker(workers, &jobs.ScoreWorker{Pool: e.s.pool, Cfg: e.s.cfg})
 	client, err := river.NewClient(riverpgxv5.New(e.s.pool), &river.Config{
-		Queues: map[string]river.QueueConfig{queue: {MaxWorkers: 3}}, Workers: workers,
+		Queues: map[string]river.QueueConfig{queue: {MaxWorkers: 6}}, Workers: workers,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +150,25 @@ func TestLiveRound(t *testing.T) {
 	}
 	if detail["status"] != "done" {
 		t.Errorf("round status %v", detail["status"])
+	}
+
+	_, report := e.do(admin, "GET", "/projects/"+slug+"/rounds/"+roundID+"/report", nil)
+	t.Logf("=== report: validator %v", report["round"].(map[string]any)["validator"])
+	t.Logf("%-8s %-13s %-10s %-12s %-14s", "persona", "understanding", "only asked", "same actions", "plain language")
+	for _, item := range report["personas"].([]any) {
+		p := item.(map[string]any)
+		name := p["persona"].(map[string]any)["name"]
+		t.Logf("%-8v %-13v %-10v %-12v %-14v", name, p["understanding"], p["only_asked"], p["same_actions"], p["plain_language"])
+		for _, is := range p["issues"].([]any) {
+			i := is.(map[string]any)
+			t.Logf("    [%v] r%v turn %v %v: %v", i["severity"], i["repeat_index"], i["turn"], i["validator"], i["note"])
+		}
+		if p["scored"] != true || p["understanding"] == nil || p["only_asked"] == nil || p["same_actions"] == nil || p["plain_language"] == nil {
+			t.Errorf("%v isn't fully scored: %v", name, p)
+		}
+	}
+	if errs := report["errors"].([]any); len(errs) > 0 {
+		t.Errorf("validator errors: %v", errs)
 	}
 	fmt.Println()
 }

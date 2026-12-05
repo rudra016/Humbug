@@ -16,6 +16,7 @@ import (
 type fakeModel struct {
 	mu      sync.Mutex
 	answers map[string]string // validator -> JSON answer
+	first   map[string]string // validator -> answer given once, before answers
 	errs    map[string]error
 	seen    map[string]llm.Options
 	prompts map[string]string
@@ -48,7 +49,12 @@ func (f *fakeModel) Complete(_ context.Context, msgs []llm.Message, opts llm.Opt
 	if err := f.errs[v]; err != nil {
 		return nil, err
 	}
-	return &llm.Response{Text: f.answers[v], Stop: llm.StopEnd, Usage: llm.Usage{InputTokens: 900, OutputTokens: 80}}, nil
+	text := f.answers[v]
+	if first, ok := f.first[v]; ok {
+		text = first
+		delete(f.first, v)
+	}
+	return &llm.Response{Text: text, Stop: llm.StopEnd, Usage: llm.Usage{InputTokens: 900, OutputTokens: 80}}, nil
 }
 
 var kettle = Case{
@@ -182,7 +188,7 @@ func TestSameActions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@2" {
+	if s.Validator != SameActions || s.RunID != "" || s.Verdict != "DIFFERENT" || s.PromptVersion != "same_actions@3" {
 		t.Errorf("score = %+v", s)
 	}
 	if len(s.Evidence.Runs) != 3 || s.Evidence.Runs[0].RunID != "run-1" || s.Evidence.Runs[1].Actions != nil {
@@ -194,6 +200,25 @@ func TestSameActions(t *testing.T) {
 	}
 	if p := m.prompts[SameActions]; !strings.Contains(p, "## Transcript, run 1") || !strings.Contains(p, "## Transcript, run 3") {
 		t.Errorf("prompt:\n%s", p)
+	}
+}
+
+// An answer that fits the schema but can't be a score is asked for again once.
+func TestRetriesAnUnusableAnswer(t *testing.T) {
+	run2 := transcript("run-2", 2, "Hi.", "Hello! How can I help?")
+	m := &fakeModel{
+		first:   map[string]string{SameActions: `{"actions_by_run":[{"run":1,"actions":[]}],"findings":[],"reason":"","verdict":"SAME"}`},
+		answers: map[string]string{SameActions: `{"actions_by_run":[{"run":1,"actions":[]},{"run":2,"actions":[]}],"findings":[],"reason":"Neither run took any action.","verdict":"SAME"}`},
+	}
+	s, err := Same(context.Background(), m, kettle, []Transcript{run1, run2})
+	if err != nil || s.Reason != "Neither run took any action." || s.Usage.InputTokens != 1800 {
+		t.Fatalf("score %+v, err %v", s, err)
+	}
+
+	// A run left out every time is an error that shows the answer.
+	m = &fakeModel{answers: map[string]string{SameActions: `{"actions_by_run":[{"run":1,"actions":[]}],"findings":[],"reason":"Same.","verdict":"SAME"}`}}
+	if _, err := Same(context.Background(), m, kettle, []Transcript{run1, run2}); err == nil || !strings.Contains(err.Error(), "lists 1 of 2 runs (answer: {") {
+		t.Errorf("err = %v", err)
 	}
 }
 

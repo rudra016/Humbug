@@ -8,7 +8,7 @@ ANTHROPIC_API_KEY=... HUMBUG_GOLDEN_MODEL=anthropic/claude-opus-5-5 make golden
 
 Without `HUMBUG_GOLDEN_MODEL`, it uses the first family with a key (anthropic, openai, gemini) and that family's default validator model.
 
-Last results (prompts @2, 2026-12-05): `anthropic/claude-opus-5-5` 51/51, `openai/gpt-4.1` 48/51, `openai/gpt-4.1-mini` 46/51. The OpenAI models still count an unwanted offer as an action or a misunderstanding as a plain-language failure now and then.
+Last results (2026-12-05): `anthropic/claude-opus-5-5` 58/58 (same_actions@3, others @2). Before case 12: `openai/gpt-4.1` 48/51, `openai/gpt-4.1-mini` 46/51. The OpenAI models still count an unwanted offer as an action or a misunderstanding as a plain-language failure now and then.
 
 ## A case
 

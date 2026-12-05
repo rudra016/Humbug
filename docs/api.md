@@ -124,9 +124,9 @@ Validators run on the round's `validator` model after the conversations, one cal
   "issues": [{"run_id": "uuid", "repeat_index": 2, "validator": "only_asked", "turn": 5, "quote": "...", "note": "...", "severity": "high"}]
 }
 ```
-`understanding` is the lowest value across runs, `only_asked` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn.
+`understanding` is the lowest value across runs, `only_asked` and `plain_language` are FAIL if any run failed, and any field is `null` before scoring or when it couldn't be scored. `issues` are every finding of the persona, high first, then by run and turn. Each is `{run_id, repeat_index, validator, turn, quote, note, severity}`; a same_actions issue points at the run its finding names.
 
-- `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{run_id, validator, error}]}` (persona order). Available in any status; personas fill in as they're scored.
+- `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{persona_id, run_id, validator, error}]}` (persona order; `run_id` is null for same_actions, or when no validator could run at all, such as a missing key). Available in any status; personas fill in as they're scored.
 - `POST /v1/projects/{slug}/rounds/{id}/rescore` → `Round`: owner or admin, only `done` rounds. Deletes the scores and scores every persona again with the round's validator (after a prompt or model change). The round goes back to `scoring`.
 
 ## Live round progress
@@ -136,7 +136,7 @@ Validators run on the round's `validator` model after the conversations, one cal
 - `event: round` `data: Round`: status or counts changed. Sent first as a snapshot, followed by one `run` event per run (the current `RunSummary` of each), so a client can reconcile whatever it loaded before connecting.
 - `event: run` `data: RunSummary`: a run changed status.
 - `event: turn` `data: {run_id, index, turn: Turn}`: a new transcript line (`index` is its position).
-- `event: score` `data: PersonaReport`: a persona finished scoring (`scored: true`) or its scores were cleared by a retry (`scored: false`).
+- `event: score` `data: PersonaReport`: a persona finished scoring (`scored: true`) or its scores were cleared by a retry or rescore (`scored: false`). The snapshot also sends one for each persona already scored, after the `run` events.
 - `event: end` `data: Round`: the round reached `done`, `failed` or `cancelled` (after scoring); the server closes the stream.
 
 Within a run, `turn` events arrive before that run's status change, and `end` comes last. A retried run starts again from `turns: 0`. A `: ping` comment every 15 s keeps proxies open, and the server ends a stream after an hour. On reconnect, refetch the round and runs, then stream again. If a run's `turns` in a `run` event is ahead of the transcript you hold, refetch that run.

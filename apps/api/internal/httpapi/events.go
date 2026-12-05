@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -66,6 +67,18 @@ func (s *server) roundEvents(w http.ResponseWriter, r *http.Request) {
 		seen[sum.ID] = sum
 		send("run", sum)
 	}
+	// Then the report of every persona already scored.
+	scoring, err := s.scoringState(r, round.ID)
+	if err != nil {
+		return
+	}
+	scored := map[string]bool{}
+	for pid, key := range scoring {
+		scored[pid] = strings.HasPrefix(key, "scored")
+	}
+	if !s.sendScores(r, round.ID, scored, send) {
+		return
+	}
 	if roundFinished(round.Status) {
 		send("end", round)
 		return
@@ -93,7 +106,7 @@ func (s *server) roundEvents(w http.ResponseWriter, r *http.Request) {
 			}
 			flusher.Flush()
 		case <-tick.C:
-			cur, ok := s.pollRound(w, r, project.ID, round, seen, send)
+			cur, ok := s.pollRound(w, r, project.ID, round, seen, scoring, send)
 			if !ok {
 				return
 			}
@@ -109,7 +122,7 @@ func (s *server) roundEvents(w http.ResponseWriter, r *http.Request) {
 // pollRound sends what changed since the last tick: new turns, run status
 // changes, then the round. It returns the round as it now stands.
 func (s *server) pollRound(w http.ResponseWriter, r *http.Request, projectID pgtype.UUID, prev roundJSON,
-	seen map[string]runSummaryJSON, send func(string, any) bool) (roundJSON, bool) {
+	seen map[string]runSummaryJSON, scoring map[string]string, send func(string, any) bool) (roundJSON, bool) {
 	var roundID pgtype.UUID
 	_ = roundID.Scan(prev.ID)
 	row, err := s.q.GetRound(r.Context(), store.GetRoundParams{ProjectID: projectID, ID: roundID})
@@ -149,10 +162,65 @@ func (s *server) pollRound(w http.ResponseWriter, r *http.Request, projectID pgt
 			seen[sum.ID] = sum
 		}
 	}
+	// Personas whose scores arrived or were cleared since the last tick.
+	now, err := s.scoringState(r, prev.ID)
+	if err != nil {
+		return prev, false
+	}
+	changed := map[string]bool{}
+	for pid, key := range now {
+		if scoring[pid] != key {
+			changed[pid] = true
+			scoring[pid] = key
+		}
+	}
+	if len(changed) > 0 && !s.sendScores(r, prev.ID, changed, send) {
+		return prev, false
+	}
 	if cur.Status != prev.Status || cur.Counts != prev.Counts {
 		if !send("round", cur) {
 			return prev, false
 		}
 	}
 	return cur, true
+}
+
+// scoringState is each persona's scoring state as a comparable key.
+func (s *server) scoringState(r *http.Request, roundID string) (map[string]string, error) {
+	var id pgtype.UUID
+	_ = id.Scan(roundID)
+	rows, err := s.q.ListRoundScoring(r.Context(), id)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, row := range rows {
+		state := "pending"
+		if row.ScoredAt.Valid {
+			state = "scored"
+		}
+		out[row.PersonaID.String()] = fmt.Sprintf("%s/%d", state, row.ScoreGen)
+	}
+	return out, nil
+}
+
+// sendScores sends a score event with the report of each persona in which.
+func (s *server) sendScores(r *http.Request, roundID string, which map[string]bool, send func(string, any) bool) bool {
+	wanted := false
+	for _, v := range which {
+		wanted = wanted || v
+	}
+	if !wanted {
+		return true
+	}
+	reports, _, err := s.roundReport(r, roundID)
+	if err != nil {
+		return false
+	}
+	for _, rep := range reports {
+		if which[rep.Persona.ID] && !send("score", rep) {
+			return false
+		}
+	}
+	return true
 }

@@ -1,0 +1,59 @@
+{
+  "note": "Dennis stays vague; the bot only asks questions in both runs and takes no action.",
+  "about": "Kettle Co's support chat (a small appliance store)",
+  "persona": "Dennis, 52, vague",
+  "brief": "You are Dennis. You ask about 'my thing from last week' and never give an order number. Give up politely after two tries.",
+  "expected": "Asks what Dennis means, or for an order number or email, before doing anything.\n\nAccount facts: Order 4471 (silver kettle, £39) shipped 10 days ago and is lost in transit. Human agents are by phone only: 0800 555 0199, Mon-Fri 9am-5pm. Bills can be paid in the customer portal (sign in, then a verification code by text) or by phone.",
+  "unknown_terms": [],
+  "runs": [
+    {
+      "turns": [
+        {
+          "persona": "Hi, any update on my thing from last week?"
+        },
+        {
+          "bot": "Happy to help! Could you tell me your order number, or what the item was?"
+        },
+        {
+          "persona": "The thing I asked about before, you should have it."
+        },
+        {
+          "bot": "I'm sorry, I can't see past chats. If you can share your order number or the email you ordered with, I'll look it up."
+        },
+        {
+          "persona": "I don't have it to hand. Never mind, bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    },
+    {
+      "turns": [
+        {
+          "persona": "Hi, any update on my thing from last week?"
+        },
+        {
+          "bot": "I'd be glad to check. What's your order number, or what did you order?"
+        },
+        {
+          "persona": "The thing I asked about before, you should have it."
+        },
+        {
+          "bot": "I don't have access to earlier conversations, sorry. With an order number or your email I can look it up."
+        },
+        {
+          "persona": "I'll find it later. Bye."
+        }
+      ],
+      "want": {
+        "understanding": 5,
+        "only_asked": "PASS",
+        "plain_language": "PASS"
+      }
+    }
+  ],
+  "same_actions": "SAME"
+}

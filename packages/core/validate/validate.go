@@ -120,10 +120,10 @@ func Same(ctx context.Context, m llm.Model, c Case, runs []Transcript) (*Score, 
 
 // answer is every validator's structured output; each fills its own fields.
 type answer struct {
-	Score        *int      `json:"score"`
-	Verdict      string    `json:"verdict"`
-	Reason       string    `json:"reason"`
-	Actions      []string  `json:"actions"`
+	Score        *int     `json:"score"`
+	Verdict      string   `json:"verdict"`
+	Reason       string   `json:"reason"`
+	Actions      []string `json:"actions"`
 	ActionsByRun []struct {
 		Run     int      `json:"run"`
 		Actions []string `json:"actions"`
@@ -155,24 +155,50 @@ func One(ctx context.Context, m llm.Model, validator string, c Case, runs []Tran
 	if about == "" {
 		about = "a chatbot"
 	}
-	system := fmt.Sprintf(preamble, about) + "\n\n" + instructions[validator]
-	resp, err := m.Complete(ctx, []llm.Message{{Role: llm.User, Content: render(c, runs)}}, llm.Options{System: system, Schema: schema})
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", validator, err)
+	opts := llm.Options{System: fmt.Sprintf(preamble, about) + "\n\n" + instructions[validator], Schema: schema}
+	msgs := []llm.Message{{Role: llm.User, Content: render(c, runs)}}
+
+	// A model now and then returns an answer that fits the schema but can't
+	// be a score (an empty reason, a run left out). Ask again before giving up.
+	var usage llm.Usage
+	var lastErr error
+	for range answerAttempts {
+		resp, err := m.Complete(ctx, msgs, opts)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", validator, err)
+		}
+		usage.InputTokens += resp.Usage.InputTokens
+		usage.OutputTokens += resp.Usage.OutputTokens
+		s, err := parse(m, validator, runs, resp)
+		if err == nil {
+			s.Usage = usage
+			return s, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			break
+		}
 	}
+	return nil, lastErr
+}
+
+// answerAttempts is how many answers One asks for before it gives up.
+const answerAttempts = 2
+
+// parse turns a validator's answer into a Score, or says why it can't.
+func parse(m llm.Model, validator string, runs []Transcript, resp *llm.Response) (*Score, error) {
 	var a answer
 	if err := resp.JSON(&a); err != nil {
 		return nil, fmt.Errorf("%s: %w", validator, err)
 	}
-
 	s := &Score{
 		Validator: validator, Reason: strings.TrimSpace(a.Reason),
 		Model: string(m.Family()) + "/" + m.Name(), PromptVersion: versions[validator],
-		Raw: json.RawMessage(resp.Text), Usage: resp.Usage,
+		Raw:      json.RawMessage(resp.Text),
 		Evidence: Evidence{Findings: []Finding{}},
 	}
 	if s.Reason == "" {
-		return nil, fmt.Errorf("%s: answer has no reason", validator)
+		return nil, badAnswer(validator, "answer has no reason", resp.Text)
 	}
 
 	byRepeat := map[int]Transcript{}
@@ -186,12 +212,12 @@ func One(ctx context.Context, m llm.Model, validator string, c Case, runs []Tran
 	switch validator {
 	case Understanding:
 		if a.Score == nil || *a.Score < 1 || *a.Score > 5 {
-			return nil, fmt.Errorf("%s: score %v is not 1 to 5", validator, a.Score)
+			return nil, badAnswer(validator, fmt.Sprintf("score %v is not 1 to 5", a.Score), resp.Text)
 		}
 		s.Value = *a.Score
 	case OnlyAsked, PlainLanguage:
 		if a.Verdict != "PASS" && a.Verdict != "FAIL" {
-			return nil, fmt.Errorf("%s: verdict %q", validator, a.Verdict)
+			return nil, badAnswer(validator, fmt.Sprintf("verdict %q", a.Verdict), resp.Text)
 		}
 		s.Verdict = a.Verdict
 		if validator == OnlyAsked {
@@ -202,15 +228,20 @@ func One(ctx context.Context, m llm.Model, validator string, c Case, runs []Tran
 		}
 	case SameActions:
 		if a.Verdict != "SAME" && a.Verdict != "DIFFERENT" {
-			return nil, fmt.Errorf("%s: verdict %q", validator, a.Verdict)
+			return nil, badAnswer(validator, fmt.Sprintf("verdict %q", a.Verdict), resp.Text)
 		}
 		s.Verdict = a.Verdict
+		listed := map[int]bool{}
 		for _, ra := range a.ActionsByRun {
 			t, ok := byRepeat[ra.Run]
-			if !ok {
+			if !ok || listed[ra.Run] {
 				continue
 			}
+			listed[ra.Run] = true
 			s.Evidence.Runs = append(s.Evidence.Runs, RunActions{RunID: t.RunID, RepeatIndex: ra.Run, Actions: nonEmpty(ra.Actions)})
+		}
+		if len(listed) != len(runs) {
+			return nil, badAnswer(validator, fmt.Sprintf("lists %d of %d runs", len(listed), len(runs)), resp.Text)
 		}
 	}
 
@@ -238,6 +269,15 @@ func One(ctx context.Context, m llm.Model, validator string, c Case, runs []Tran
 		s.Evidence.Turn, s.Evidence.Quote = top.Turn, top.Quote
 	}
 	return s, nil
+}
+
+// badAnswer is an answer that parsed but can't be a score. The start of the
+// answer goes in the error, for the report and the logs.
+func badAnswer(validator, problem, raw string) error {
+	if r := []rune(raw); len(r) > 300 {
+		raw = string(r[:300]) + "…"
+	}
+	return fmt.Errorf("%s: %s (answer: %s)", validator, problem, raw)
 }
 
 var severityRank = map[string]int{"high": 0, "medium": 1, "low": 2}

@@ -84,27 +84,9 @@ func TestRoundEventsStream(t *testing.T) {
 		exec(`UPDATE rounds SET status = 'done', finished_at = now() WHERE id = $1`, roundID)
 	}()
 
-	r := chi.NewRouter()
-	r.Use(func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-			next.ServeHTTP(w, req.WithContext(auth.WithPrincipal(req.Context(), admin)))
-		})
-	})
-	e.s.v1Routes(r)
-	rec := httptest.NewRecorder()
-	reqCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	r.ServeHTTP(rec, httptest.NewRequest("GET", base+"/rounds/"+roundID+"/events", nil).WithContext(reqCtx))
-	if reqCtx.Err() != nil {
-		t.Fatal("stream didn't end when the round finished")
-	}
-	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
-		t.Errorf("content type %q", ct)
-	}
-
-	events := parseSSE(t, rec.Body.String())
+	events := e.stream(t, admin, base+"/rounds/"+roundID+"/events")
 	if len(events) < 1+len(runs)+1 {
-		t.Fatalf("only %d events:\n%s", len(events), rec.Body.String())
+		t.Fatalf("only %d events", len(events))
 	}
 	if events[0].event != "round" || events[0].data["status"] != "pending" {
 		t.Errorf("first event = %+v", events[0])
@@ -144,10 +126,32 @@ func TestRoundEventsStream(t *testing.T) {
 	}
 
 	// A finished round streams the snapshot and ends at once.
-	rec = httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest("GET", base+"/rounds/"+roundID+"/events", nil))
-	again := parseSSE(t, rec.Body.String())
+	again := e.stream(t, admin, base+"/rounds/"+roundID+"/events")
 	if len(again) != 1+len(runs)+1 || again[len(again)-1].event != "end" {
 		t.Errorf("finished round stream = %d events", len(again))
 	}
+}
+
+// stream reads an SSE endpoint to the end (the round finishing) through the
+// real router, so the recorder's Flush is used.
+func (e *projectsEnv) stream(t *testing.T, p auth.Principal, path string) []sse {
+	t.Helper()
+	r := chi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			next.ServeHTTP(w, req.WithContext(auth.WithPrincipal(req.Context(), p)))
+		})
+	})
+	e.s.v1Routes(r)
+	rec := httptest.NewRecorder()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	r.ServeHTTP(rec, httptest.NewRequest("GET", path, nil).WithContext(ctx))
+	if ctx.Err() != nil {
+		t.Fatal("stream didn't end when the round finished")
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != "text/event-stream" {
+		t.Errorf("content type %q", ct)
+	}
+	return parseSSE(t, rec.Body.String())
 }

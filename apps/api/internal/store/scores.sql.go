@@ -39,6 +39,24 @@ func (q *Queries) DeletePersonaScores(ctx context.Context, arg DeletePersonaScor
 	return err
 }
 
+const deleteRoundScoreErrors = `-- name: DeleteRoundScoreErrors :exec
+DELETE FROM score_errors WHERE round_id = $1
+`
+
+func (q *Queries) DeleteRoundScoreErrors(ctx context.Context, roundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRoundScoreErrors, roundID)
+	return err
+}
+
+const deleteRoundScores = `-- name: DeleteRoundScores :exec
+DELETE FROM scores WHERE round_id = $1
+`
+
+func (q *Queries) DeleteRoundScores(ctx context.Context, roundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRoundScores, roundID)
+	return err
+}
+
 const finishScoringIfDone = `-- name: FinishScoringIfDone :execrows
 UPDATE rounds AS rd SET status = 'done', finished_at = now()
 WHERE rd.id = $1 AND rd.status = 'scoring'
@@ -198,6 +216,126 @@ func (q *Queries) ListDoneRunsForPersona(ctx context.Context, arg ListDoneRunsFo
 	return items, nil
 }
 
+const listRoundScoreErrors = `-- name: ListRoundScoreErrors :many
+SELECT persona_id, run_id, validator, error FROM score_errors
+WHERE round_id = $1
+ORDER BY created_at, id
+`
+
+type ListRoundScoreErrorsRow struct {
+	PersonaID pgtype.UUID `json:"persona_id"`
+	RunID     pgtype.UUID `json:"run_id"`
+	Validator string      `json:"validator"`
+	Error     string      `json:"error"`
+}
+
+func (q *Queries) ListRoundScoreErrors(ctx context.Context, roundID pgtype.UUID) ([]ListRoundScoreErrorsRow, error) {
+	rows, err := q.db.Query(ctx, listRoundScoreErrors, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoundScoreErrorsRow{}
+	for rows.Next() {
+		var i ListRoundScoreErrorsRow
+		if err := rows.Scan(
+			&i.PersonaID,
+			&i.RunID,
+			&i.Validator,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoundScores = `-- name: ListRoundScores :many
+SELECT s.id, s.round_id, s.persona_id, s.run_id, s.validator, s.verdict, s.value, s.reason, s.evidence, s.model, s.prompt_version, s.raw, s.created_at, ru.repeat_index
+FROM scores s
+LEFT JOIN runs ru ON ru.id = s.run_id
+WHERE s.round_id = $1
+ORDER BY s.persona_id, ru.repeat_index NULLS LAST,
+    array_position(ARRAY['understanding', 'only_asked', 'plain_language', 'same_actions'], s.validator)
+`
+
+type ListRoundScoresRow struct {
+	Score       Score  `json:"score"`
+	RepeatIndex *int32 `json:"repeat_index"`
+}
+
+func (q *Queries) ListRoundScores(ctx context.Context, roundID pgtype.UUID) ([]ListRoundScoresRow, error) {
+	rows, err := q.db.Query(ctx, listRoundScores, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoundScoresRow{}
+	for rows.Next() {
+		var i ListRoundScoresRow
+		if err := rows.Scan(
+			&i.Score.ID,
+			&i.Score.RoundID,
+			&i.Score.PersonaID,
+			&i.Score.RunID,
+			&i.Score.Validator,
+			&i.Score.Verdict,
+			&i.Score.Value,
+			&i.Score.Reason,
+			&i.Score.Evidence,
+			&i.Score.Model,
+			&i.Score.PromptVersion,
+			&i.Score.Raw,
+			&i.Score.CreatedAt,
+			&i.RepeatIndex,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRoundScoring = `-- name: ListRoundScoring :many
+SELECT persona_id, scored_at, score_gen FROM round_personas
+WHERE round_id = $1
+ORDER BY persona_id
+`
+
+type ListRoundScoringRow struct {
+	PersonaID pgtype.UUID        `json:"persona_id"`
+	ScoredAt  pgtype.Timestamptz `json:"scored_at"`
+	ScoreGen  int32              `json:"score_gen"`
+}
+
+// Each pinned persona's scoring state; a change means scores came or went.
+func (q *Queries) ListRoundScoring(ctx context.Context, roundID pgtype.UUID) ([]ListRoundScoringRow, error) {
+	rows, err := q.db.Query(ctx, listRoundScoring, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListRoundScoringRow{}
+	for rows.Next() {
+		var i ListRoundScoringRow
+		if err := rows.Scan(&i.PersonaID, &i.ScoredAt, &i.ScoreGen); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRunScores = `-- name: ListRunScores :many
 SELECT id, round_id, persona_id, run_id, validator, verdict, value, reason, evidence, model, prompt_version, raw, created_at FROM scores
 WHERE run_id = $1
@@ -313,4 +451,28 @@ type ResetPersonaScoringParams struct {
 func (q *Queries) ResetPersonaScoring(ctx context.Context, arg ResetPersonaScoringParams) error {
 	_, err := q.db.Exec(ctx, resetPersonaScoring, arg.RoundID, arg.PersonaID)
 	return err
+}
+
+const resetRoundScoring = `-- name: ResetRoundScoring :exec
+UPDATE round_personas SET scored_at = NULL, score_gen = score_gen + 1
+WHERE round_id = $1
+`
+
+func (q *Queries) ResetRoundScoring(ctx context.Context, roundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, resetRoundScoring, roundID)
+	return err
+}
+
+const startRescore = `-- name: StartRescore :execrows
+UPDATE rounds SET status = 'scoring', finished_at = NULL
+WHERE id = $1 AND status = 'done' AND validator <> '{}'::jsonb
+`
+
+// Only a done round with a validator can be scored again.
+func (q *Queries) StartRescore(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, startRescore, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

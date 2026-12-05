@@ -56,3 +56,37 @@ SELECT * FROM scores
 WHERE run_id = sqlc.arg(run_id)
    OR (round_id = sqlc.arg(round_id) AND persona_id = sqlc.arg(persona_id) AND run_id IS NULL)
 ORDER BY array_position(ARRAY['understanding', 'only_asked', 'plain_language', 'same_actions'], validator);
+
+-- name: ListRoundScoring :many
+-- Each pinned persona's scoring state; a change means scores came or went.
+SELECT persona_id, scored_at, score_gen FROM round_personas
+WHERE round_id = $1
+ORDER BY persona_id;
+
+-- name: ListRoundScores :many
+SELECT sqlc.embed(s), ru.repeat_index
+FROM scores s
+LEFT JOIN runs ru ON ru.id = s.run_id
+WHERE s.round_id = $1
+ORDER BY s.persona_id, ru.repeat_index NULLS LAST,
+    array_position(ARRAY['understanding', 'only_asked', 'plain_language', 'same_actions'], s.validator);
+
+-- name: ListRoundScoreErrors :many
+SELECT persona_id, run_id, validator, error FROM score_errors
+WHERE round_id = $1
+ORDER BY created_at, id;
+
+-- name: StartRescore :execrows
+-- Only a done round with a validator can be scored again.
+UPDATE rounds SET status = 'scoring', finished_at = NULL
+WHERE id = $1 AND status = 'done' AND validator <> '{}'::jsonb;
+
+-- name: ResetRoundScoring :exec
+UPDATE round_personas SET scored_at = NULL, score_gen = score_gen + 1
+WHERE round_id = $1;
+
+-- name: DeleteRoundScores :exec
+DELETE FROM scores WHERE round_id = $1;
+
+-- name: DeleteRoundScoreErrors :exec
+DELETE FROM score_errors WHERE round_id = $1;
