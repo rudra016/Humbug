@@ -3,10 +3,23 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+
+	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/secrets"
+	"github.com/rudra016/humbug/apps/api/internal/store"
+	"github.com/rudra016/humbug/packages/core/bot"
+	"github.com/rudra016/humbug/packages/core/converse"
+	"github.com/rudra016/humbug/packages/core/llm"
 )
 
 // ConverseArgs runs one conversation: one persona against the bot, one repeat.
@@ -16,20 +29,144 @@ type ConverseArgs struct {
 
 func (ConverseArgs) Kind() string { return "converse" }
 
+// InsertOpts: one attempt. A conversation isn't safe to replay on its own
+// (the bot may have acted on it); a failed run is retried by a person.
+func (ConverseArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 1} }
+
+// ConverseWorker plays one run with packages/core/converse and stores the
+// transcript as it grows.
 type ConverseWorker struct {
 	river.WorkerDefaults[ConverseArgs]
+	Pool *pgxpool.Pool
+	Cfg  *config.Config
+	// NewCaller builds the caller model; tests swap it. Defaults to llm.New.
+	NewCaller func(llm.Config) (llm.Model, error)
 }
+
+// Timeout bounds one conversation: max 40 turns at up to a minute per bot reply.
+func (w *ConverseWorker) Timeout(*river.Job[ConverseArgs]) time.Duration { return 45 * time.Minute }
 
 func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs]) error {
-	slog.InfoContext(ctx, "converse job received", "run_id", job.Args.RunID)
-	// Week 2: load the run, play the persona with the caller model, talk to the
-	// bot through its adapter, store the transcript and tool trace.
-	return river.JobCancel(errors.New("converse is not implemented yet"))
+	var runID pgtype.UUID
+	if err := runID.Scan(job.Args.RunID); err != nil {
+		return river.JobCancel(fmt.Errorf("bad run id %q", job.Args.RunID))
+	}
+	q := store.New(w.Pool)
+	info, err := q.GetRunForWork(ctx, runID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return river.JobCancel(errors.New("run no longer exists"))
+	}
+	if err != nil {
+		return err
+	}
+	started, err := q.StartRun(ctx, runID)
+	if err != nil {
+		return err
+	}
+	if started == 0 {
+		return nil // cancelled before it started
+	}
+	// Writes below must land even if the job's context is cancelled (worker
+	// shutting down), or the run would stay "running" forever.
+	bg := context.WithoutCancel(ctx)
+	if err := q.MarkRoundRunning(bg, info.RoundID); err != nil {
+		slog.ErrorContext(ctx, "mark round running", "round_id", info.RoundID.String(), "err", err)
+	}
+	defer func() {
+		if err := q.FinishRoundIfDone(bg, info.RoundID); err != nil {
+			slog.ErrorContext(ctx, "finish round", "round_id", info.RoundID.String(), "err", err)
+		}
+	}()
+
+	res, setupErr := w.converse(ctx, q, runID, info)
+	status, errText := "done", (*string)(nil)
+	switch {
+	case setupErr != nil:
+		status, errText = "failed", ptr(setupErr.Error())
+	case !res.OK():
+		status, errText = "failed", ptr(res.Error)
+	}
+	if res == nil {
+		res = &converse.Result{}
+	}
+	transcript := marshalTranscript(res.Transcript)
+	if err := q.FinishRun(bg, store.FinishRunParams{
+		ID: runID, Status: status, Transcript: transcript,
+		InputTokens: int32(res.Usage.InputTokens), OutputTokens: int32(res.Usage.OutputTokens), Error: errText,
+	}); err != nil {
+		return err
+	}
+	slog.InfoContext(ctx, "run finished", "run_id", job.Args.RunID, "status", status, "turns", len(res.Transcript), "ended", res.Ended)
+	return nil
 }
 
+// converse sets up the caller and bot and plays the run. A setup error (no key,
+// bad bot config) comes back as the second value.
+func (w *ConverseWorker) converse(ctx context.Context, q *store.Queries, runID pgtype.UUID, info store.GetRunForWorkRow) (*converse.Result, error) {
+	var caller struct {
+		Family string `json:"family"`
+		Model  string `json:"model"`
+	}
+	if err := json.Unmarshal(info.Caller, &caller); err != nil || caller.Family == "" {
+		return nil, errors.New("the round has no caller model")
+	}
+	key, err := secrets.LoadProviderKey(ctx, q, w.Cfg.EncryptionKey, info.WorkspaceID, caller.Family)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("this workspace has no %s key any more; add it in settings and retry", caller.Family)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("could not read the %s key: %w", caller.Family, err)
+	}
+	newCaller := w.NewCaller
+	if newCaller == nil {
+		newCaller = llm.New
+	}
+	model, err := newCaller(llm.Config{Family: llm.Family(caller.Family), Model: caller.Model, APIKey: key})
+	if err != nil {
+		return nil, err
+	}
+
+	noSecrets := func(string) (string, bool) { return "", false }
+	b, err := bot.New(info.BotConfig, bot.Options{Env: noSecrets, DenyPrivateNetworks: !w.Cfg.AllowPrivateBotURLs})
+	if err != nil {
+		return nil, fmt.Errorf("the bot config can't be used for hosted runs: %w", err)
+	}
+
+	persona := converse.ParsePersona(info.Brief, info.PersonaName)
+	persona.Name, persona.Title, persona.Hidden = info.PersonaName, info.PersonaName, info.Expected
+	runName := fmt.Sprintf("%s-r%d-%s", info.Archetype, info.RepeatIndex, runID.String()[:8])
+
+	// Save the transcript after every line, so the UI can follow along. When
+	// the save finds the run is no longer running (cancelled), stop.
+	convCtx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	var turns []converse.Turn
+	onTurn := func(t converse.Turn) {
+		turns = append(turns, t)
+		n, err := q.SaveRunTranscript(ctx, store.SaveRunTranscriptParams{ID: runID, Transcript: marshalTranscript(turns)})
+		if err == nil && n == 0 {
+			stop(errors.New("run cancelled"))
+		}
+	}
+	res, _ := converse.Run(convCtx, model, b, persona, converse.Setup{
+		About: info.ProjectName, Channel: "chat", MaxTurns: int(info.MaxTurns), Run: runName,
+	}, onTurn)
+	return res, nil
+}
+
+func marshalTranscript(turns []converse.Turn) []byte {
+	if turns == nil {
+		turns = []converse.Turn{}
+	}
+	b, _ := json.Marshal(turns)
+	return b
+}
+
+func ptr[T any](v T) *T { return &v }
+
 // Workers registers every worker. The hosted worker and the local runner use it.
-func Workers() *river.Workers {
+func Workers(pool *pgxpool.Pool, cfg *config.Config) *river.Workers {
 	w := river.NewWorkers()
-	river.AddWorker(w, &ConverseWorker{})
+	river.AddWorker(w, &ConverseWorker{Pool: pool, Cfg: cfg})
 	return w
 }

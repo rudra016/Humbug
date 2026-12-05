@@ -11,12 +11,17 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/db"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
+
+// testQueue holds jobs that handler tests enqueue. No worker listens on it.
+const testQueue = "humbug_test"
 
 // projectsEnv seeds two workspaces and one user against the local database
 // and returns a request helper that acts as a given principal.
@@ -42,7 +47,11 @@ func newProjectsEnv(t *testing.T) *projectsEnv {
 
 	q := store.New(pool)
 	suffix := fmt.Sprint(time.Now().UnixNano())
-	e := &projectsEnv{t: t, s: &server{pool: pool, q: q, cfg: cfg},
+	jobsClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := &projectsEnv{t: t, s: &server{pool: pool, q: q, cfg: cfg, jobs: jobsClient, jobQueue: testQueue},
 		user: "user_p" + suffix, wsA: "org_a" + suffix, wsB: "org_b" + suffix}
 
 	must := func(err error) {
@@ -54,6 +63,7 @@ func newProjectsEnv(t *testing.T) *projectsEnv {
 	must(q.UpsertWorkspace(ctx, store.UpsertWorkspaceParams{ID: e.wsA, Name: "A"}))
 	must(q.UpsertWorkspace(ctx, store.UpsertWorkspaceParams{ID: e.wsB, Name: "B"}))
 	t.Cleanup(func() {
+		_, _ = pool.Exec(ctx, "DELETE FROM river_job WHERE queue = $1", testQueue)
 		_ = q.DeleteWorkspace(ctx, e.wsA) // cascades to projects
 		_ = q.DeleteWorkspace(ctx, e.wsB)
 		_ = q.DeleteUser(ctx, e.user)

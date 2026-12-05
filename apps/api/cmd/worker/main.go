@@ -41,7 +41,7 @@ func run() error {
 
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:  map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}},
-		Workers: jobs.Workers(),
+		Workers: jobs.Workers(pool, cfg),
 		Logger:  slog.Default(),
 	})
 	if err != nil {

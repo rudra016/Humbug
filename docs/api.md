@@ -54,7 +54,7 @@ Workspace keys for the caller and validator models. Stored encrypted; the key it
 - `PUT /v1/provider-keys/{provider}` `{key}` → `ProviderKey` (owner/admin; replaces an existing key)
 - `DELETE /v1/provider-keys/{provider}` → `204` (owner/admin)
 
-## Rounds and runs *(hb-18)*
+## Rounds and runs
 
 A round runs every enabled persona `repeats` times (one run = one conversation), pinning each persona's current version.
 

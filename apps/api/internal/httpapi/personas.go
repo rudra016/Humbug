@@ -335,12 +335,17 @@ func insertPersona(ctx context.Context, q *store.Queries, projectID pgtype.UUID,
 
 // inTx runs fn in a transaction and commits when it returns nil.
 func (s *server) inTx(ctx context.Context, fn func(q *store.Queries) error) error {
+	return s.inTxTx(ctx, func(q *store.Queries, _ pgx.Tx) error { return fn(q) })
+}
+
+// inTxTx is inTx for code that also needs the transaction itself (River inserts).
+func (s *server) inTxTx(ctx context.Context, fn func(q *store.Queries, tx pgx.Tx) error) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // no-op after commit
-	if err := fn(s.q.WithTx(tx)); err != nil {
+	if err := fn(s.q.WithTx(tx), tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

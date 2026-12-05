@@ -12,8 +12,8 @@ import (
 )
 
 const createPersona = `-- name: CreatePersona :one
-INSERT INTO personas (project_id, archetype, name, enabled)
-VALUES ($1, $2, $3, $4)
+INSERT INTO personas (project_id, archetype, name, enabled, created_at, updated_at)
+VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp())
 RETURNING id, project_id, archetype, name, enabled, current_version, created_at, updated_at
 `
 
@@ -24,6 +24,8 @@ type CreatePersonaParams struct {
 	Enabled   bool        `json:"enabled"`
 }
 
+// clock_timestamp, not now(): personas added in one transaction (the starter
+// set) keep their order, which lists and rounds sort by.
 func (q *Queries) CreatePersona(ctx context.Context, arg CreatePersonaParams) (Persona, error) {
 	row := q.db.QueryRow(ctx, createPersona,
 		arg.ProjectID,

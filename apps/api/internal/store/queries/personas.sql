@@ -22,8 +22,10 @@ WHERE p.project_id = $1 AND p.id = $2
 FOR UPDATE OF p;
 
 -- name: CreatePersona :one
-INSERT INTO personas (project_id, archetype, name, enabled)
-VALUES ($1, $2, $3, $4)
+-- clock_timestamp, not now(): personas added in one transaction (the starter
+-- set) keep their order, which lists and rounds sort by.
+INSERT INTO personas (project_id, archetype, name, enabled, created_at, updated_at)
+VALUES ($1, $2, $3, $4, clock_timestamp(), clock_timestamp())
 RETURNING *;
 
 -- name: CreatePersonaVersion :one

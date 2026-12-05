@@ -85,6 +85,8 @@ type Round struct {
 	CreatedAt       pgtype.Timestamptz `json:"created_at"`
 	StartedAt       pgtype.Timestamptz `json:"started_at"`
 	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
+	Caller          []byte             `json:"caller"`
+	MaxTurns        int32              `json:"max_turns"`
 }
 
 type RoundPersona struct {

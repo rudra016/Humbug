@@ -41,9 +41,13 @@ func run() error {
 		slog.Warn("CLERK_SECRET_KEY is not set: /v1 routes will answer 503")
 	}
 
+	handler, err := httpapi.NewRouter(cfg, pool)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           httpapi.NewRouter(cfg, pool),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errc := make(chan error, 1)

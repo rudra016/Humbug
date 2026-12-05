@@ -32,7 +32,10 @@ func TestClerkWebhookMirrorsIdentity(t *testing.T) {
 	defer pool.Close()
 
 	cfg.ClerkWebhookSecret = "whsec_" + base64.StdEncoding.EncodeToString([]byte("test-secret-test-secret-32bytes!"))
-	h := NewRouter(cfg, pool)
+	h, err := NewRouter(cfg, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
 	q := store.New(pool)
 
 	suffix := fmt.Sprint(time.Now().UnixNano())

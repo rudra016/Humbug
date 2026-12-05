@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -11,7 +12,10 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/config"
@@ -22,10 +26,18 @@ type server struct {
 	pool *pgxpool.Pool
 	q    *store.Queries
 	cfg  *config.Config
+	jobs *river.Client[pgx.Tx] // insert-only: the worker process runs the jobs
+	// jobQueue overrides the River queue (tests use their own, so a running
+	// dev worker doesn't pick their jobs up). Empty means the default queue.
+	jobQueue string
 }
 
-func NewRouter(cfg *config.Config, pool *pgxpool.Pool) http.Handler {
-	s := &server{pool: pool, q: store.New(pool), cfg: cfg}
+func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
+	jobsClient, err := river.NewClient(riverpgxv5.New(pool), &river.Config{Logger: slog.Default()})
+	if err != nil {
+		return nil, fmt.Errorf("river client: %w", err)
+	}
+	s := &server{pool: pool, q: store.New(pool), cfg: cfg, jobs: jobsClient}
 	authn := auth.New(cfg.ClerkSecretKey, cfg.WebOrigins, s.q)
 
 	r := chi.NewRouter()
@@ -44,7 +56,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) http.Handler {
 		r.Use(authn.Require)
 		s.v1Routes(r)
 	})
-	return r
+	return r, nil
 }
 
 // v1Routes registers the authenticated API. Handlers read the caller from
@@ -63,6 +75,12 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Post("/{slug}/personas", s.createPersona)
 		r.Post("/{slug}/personas/starter", s.addStarterPersonas)
 		r.Patch("/{slug}/personas/{id}", s.updatePersona)
+		r.Get("/{slug}/rounds", s.listRounds)
+		r.Post("/{slug}/rounds", s.createRound)
+		r.Get("/{slug}/rounds/{id}", s.getRound)
+		r.Post("/{slug}/rounds/{id}/cancel", s.cancelRound)
+		r.Get("/{slug}/runs/{id}", s.getRun)
+		r.Post("/{slug}/runs/{id}/retry", s.retryRun)
 	})
 }
 
