@@ -1,7 +1,16 @@
 import Link from "next/link";
 import { adapterLabel, type Project } from "@/lib/api-types";
+import { ProjectRowActions } from "./project-actions";
 
-export function ProjectsTable({ projects }: { projects: Project[] }) {
+export function ProjectsTable({
+  projects,
+  canWrite,
+  canDelete,
+}: {
+  projects: Project[];
+  canWrite: boolean;
+  canDelete: boolean;
+}) {
   if (projects.length === 0) {
     return (
       <div className="mt-8 rounded-card border border-dashed border-line px-6 py-10 text-center">
@@ -12,6 +21,8 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
     );
   }
 
+  const showActions = canWrite || canDelete;
+
   return (
     <div className="mt-8 overflow-x-auto rounded-card border border-line bg-card shadow-hairline">
       <table className="w-full min-w-[520px] text-left text-sm">
@@ -20,6 +31,11 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
             <th className="px-4 py-2.5 font-medium">Name</th>
             <th className="px-4 py-2.5 font-medium">Adapter</th>
             <th className="px-4 py-2.5 font-medium">Created</th>
+            {showActions ? (
+              <th className="px-4 py-2.5 text-right font-medium">
+                <span className="sr-only">Actions</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -35,6 +51,15 @@ export function ProjectsTable({ projects }: { projects: Project[] }) {
               </td>
               <td className="px-4 py-2.5 text-ink-2">{adapterLabel(p.bot_config)}</td>
               <td className="px-4 py-2.5 tabular-nums text-ink-2">{formatDate(p.created_at)}</td>
+              {showActions ? (
+                <td className="px-4 py-2.5">
+                  <ProjectRowActions
+                    project={p}
+                    canWrite={canWrite}
+                    canDelete={canDelete}
+                  />
+                </td>
+              ) : null}
             </tr>
           ))}
         </tbody>

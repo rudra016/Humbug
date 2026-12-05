@@ -54,6 +54,11 @@ async function DashboardBody() {
   }
 
   const projects = list.data.projects;
+  const canWrite =
+    workspace.role === "owner" ||
+    workspace.role === "admin" ||
+    workspace.role === "member";
+  const canDelete = workspace.role === "owner" || workspace.role === "admin";
 
   return (
     <>
@@ -63,10 +68,10 @@ async function DashboardBody() {
             ? "Create a project and point it at a bot endpoint."
             : `${projects.length} project${projects.length === 1 ? "" : "s"} in ${workspace.name}.`}
         </p>
-        <NewProjectModal />
+        {canWrite ? <NewProjectModal /> : null}
       </div>
 
-      <ProjectsTable projects={projects} />
+      <ProjectsTable projects={projects} canWrite={canWrite} canDelete={canDelete} />
     </>
   );
 }

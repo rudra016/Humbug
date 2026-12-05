@@ -16,6 +16,7 @@ import {
 } from "@/lib/api";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
+import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
 import { PersonasSection } from "./personas-section";
 import { RoundsSection } from "./rounds-section";
 import { TestConnection } from "./test-connection";
@@ -57,6 +58,7 @@ async function ProjectBody({ params }: PageProps) {
   const cfg = project.bot_config;
   const role = meRes.ok ? meRes.data.workspace?.role : undefined;
   const canWrite = role === "owner" || role === "admin" || role === "member";
+  const canDelete = role === "owner" || role === "admin";
   const personas = personasRes.ok
     ? personasRes.data.personas.map(normalizePersona)
     : [];
@@ -76,10 +78,22 @@ async function ProjectBody({ params }: PageProps) {
   return (
     <>
       <ProjectsBack />
-      <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">{project.name}</h1>
-      <p className="mt-2 text-sm text-ink-2">
-        <span className="font-mono text-ink-3">{project.slug}</span>
-      </p>
+      <div className="mt-6 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-display text-3xl font-semibold tracking-tight">
+            {project.name}
+          </h1>
+          <p className="mt-2 text-sm text-ink-2">
+            <span className="font-mono text-ink-3">{project.slug}</span>
+          </p>
+        </div>
+        {canWrite || canDelete ? (
+          <div className="flex shrink-0 items-center gap-1">
+            {canWrite ? <EditProjectButton project={project} variant="text" /> : null}
+            {canDelete ? <DeleteProjectButton project={project} variant="text" /> : null}
+          </div>
+        ) : null}
+      </div>
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="min-w-0 space-y-2">
