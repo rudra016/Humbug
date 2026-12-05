@@ -1,10 +1,11 @@
 ---
 id: HB-11
 title: 'Transcript viewer: persona face speaking, scores inline'
-status: To Do
+status: Done
 assignee:
   - '@cursor'
 created_date: '2026-12-05T11:30:13Z'
+updated_date: '2026-12-05T11:31:53Z'
 labels:
   - web
   - faces
@@ -31,15 +32,29 @@ Follow plan.md 3a and AGENTS.md section 6 UI rules: tokens only, no new colours,
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Component renders a run from the contract above; /dev/transcript shows at least a passing run, a failing run with evidence on a turn, a running run and a failed run
-- [ ] #2 Persona turns show the persona face at 40px from packages/faces; faces are not redrawn or changed
-- [ ] #3 Uses only globals.css tokens; no new colours, gradients or icon decorations
-- [ ] #4 make check passes and the page renders with no errors in .logs/web.log
+- [x] #1 Component renders a run from the contract above; /dev/transcript shows at least a passing run, a failing run with evidence on a turn, a running run and a failed run
+- [x] #2 Persona turns show the persona face at 40px from packages/faces; faces are not redrawn or changed
+- [x] #3 Uses only globals.css tokens; no new colours, gradients or icon decorations
+- [x] #4 make check passes and the page renders with no errors in .logs/web.log
 <!-- AC:END -->
 
 ## Definition of Done
 <!-- DOD:BEGIN -->
-- [ ] #1 Checks for the touched area pass (see AGENTS.md)
-- [ ] #2 Implementation notes say what changed and how it was verified
-- [ ] #3 Only this task's files are committed, message starts with the task id
+- [x] #1 Checks for the touched area pass (see AGENTS.md)
+- [x] #2 Implementation notes say what changed and how it was verified
+- [x] #3 Only this task's files are committed, message starts with the task id
 <!-- DOD:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Claimed by @cursor. Starting transcript viewer with PersonaFace + inline scores.
+
+TranscriptViewer + fixtures at /dev/transcript (pass, fail+evidence, running, failed). PersonaFace 40px on persona turns. Fixed hydration via UTC time format. make check; page 200; no new errors in web.log.
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Added TranscriptViewer for the runs/scores contract, previewed at /dev/transcript with four fixtures (pass, fail with turn evidence, running, failed). Persona turns use @humbug/faces at 40px; scores and mono cost/tokens in the header. Verified with make check and a clean /dev/transcript load.
+<!-- SECTION:FINAL_SUMMARY:END -->
