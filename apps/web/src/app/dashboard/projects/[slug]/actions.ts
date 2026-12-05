@@ -4,7 +4,13 @@ import { redirect } from "next/navigation";
 import { apiGet, apiPatch, apiPost } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
 import { parseModelChoice, type CheckResult } from "@/lib/api-types";
-import { normalizePersona, type Persona, type PersonaList } from "@/lib/persona-types";
+import {
+  normalizePersona,
+  type LibraryPreset,
+  type Persona,
+  type PersonaLibraryList,
+  type PersonaList,
+} from "@/lib/persona-types";
 import type { Round, RunSummary } from "@/lib/round-types";
 
 export type CheckConnectionState = {
@@ -355,4 +361,103 @@ export async function listProjectPersonas(slug: string): Promise<StarterPersonas
     };
   }
   return { ok: true, personas: res.data.personas.map(normalizePersona) };
+}
+
+export type LibraryListResult =
+  | { ok: true; presets: LibraryPreset[] }
+  | { ok: false; error: string; status?: number };
+
+export async function listPersonaLibrary(): Promise<LibraryListResult> {
+  const res = await apiGet<PersonaLibraryList>("/v1/persona-library");
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Couldn’t load the persona library.",
+      status: res.status,
+    };
+  }
+  const presets = Array.isArray(res.data.presets) ? res.data.presets : [];
+  return { ok: true, presets };
+}
+
+export type QueuePersonasResult =
+  | { ok: true; queued: true }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function addLibraryPersonas(
+  slug: string,
+  faces: number[],
+): Promise<QueuePersonasResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  if (faces.length === 0) {
+    return { ok: false, error: "Choose at least one preset.", fields: { faces: "choose at least one preset" } };
+  }
+
+  const res = await apiPost<{ queued: boolean; faces: number[] }>(
+    `/v1/projects/${encodeURIComponent(s)}/personas/library`,
+    { faces },
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not add presets.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to add personas.", status: 403 };
+    }
+    return { ok: false, error: res.error || "Could not add presets.", status: res.status };
+  }
+  return { ok: true, queued: true };
+}
+
+export async function rewriteLibraryPersonas(slug: string): Promise<QueuePersonasResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+
+  const res = await apiPost<{ queued: boolean; rewrite: boolean }>(
+    `/v1/projects/${encodeURIComponent(s)}/personas/rewrite`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not rewrite personas.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to rewrite personas.", status: 403 };
+    }
+    return { ok: false, error: res.error || "Could not rewrite personas.", status: res.status };
+  }
+  return { ok: true, queued: true };
+}
+
+/** Poll personas until `ready` or timeout. Returns the latest list (or null on load failure). */
+export async function pollProjectPersonas(
+  slug: string,
+  ready: (personas: Persona[]) => boolean,
+  opts?: { timeoutMs?: number; intervalMs?: number },
+): Promise<StarterPersonasResult> {
+  const timeoutMs = opts?.timeoutMs ?? 45_000;
+  const intervalMs = opts?.intervalMs ?? 1_500;
+  const start = Date.now();
+  let last: StarterPersonasResult | null = null;
+
+  while (Date.now() - start < timeoutMs) {
+    last = await listProjectPersonas(slug);
+    if (last.ok && ready(last.personas)) return last;
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+
+  last = await listProjectPersonas(slug);
+  if (last.ok) return last;
+  return last ?? { ok: false, error: "Couldn’t refresh personas." };
 }

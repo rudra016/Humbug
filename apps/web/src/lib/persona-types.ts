@@ -24,6 +24,18 @@ export type Persona = {
 
 export type PersonaList = { personas: Persona[] };
 
+/** GET /v1/persona-library — docs/api.md */
+export type LibraryPreset = {
+  face: number;
+  archetype: string;
+  name: string;
+  gender: "female" | "male" | "neutral" | string;
+  age: number;
+  look: string;
+};
+
+export type PersonaLibraryList = { presets: LibraryPreset[] };
+
 /** Coerce API JSON into a Persona (null slices, numeric face). */
 export function normalizePersona(raw: Persona): Persona {
   const face = raw.face as Persona["face"];

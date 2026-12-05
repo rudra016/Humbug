@@ -57,7 +57,9 @@ export function ProjectInsights({
       />
       <div className="mt-10">
         <PersonasSection
-          key={personas.map((p) => p.id).join(",") || "empty"}
+          key={
+            personas.map((p) => `${p.id}:${p.current_version}`).join(",") || "empty"
+          }
           slug={slug}
           initial={personas}
           canWrite={canWrite}
