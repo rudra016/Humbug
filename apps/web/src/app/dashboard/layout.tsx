@@ -18,10 +18,11 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           <div className="ml-auto flex items-center gap-4">
             <Link
               href="/dashboard/settings"
-              className="inline-flex items-center gap-1.5 text-sm text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+              aria-label="Settings"
+              title="Settings"
+              className="inline-flex items-center justify-center text-ink-2 hover:text-ink"
             >
               <Settings className="size-4 shrink-0" aria-hidden />
-              Settings
             </Link>
             <Suspense fallback={<div className="size-7 rounded-full bg-paper-sunk" aria-hidden />}>
               <UserButton />
