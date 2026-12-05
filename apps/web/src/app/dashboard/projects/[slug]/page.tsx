@@ -1,46 +1,51 @@
 import { Suspense } from "react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Cable, KeyRound } from "lucide-react";
 import { BackLink } from "@/components/back-link";
-import { ProviderIcon } from "@/components/provider-icon";
-import { StatusPill } from "@/components/status-pill";
 import {
   adapterLabel,
   apiGet,
-  PROVIDERS,
   type Me,
   type ModelsResponse,
   type Project,
-  type ProviderKeyList,
 } from "@/lib/api";
-import type { Analysis } from "@/lib/analysis-types";
+import { isActiveAnalysis, type Analysis } from "@/lib/analysis-types";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
 import { ProjectInsights } from "./project-insights";
+import { Panel, ProjectShell } from "./project-shell";
 import { RoundsSection } from "./rounds-section";
+import {
+  analysisHint,
+  isSectionId,
+  personasHint,
+  roundsHint,
+  type SectionId,
+} from "./section-hints";
 import { TestConnection } from "./test-connection";
 
-type PageProps = { params: Promise<{ slug: string }> };
+type PageProps = {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ section?: string | string[] }>;
+};
 
-export default function ProjectPage({ params }: PageProps) {
+export default function ProjectPage({ params, searchParams }: PageProps) {
   return (
     <Suspense fallback={<ProjectSkeleton />}>
-      <ProjectBody params={params} />
+      <ProjectBody params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function ProjectBody({ params }: PageProps) {
-  const { slug } = await params;
-  const [projectRes, meRes, personasRes, roundsRes, keysRes, analysisRes, modelsRes] =
+async function ProjectBody({ params, searchParams }: PageProps) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
+  const section: SectionId = isSectionId(query.section) ? query.section : "rounds";
+  const [projectRes, meRes, personasRes, roundsRes, analysisRes, modelsRes] =
     await Promise.all([
       apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
       apiGet<Me>("/v1/me"),
       apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
       apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
-      apiGet<ProviderKeyList>("/v1/provider-keys"),
       apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
       apiGet<ModelsResponse>("/v1/models"),
     ]);
@@ -80,12 +85,20 @@ async function ProjectBody({ params }: PageProps) {
   const roundsError = roundsRes.ok
     ? undefined
     : roundsRes.error || "Couldn’t load rounds.";
-  const keys = keysRes.ok ? keysRes.data.keys : [];
   const models = modelsRes.ok ? modelsRes.data : null;
   const modelsError = modelsRes.ok
     ? undefined
     : modelsRes.error || "Couldn’t load models for this plan.";
-  const recent = rounds.slice(0, 5);
+  const botTarget = cfg.type === "command" ? cfg.command : cfg.url;
+  const hints = {
+    rounds: roundsHint(rounds.length),
+    bot: botTarget ? { text: adapterLabel(cfg) } : { text: "Not set", warn: true },
+    analysis: analysisHint(analysis?.status),
+    personas: personasHint(
+      personas.length,
+      isActiveAnalysis(analysis?.status) && personas.length === 0,
+    ),
+  };
 
   return (
     <>
@@ -107,34 +120,25 @@ async function ProjectBody({ params }: PageProps) {
         ) : null}
       </div>
 
-      <div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className="min-w-0 space-y-2">
-          <ProjectInsights
+      <ProjectShell initialSection={section} initialHints={hints}>
+        <Panel id="rounds">
+          <RoundsSection
             slug={project.slug}
-            initialAnalysis={analysis}
-            initialPersonas={personas}
+            initial={rounds}
             canWrite={canWrite}
-            personasLoadError={personasError}
+            models={models}
+            modelsError={modelsError}
+            loadError={roundsError}
           />
-          <div className="mt-10">
-            <RoundsSection
-              slug={project.slug}
-              initial={rounds}
-              canWrite={canWrite}
-              models={models}
-              modelsError={modelsError}
-              loadError={roundsError}
-            />
-          </div>
-        </div>
+        </Panel>
 
-        <aside className="space-y-6 lg:sticky lg:top-6">
-          <section className="rounded-card border border-line bg-card p-5 shadow-hairline">
-            <h2 className="inline-flex items-center gap-2 text-[15px] font-medium text-ink">
-              <Cable className="size-4 text-ink-2" aria-hidden />
-              Bot
-            </h2>
-            <dl className="mt-4 space-y-2.5 text-sm">
+        <Panel id="bot">
+          <section>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Bot</h2>
+            <p className="mt-2 text-sm text-ink-2">
+              Where Humbug sends each message. Change it with Edit above.
+            </p>
+            <dl className="mt-5 max-w-2xl space-y-2.5 text-sm">
               <Row label="Adapter" value={adapterLabel(cfg)} />
               {cfg.type === "http" || cfg.type === "chat_completions" ? (
                 <Row label="Endpoint" value={String(cfg.url ?? "Not set")} mono />
@@ -144,70 +148,20 @@ async function ProjectBody({ params }: PageProps) {
               ) : null}
               <Row label="Updated" value={formatDate(project.updated_at)} />
             </dl>
-            <div className="mt-4">
-              <TestConnection slug={project.slug} canWrite={canWrite} compact />
+            <div className="mt-6 max-w-2xl">
+              <TestConnection slug={project.slug} canWrite={canWrite} />
             </div>
           </section>
+        </Panel>
 
-          <section className="rounded-card border border-line bg-card p-5 shadow-hairline">
-            <h2 className="inline-flex items-center gap-2 text-[15px] font-medium text-ink">
-              <KeyRound className="size-4 text-ink-2" aria-hidden />
-              Provider keys
-            </h2>
-            <p className="mt-2 text-[13px] text-ink-2">
-              Caller and validator need two different providers.
-            </p>
-            <ul className="mt-3 space-y-2">
-              {PROVIDERS.map(({ id, label }) => {
-                const stored = keys.find((k) => k.provider === id);
-                return (
-                  <li key={id} className="flex items-center gap-2 text-sm">
-                    <ProviderIcon provider={id} />
-                    <span className="text-ink">{label}</span>
-                    {stored ? (
-                      <span className="ml-auto font-mono text-[12px] text-ink-2">
-                        ••••{stored.last4}
-                      </span>
-                    ) : (
-                      <span className="ml-auto text-[12px] text-ink-3">Not set</span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-            <Link
-              href="/dashboard/settings"
-              className="mt-3 inline-block text-[13px] text-ink-2 underline-offset-2 hover:underline"
-            >
-              Manage in Settings
-            </Link>
-          </section>
-
-          {recent.length > 0 ? (
-            <section className="rounded-card border border-line bg-card p-5 shadow-hairline">
-              <h2 className="text-[15px] font-medium text-ink">Recent rounds</h2>
-              <ul className="mt-3 space-y-2.5">
-                {recent.map((r) => (
-                  <li key={r.id}>
-                    <Link
-                      href={`/dashboard/projects/${encodeURIComponent(project.slug)}/rounds/${encodeURIComponent(r.id)}`}
-                      className="block text-sm hover:opacity-80"
-                    >
-                      <span className="font-medium text-ink">{r.label || "Round"}</span>
-                      <span className="ml-2 inline-flex align-middle">
-                        <StatusPill status={r.status} />
-                      </span>
-                      <p className="mt-0.5 text-[12px] tabular-nums text-ink-3">
-                        {r.counts.done}/{r.total}
-                      </p>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </aside>
-      </div>
+        <ProjectInsights
+          slug={project.slug}
+          initialAnalysis={analysis}
+          initialPersonas={personas}
+          canWrite={canWrite}
+          personasLoadError={personasError}
+        />
+      </ProjectShell>
     </>
   );
 }

@@ -1,7 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, type ComponentProps, type ReactNode } from "react";
+import {
+  useActionState,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
+import { Plus } from "lucide-react";
 import { StatusPill } from "@/components/status-pill";
 import {
   modelChoiceLabel,
@@ -35,11 +43,18 @@ export function RoundsSection({
   loadError?: string;
 }) {
   return (
-    <section className="mt-10">
-      <h2 className="font-display text-xl font-semibold tracking-tight">Rounds</h2>
-      <p className="mt-2 text-sm text-ink-2">
-        Run every enabled persona against the bot. Open a round to watch progress live.
-      </p>
+    <section>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-xl font-semibold tracking-tight">Rounds</h2>
+          <p className="mt-2 text-sm text-ink-2">
+            Run every enabled persona against the bot. Open a round to watch progress live.
+          </p>
+        </div>
+        {canWrite ? (
+          <NewRoundButton slug={slug} models={models} modelsError={modelsError} />
+        ) : null}
+      </div>
 
       {loadError ? (
         <p className="mt-3 text-sm text-fail" role="alert">
@@ -47,9 +62,7 @@ export function RoundsSection({
         </p>
       ) : null}
 
-      {canWrite ? (
-        <NewRoundForm slug={slug} models={models} modelsError={modelsError} />
-      ) : (
+      {canWrite ? null : (
         <p className="mt-4 text-sm text-ink-3">Ask a workspace member to start a round.</p>
       )}
 
@@ -105,7 +118,7 @@ export function RoundsSection({
   );
 }
 
-function NewRoundForm({
+function NewRoundButton({
   slug,
   models,
   modelsError,
@@ -113,6 +126,67 @@ function NewRoundForm({
   slug: string;
   models: ModelsResponse | null;
   modelsError?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    if (open && !el.open) el.showModal();
+    if (!open && el.open) el.close();
+  }, [open]);
+
+  useEffect(() => {
+    const el = dialogRef.current;
+    if (!el) return;
+    const onClose = () => setOpen(false);
+    el.addEventListener("close", onClose);
+    return () => el.removeEventListener("close", onClose);
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover"
+      >
+        <Plus className="size-4" aria-hidden />
+        New round
+      </button>
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="new-round-title"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
+        onClick={(e) => {
+          if (e.target === dialogRef.current) setOpen(false);
+        }}
+      >
+        {/* Mounted only while open, so each opening starts from a clean form. */}
+        {open ? (
+          <NewRoundForm
+            slug={slug}
+            models={models}
+            modelsError={modelsError}
+            onCancel={() => setOpen(false)}
+          />
+        ) : null}
+      </dialog>
+    </>
+  );
+}
+
+function NewRoundForm({
+  slug,
+  models,
+  modelsError,
+  onCancel,
+}: {
+  slug: string;
+  models: ModelsResponse | null;
+  modelsError?: string;
+  onCancel: () => void;
 }) {
   const [state, action, pending] = useActionState(createRound, {} as CreateRoundState);
 
@@ -123,16 +197,19 @@ function NewRoundForm({
   const canStart = Boolean(defaultCaller && callers.some((m) => m.key));
 
   return (
-    <form
-      action={action}
-      className="mt-5 w-full rounded-card border border-line bg-card p-5 shadow-hairline"
-    >
-      <h3 className="text-[15px] font-medium text-ink">New round</h3>
+    <form action={action} className="p-5">
+      <h2 id="new-round-title" className="font-display text-xl font-semibold tracking-tight">
+        New round
+      </h2>
+      <p className="mt-2 text-sm text-ink-2">
+        Every enabled persona talks to the bot as many times as you set in Repeats.
+      </p>
       <input type="hidden" name="slug" value={slug} />
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-5 space-y-4">
         <Field
           label="Label"
+          autoFocus
           name="label"
           placeholder="Optional"
           defaultValue={state.values?.label}
@@ -209,13 +286,22 @@ function NewRoundForm({
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={pending || !canStart}
-        className="mt-4 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-      >
-        {pending ? "Starting…" : "Start round"}
-      </button>
+      <div className="mt-5 flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-control px-3.5 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={pending || !canStart}
+          className="rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+        >
+          {pending ? "Starting…" : "Start round"}
+        </button>
+      </div>
     </form>
   );
 }
