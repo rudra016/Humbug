@@ -1,0 +1,81 @@
+package bot
+
+import (
+	"context"
+	"fmt"
+)
+
+// DefaultCheckMessage is what Check says when no message is given.
+const DefaultCheckMessage = "Hi, what can you help me with?"
+
+// CheckStep is one request of a connection check.
+type CheckStep struct {
+	Event     string   `json:"event"` // start, say or end
+	Status    int      `json:"status"`
+	LatencyMS int64    `json:"latency_ms"`
+	Reply     string   `json:"reply"`
+	Ended     string   `json:"ended,omitempty"`
+	Notes     []string `json:"notes,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	Raw       string   `json:"raw,omitempty"`
+}
+
+// CheckResult is what the project settings page shows after "Test connection".
+type CheckResult struct {
+	OK bool `json:"ok"`
+	// Problem is the first thing that went wrong, as a sentence for the user.
+	Problem string      `json:"problem,omitempty"`
+	Steps   []CheckStep `json:"steps"`
+}
+
+// Check runs one short conversation (start if configured, one say, end if
+// configured) and reports whether the bot answered and the reply path found
+// the answer. It never returns an error: problems go in the result.
+func Check(ctx context.Context, b *Bot, message string) *CheckResult {
+	if message == "" {
+		message = DefaultCheckMessage
+	}
+	res := &CheckResult{}
+	fail := func(problem string) {
+		if res.Problem == "" {
+			res.Problem = problem
+		}
+	}
+	record := func(event string, reply *Reply, err error) {
+		step := CheckStep{Event: event}
+		if reply != nil {
+			step.Status = reply.Status
+			step.LatencyMS = reply.Latency.Milliseconds()
+			step.Reply = reply.Text
+			step.Ended = reply.Ended
+			step.Notes = reply.Notes
+			step.Raw = reply.Raw
+		}
+		if err != nil {
+			step.Error = err.Error()
+			fail(fmt.Sprintf("The %s request failed: %s.", event, err))
+		}
+		res.Steps = append(res.Steps, step)
+	}
+
+	conv, reply, err := b.Open(ctx, "connection-check", "humbug-check")
+	if b.start != nil {
+		record("start", reply, err)
+	}
+	if err == nil {
+		reply, err = conv.Say(ctx, message)
+		record("say", reply, err)
+		if err == nil && reply.Text == "" && reply.Ended == "" {
+			where := "the whole response"
+			if b.resp.Reply != "" {
+				where = fmt.Sprintf("%q", b.resp.Reply)
+			}
+			fail(fmt.Sprintf("The bot answered, but no reply was found at %s. Check the reply path against the raw response.", where))
+		}
+	}
+	if reply, err := conv.close(ctx); reply != nil || err != nil {
+		record("end", reply, err)
+	}
+	res.OK = res.Problem == ""
+	return res
+}
