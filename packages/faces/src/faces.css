@@ -1,0 +1,288 @@
+/*
+ * Persona face styles, ported from prototypes/persona-faces.html.
+ * Locked look: colored pencil on paper. Do not redesign.
+ */
+
+.humbug-face {
+  --hf-sheet: #f4efe4;
+  --hf-sink: #1c1a18;
+  --hf-void: #1c1a18;
+  --hf-voidline: #f4efe4;
+  --hf-acc: #d9480f;
+  --hf-lc: #4a3a2c;
+
+  display: block;
+  overflow: visible;
+  width: var(--hf-s);
+  height: var(--hf-s);
+  outline: none;
+}
+
+.humbug-face[data-size="156"] {
+  --hf-s: 156px;
+  --hf-w: 2.1;
+}
+.humbug-face[data-size="72"] {
+  --hf-s: 72px;
+  --hf-w: 2.8;
+}
+.humbug-face[data-size="40"] {
+  --hf-s: 40px;
+  --hf-w: 4.4;
+}
+
+.humbug-face .ln {
+  fill: none;
+  stroke: var(--hf-lc);
+  stroke-width: var(--hf-w);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.humbug-face .ln.fn {
+  stroke-width: calc(var(--hf-w) * 0.55);
+}
+.humbug-face .ln.bd {
+  stroke-width: calc(var(--hf-w) * 1.7);
+}
+.humbug-face .ln.p2 {
+  opacity: 0.5;
+  stroke-width: calc(var(--hf-w) * 0.45);
+}
+.humbug-face .ln.vl {
+  stroke: var(--hf-voidline);
+}
+
+/* At 40 px drop fine strokes and the second pass. */
+.humbug-face[data-size="40"] .fn,
+.humbug-face[data-size="40"] .p2 {
+  display: none;
+}
+
+.humbug-face .fl {
+  display: none;
+}
+.humbug-face .r-skin {
+  fill: var(--hf-skin);
+}
+.humbug-face .r-main {
+  fill: var(--hf-main);
+}
+.humbug-face .r-hair {
+  fill: var(--hf-hair);
+}
+.humbug-face .r-lens {
+  fill: var(--hf-lens);
+}
+.humbug-face .r-void {
+  fill: var(--hf-void);
+}
+.humbug-face .r-wht {
+  fill: #f4f1ea;
+}
+
+.humbug-face .fl-hatch {
+  display: inline;
+  transform: translate(1px, 1px);
+}
+.humbug-face .fl-flat.r-wht {
+  display: inline;
+}
+
+.humbug-face[data-size="40"] .fl-hatch {
+  display: none;
+}
+.humbug-face[data-size="40"] .fl-flat {
+  display: inline;
+  opacity: 0.7;
+  transform: translate(1px, 1px);
+}
+.humbug-face[data-size="40"] .fl-flat.r-void {
+  opacity: 1;
+  transform: none;
+}
+
+.humbug-face .ef {
+  fill: var(--hf-sink);
+}
+.humbug-face .efv {
+  fill: var(--hf-voidline);
+}
+.humbug-face .eb {
+  fill: none;
+  stroke: var(--hf-sink);
+  stroke-width: calc(var(--hf-w) * 1.5);
+  stroke-linecap: round;
+}
+.humbug-face .er {
+  fill: none;
+  stroke: var(--hf-lc);
+  stroke-width: calc(var(--hf-w) * 0.7);
+}
+
+.humbug-face .mk {
+  fill: var(--hf-acc);
+  opacity: 0;
+  transform: scale(0.3);
+  transition:
+    opacity 0.2s,
+    transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+.humbug-face .head,
+.humbug-face .eye,
+.humbug-face .eyes,
+.humbug-face .mk,
+.humbug-face .pup,
+.humbug-face .brow {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.humbug-face .head {
+  transform-box: view-box;
+  transform-origin: 50px 80px;
+  animation: humbug-face-idle 4.5s ease-in-out infinite;
+  animation-delay: var(--hf-d, 0s);
+}
+@keyframes humbug-face-idle {
+  50% {
+    transform: translateY(-0.8px) rotate(0.6deg);
+  }
+}
+.humbug-face .track {
+  transition: transform 0.16s ease-out;
+}
+.humbug-face .eyes {
+  transition: transform 0.09s;
+}
+.humbug-face.blink .eyes {
+  transform: scaleY(0.1);
+}
+.humbug-face .eye {
+  transition: transform 0.3s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.humbug-face .brow {
+  transition: transform 0.3s;
+}
+
+/* Per-persona reactions when active (hover / focus / tap). */
+.humbug-face[data-persona="2"].on .head {
+  animation: humbug-face-t2 1.8s ease-in-out infinite;
+}
+@keyframes humbug-face-t2 {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-9deg);
+  }
+  65% {
+    transform: rotate(-6deg);
+  }
+}
+.humbug-face[data-persona="2"].on .eye.l {
+  transform: scale(1.5);
+}
+.humbug-face[data-persona="2"].on .eye.r {
+  transform: scale(0.8);
+}
+
+.humbug-face[data-persona="6"].on .head {
+  animation: humbug-face-shake 0.14s linear infinite;
+}
+@keyframes humbug-face-shake {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+  25% {
+    transform: translateX(-1.4px) rotate(-1.6deg);
+  }
+  75% {
+    transform: translateX(1.4px) rotate(1.6deg);
+  }
+}
+.humbug-face[data-persona="6"].on .eye.l {
+  transform: rotate(12deg);
+}
+.humbug-face[data-persona="6"].on .eye.r {
+  transform: rotate(-12deg);
+}
+.humbug-face[data-persona="6"].on .brow {
+  transform: translateY(2px);
+}
+
+.humbug-face[data-persona="12"].on .head {
+  animation: humbug-face-creep 1.6s ease-in-out infinite;
+}
+@keyframes humbug-face-creep {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(2px) scale(1.04);
+  }
+}
+.humbug-face[data-persona="12"].on .eye {
+  transform: translateY(-1px) scale(1.25);
+}
+
+.humbug-face[data-persona="8"].on .head {
+  animation: humbug-face-c8 1.8s ease-in-out infinite;
+}
+@keyframes humbug-face-c8 {
+  0%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 0.6;
+    transform: translateY(-3px) rotate(2deg);
+  }
+}
+.humbug-face[data-persona="8"].on .eye.l .pup {
+  animation: humbug-face-pl 2s ease-in-out infinite alternate;
+}
+.humbug-face[data-persona="8"].on .eye.r .pup {
+  animation: humbug-face-pr 2s ease-in-out infinite alternate;
+}
+@keyframes humbug-face-pl {
+  from {
+    transform: translate(-2.2px, -1.6px);
+  }
+  to {
+    transform: translate(1.4px, 1.8px);
+  }
+}
+@keyframes humbug-face-pr {
+  from {
+    transform: translate(2.2px, 1.8px);
+  }
+  to {
+    transform: translate(-1.4px, -1.6px);
+  }
+}
+
+.humbug-face[data-persona="2"].on .mk,
+.humbug-face[data-persona="6"].on .mk,
+.humbug-face[data-persona="8"].on .mk {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .humbug-face .head,
+  .humbug-face.on .head,
+  .humbug-face.on .eye.l .pup,
+  .humbug-face.on .eye.r .pup {
+    animation: none !important;
+  }
+  .humbug-face .mk,
+  .humbug-face .track,
+  .humbug-face .eyes,
+  .humbug-face .eye,
+  .humbug-face .brow {
+    transition: none !important;
+  }
+}
