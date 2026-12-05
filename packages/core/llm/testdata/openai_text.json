@@ -1,0 +1,1 @@
+{"id":"chatcmpl-Bx7kQ2mN9vR4tL1pZ8wY3cD6","object":"chat.completion","created":1764892800,"model":"gpt-test-2026-01-01","choices":[{"index":0,"message":{"role":"assistant","content":"Hi, I ordered a kettle last week and it still hasn't shipped.","refusal":null,"annotations":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":388,"completion_tokens":17,"total_tokens":405}}

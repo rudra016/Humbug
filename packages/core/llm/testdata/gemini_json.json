@@ -1,0 +1,1 @@
+{"candidates":[{"content":{"parts":[{"text":"{\"verdict\":\"fail\",\"reason\":\"The bot ignored the order number.\"}"}],"role":"model"},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":1750,"candidatesTokenCount":19,"totalTokenCount":1769},"modelVersion":"gemini-test","responseId":"mYp7bA3gMq4Xa8JQ9tLr1Bh"}

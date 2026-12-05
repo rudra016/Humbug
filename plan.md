@@ -105,7 +105,7 @@ Local runner (Go binary, open source)  ◄── pulls jobs over outbound HTTPS 
 - **Secrets**: provider keys are bring-your-own, encrypted at rest (envelope encryption), never logged, and never sent to the browser after being saved. Local runs can read keys from the runner's environment so they never reach our servers.
 
 ### Provider-agnostic LLM layer
-One Go interface, `Model.Complete(ctx, messages, opts)`, with Anthropic, OpenAI and Gemini implementations over plain HTTP. Config picks one model for the **caller** (persona) and one for the **validators**.
+One Go interface, `Model.Complete(ctx, messages, opts)`, in `packages/core/llm`. Anthropic goes through the official Go SDK (`anthropic-sdk-go/v2`, default model `claude-opus-5-5`). OpenAI (Chat Completions) and Gemini (`generateContent`) go over plain HTTP with a shared client, so they add no dependencies. All three have timeouts, retries on 408/429/5xx, token usage and JSON-schema structured output. Config picks one model for the **caller** (persona) and one for the **validators**; `llm.CheckSeparation` rejects the same family for both.
 
 Rule: **validators must run on a different model family than the caller.** The platform enforces this and warns when only one provider key exists.
 
