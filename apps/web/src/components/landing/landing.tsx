@@ -5,6 +5,7 @@ import { Check, X } from "lucide-react";
 import { BotFace, PersonaFace } from "@humbug/faces";
 import { ProviderIcon } from "@/components/provider-icon";
 import { HeroReplay } from "@/components/landing/hero-replay";
+import { Logo } from "@/components/logo";
 
 // The landing page (hb-73, hb-74). Direction: plan.md section 3a.
 // The product is the illustration: every picture is real UI rebuilt in HTML,
@@ -41,8 +42,8 @@ const buttonPrimary =
 function SiteHeader() {
   return (
     <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6">
-      <Link href="/" className="font-display text-[17px] font-semibold tracking-tight">
-        Humbug
+      <Link href="/" aria-label="Humbug home" className="flex items-center">
+        <Logo size={28} className="text-[18px]" />
       </Link>
       <nav className="hidden items-center gap-6 text-sm text-ink-2 md:flex">
         {NAV.map((n) => (
@@ -481,8 +482,8 @@ function SiteFooter() {
     <footer className="mx-auto w-full max-w-6xl px-6 pt-16 pb-10 text-sm">
       <div className="grid gap-10 sm:grid-cols-[1fr_auto_auto] sm:gap-16">
         <div className="max-w-xs">
-          <Link href="/" className="font-display text-lg font-semibold tracking-tight text-ink">
-            Humbug
+          <Link href="/" aria-label="Humbug home" className="text-ink">
+            <Logo size={28} className="text-lg" />
           </Link>
           <p className="mt-2 text-ink-2">Test your chatbot with the people it hasn’t met yet.</p>
         </div>

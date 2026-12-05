@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Logo } from "@/components/logo";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { Settings } from "lucide-react";
 
@@ -8,8 +9,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
     <div className="flex flex-1 flex-col">
       <header className="border-b border-line bg-paper">
         <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-4 px-6">
-          <Link href="/" className="font-display text-[15px] font-semibold tracking-tight">
-            Humbug
+          <Link href="/" aria-label="Humbug home" className="flex items-center">
+            <Logo size={24} className="text-[15px]" />
           </Link>
           <span className="text-line-strong">/</span>
           <Suspense fallback={<div className="h-8 w-40 rounded-control bg-paper-sunk" aria-hidden />}>
