@@ -253,6 +253,7 @@ A problem in the bot that rounds found, tracked across rounds (plan.md section 7
 - `POST /v1/projects/{slug}/issues/{id}/dismiss` `{reason}` → `{issue, evidence}`: members and up. `reason` is required, at most 500 characters (400 with `fields.reason`).
 - `POST /v1/projects/{slug}/issues/{id}/reopen` → `{issue, evidence}`: members and up. Back to `open` from `fixed` or `dismissed`; clears the reason and the fix round.
 - `GET /v1/projects/{slug}/rounds/{id}/issues` → `{issues: (Issue & {in_round: "found" | "fixed"})[]}`: the issues this round holds evidence for (`found`) or confirmed fixed (`fixed`), high severity first.
+- `GET /v1/projects/{slug}/brief[?round={id}]` → `text/markdown`: the fix brief for a coding agent. Without `round`, every open issue in the project; with it, the open issues that round found. Each issue has its severity, likely cause in words, summary, the personas it hit and up to three quoted turns (`message N` counts every message from 1), then a closing request to fix the bot (not the personas) and run a recheck. Open `test_artifact` issues are counted and left out. It never includes full transcripts, the bot's headers, its command or the URL's query string. The "Copy for your agent" button and the MCP `get_fix_brief` tool use this text.
 
 ## Live round progress
 
