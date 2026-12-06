@@ -23,6 +23,38 @@ type ApiToken struct {
 	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
+type Issue struct {
+	ID              pgtype.UUID        `json:"id"`
+	ProjectID       pgtype.UUID        `json:"project_id"`
+	Title           string             `json:"title"`
+	Summary         string             `json:"summary"`
+	Severity        string             `json:"severity"`
+	Cause           string             `json:"cause"`
+	Status          string             `json:"status"`
+	DismissedReason *string            `json:"dismissed_reason"`
+	FirstRoundID    pgtype.UUID        `json:"first_round_id"`
+	LastRoundID     pgtype.UUID        `json:"last_round_id"`
+	FixedRoundID    pgtype.UUID        `json:"fixed_round_id"`
+	StatusBy        *string            `json:"status_by"`
+	Model           string             `json:"model"`
+	PromptVersion   string             `json:"prompt_version"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+type IssueEvidence struct {
+	ID        pgtype.UUID        `json:"id"`
+	IssueID   pgtype.UUID        `json:"issue_id"`
+	RoundID   pgtype.UUID        `json:"round_id"`
+	RunID     pgtype.UUID        `json:"run_id"`
+	PersonaID pgtype.UUID        `json:"persona_id"`
+	Turn      *int32             `json:"turn"`
+	Quote     string             `json:"quote"`
+	Note      string             `json:"note"`
+	Validator *string            `json:"validator"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type LlmUsage struct {
 	ID           int64              `json:"id"`
 	WorkspaceID  string             `json:"workspace_id"`

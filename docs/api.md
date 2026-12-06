@@ -210,6 +210,50 @@ Runs are judged on outcome, not style (plan.md section 7):
 - `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{persona_id, run_id, validator, error}]}` (persona order; `run_id` is null for same_actions, or when no validator could run at all, such as a missing key). Available in any status; personas fill in as they're scored.
 - `POST /v1/projects/{slug}/rounds/{id}/rescore` → `Round`: owner or admin, only `done` rounds. Deletes the scores and scores every persona again with the round's validator (after a prompt or model change). The round goes back to `scoring`.
 
+## Issues
+
+A problem in the bot that rounds found, tracked across rounds (plan.md section 7a). After a round is scored, a triage pass groups the validators' findings into a few issues, each with a likely cause and the turns that show it. Recurring problems attach to the existing open issue. Not to be confused with `PersonaReport.issues`, which are a persona's raw validator findings in one round.
+
+`Issue`:
+```json
+{
+  "id": "uuid",
+  "title": "Never explains what the customer portal is",
+  "summary": "Two personas asked what the portal was; the next reply repeated the word.",
+  "severity": "high" | "medium" | "low",
+  "cause": "prompt" | "tool" | "data" | "test_artifact" | "unknown",
+  "status": "open" | "fixed" | "dismissed",
+  "dismissed_reason": "Test artifact: the persona never said goodbye." | null,
+  "first_round_id": "uuid" | null, "last_round_id": "uuid" | null, "last_round_label": "Round 4" | null,
+  "fixed_round_id": "uuid" | null,
+  "personas": [{"id": "uuid", "archetype": "non_technical", "name": "Wally Grey", "face": 2}],
+  "evidence_count": 3,
+  "model": "openai/gpt-4.1", "prompt_version": "triage@1",
+  "created_at": "...", "updated_at": "..."
+}
+```
+- `cause`: where the problem probably lives. `prompt` the bot's instructions; `tool` an action or integration; `data` facts, knowledge or account data; `test_artifact` the persona or the harness, not the bot; `unknown` when the transcripts can't tell.
+- `fixed`: set only by a recheck round that shows no evidence for it while the baseline persona still passes; `fixed_round_id` is that round. `dismissed` always has a reason.
+- `personas`: everyone the issue's evidence touches, by name. `last_round_label` names the round that last saw it.
+
+`Evidence`:
+```json
+{
+  "id": "uuid", "round_id": "uuid", "round_label": "Round 4",
+  "run_id": "uuid" | null, "repeat_index": 2 | null,
+  "persona": {"id": "uuid", "archetype": "non_technical", "name": "Wally Grey", "face": 2},
+  "turn": 2 | null, "quote": "What's a customer portal?", "note": "Lost on jargon; the next reply didn't explain.",
+  "validator": "recovery" | null
+}
+```
+`turn` is the transcript index, so `/dashboard/projects/{slug}/runs/{run_id}#turn-{turn}` opens it. `run_id` is null for evidence across a persona's runs (same actions). Quotes are checked word for word against the transcript when triage writes them.
+
+- `GET /v1/projects/{slug}/issues?status=open|fixed|dismissed` → `{issues: Issue[]}`: open first, then fixed, then dismissed; high severity first, then most recently updated. Without `status`, all of them.
+- `GET /v1/projects/{slug}/issues/{id}` → `{issue: Issue, evidence: Evidence[]}`: newest round first, then persona and turn.
+- `POST /v1/projects/{slug}/issues/{id}/dismiss` `{reason}` → `{issue, evidence}`: members and up. `reason` is required, at most 500 characters (400 with `fields.reason`).
+- `POST /v1/projects/{slug}/issues/{id}/reopen` → `{issue, evidence}`: members and up. Back to `open` from `fixed` or `dismissed`; clears the reason and the fix round.
+- `GET /v1/projects/{slug}/rounds/{id}/issues` → `{issues: (Issue & {in_round: "found" | "fixed"})[]}`: the issues this round holds evidence for (`found`) or confirmed fixed (`fixed`), high severity first.
+
 ## Live round progress
 
 `GET /v1/projects/{slug}/rounds/{id}/events` → `text/event-stream`. `EventSource` can't send the `Authorization` header, so read it with `fetch` and a stream reader. Events:
