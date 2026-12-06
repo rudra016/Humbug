@@ -3,6 +3,7 @@
 import { useAuth } from "@clerk/nextjs";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { ProviderIcon } from "@/components/provider-icon";
 import { StatusPill } from "@/components/status-pill";
@@ -20,6 +21,7 @@ import type {
 } from "@/lib/round-types";
 import { rescoreRound } from "../../actions";
 import { CancelRoundButton } from "../../round-actions";
+import { RoundCompare } from "./round-compare";
 import { RoundIssues } from "./round-issues";
 import { RoundReportPanel } from "./round-report";
 
@@ -231,6 +233,17 @@ export function LiveRound({
             <span className="text-ink-3">·</span>
             <span className="tabular-nums">{progressLine(round, runs, report)}</span>
           </div>
+          {round.recheck_of ? (
+            <p className="mt-1.5 text-sm text-ink-3">
+              Recheck of{" "}
+              <Link
+                href={`/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(round.recheck_of)}`}
+                className="text-ink-2 hover:text-accent"
+              >
+                {round.recheck_of_label || "previous round"}
+              </Link>
+            </p>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
@@ -292,7 +305,19 @@ export function LiveRound({
         issues={initialIssues}
         loadError={issuesError}
         roundDone={isTerminalRoundStatus(round.status)}
+        canWrite={canWrite}
+        roundStatus={round.status}
+        isRecheck={Boolean(round.recheck_of)}
       />
+
+      {round.recheck_of ? (
+        <RoundCompare
+          slug={slug}
+          roundId={round.id}
+          beforeId={round.recheck_of}
+          beforeLabel={round.recheck_of_label ?? null}
+        />
+      ) : null}
     </>
   );
 }

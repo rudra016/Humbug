@@ -40,6 +40,10 @@ export type Round = {
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
+  /** Round this one rechecks (plan.md 7a). */
+  recheck_of?: string | null;
+  recheck_of_label?: string | null;
+  baseline_persona_id?: string | null;
 };
 
 export type RoundList = { rounds: Round[] };

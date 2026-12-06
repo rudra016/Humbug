@@ -12,6 +12,7 @@ import {
   type PersonaList,
 } from "@/lib/persona-types";
 import type {
+  Compare,
   Issue,
   IssueDetail,
   IssueList,
@@ -266,6 +267,91 @@ export async function rescoreRound(slug: string, roundId: string): Promise<Round
     return { ok: false, error: res.error || "Could not rescore.", status: res.status };
   }
   return { ok: true, round: res.data };
+}
+
+export type RecheckResult =
+  | { ok: true; round: Round }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+/** Starts a recheck of a done round (POST …/rounds/{id}/recheck). */
+export async function startRecheck(
+  slug: string,
+  roundId: string,
+  opts?: { label?: string; persona_ids?: string[] },
+): Promise<RecheckResult> {
+  const s = slug.trim();
+  const rid = roundId.trim();
+  if (!s || !rid) return { ok: false, error: "Missing project or round." };
+  const body: { label?: string; persona_ids?: string[] } = {};
+  if (opts?.label?.trim()) body.label = opts.label.trim();
+  if (opts?.persona_ids?.length) body.persona_ids = opts.persona_ids;
+  const res = await apiPost<Round>(
+    `/v1/projects/${encodeURIComponent(s)}/rounds/${encodeURIComponent(rid)}/recheck`,
+    body,
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not start the recheck.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "You need write access to start a recheck.",
+        status: 403,
+      };
+    }
+    if (res.status === 409) {
+      return {
+        ok: false,
+        error: res.error || "Only a done round can be rechecked.",
+        status: 409,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Round not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not start the recheck.",
+      status: res.status,
+    };
+  }
+  return { ok: true, round: res.data };
+}
+
+export type CompareResult =
+  | { ok: true; compare: Compare }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function getCompare(
+  slug: string,
+  roundId: string,
+  withRoundId?: string,
+): Promise<CompareResult> {
+  const s = slug.trim();
+  const rid = roundId.trim();
+  if (!s || !rid) return { ok: false, error: "Missing project or round." };
+  const q =
+    withRoundId && withRoundId.trim()
+      ? `?with=${encodeURIComponent(withRoundId.trim())}`
+      : "";
+  const res = await apiGet<Compare>(
+    `/v1/projects/${encodeURIComponent(s)}/rounds/${encodeURIComponent(rid)}/compare${q}`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not load the comparison.",
+      status: res.status,
+      fields: res.fields,
+    };
+  }
+  return { ok: true, compare: res.data };
 }
 
 export async function retryRun(slug: string, runId: string): Promise<RetryRunResult> {

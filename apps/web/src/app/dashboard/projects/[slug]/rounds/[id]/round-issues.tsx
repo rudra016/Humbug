@@ -7,6 +7,7 @@ import {
   type Issue,
 } from "@/lib/issue-types";
 import { CopyBriefButton } from "../../copy-brief-button";
+import { RecheckButton } from "./recheck-button";
 
 export function RoundIssues({
   slug,
@@ -14,6 +15,9 @@ export function RoundIssues({
   issues,
   loadError,
   roundDone,
+  canWrite = false,
+  roundStatus = "",
+  isRecheck = false,
 }: {
   slug: string;
   roundId: string;
@@ -21,6 +25,10 @@ export function RoundIssues({
   loadError?: string;
   /** Round finished scoring (done / failed / cancelled). */
   roundDone: boolean;
+  canWrite?: boolean;
+  roundStatus?: string;
+  /** Rechecks show compare instead of starting another recheck here. */
+  isRecheck?: boolean;
 }) {
   const found = issues.filter((i) => i.in_round === "found");
   const fixed = issues.filter((i) => i.in_round === "fixed");
@@ -45,7 +53,18 @@ export function RoundIssues({
           </p>
         </div>
         {roundDone ? (
-          <CopyBriefButton slug={slug} roundId={roundId} />
+          <div className="flex flex-wrap items-start gap-2">
+            <CopyBriefButton slug={slug} roundId={roundId} />
+            {!isRecheck ? (
+              <RecheckButton
+                slug={slug}
+                roundId={roundId}
+                issues={issues}
+                canWrite={canWrite}
+                roundStatus={roundStatus}
+              />
+            ) : null}
+          </div>
         ) : null}
       </div>
 

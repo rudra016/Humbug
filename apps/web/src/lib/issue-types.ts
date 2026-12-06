@@ -75,3 +75,68 @@ export function causeLabel(cause: string): string {
 export function severityLabel(severity: string): string {
   return SEVERITY_LABEL[severity] ?? severity;
 }
+
+/** docs/api.md Compare — recheck vs the round it rechecks. */
+export type CompareChange =
+  | "fixed"
+  | "still_there"
+  | "new"
+  | "not_confirmed"
+  | "not_rechecked";
+
+export type CompareRoundRef = {
+  id: string;
+  label: string;
+  status: string;
+  baseline_persona_id: string | null;
+};
+
+export type CompareIssue = Issue & {
+  change: CompareChange | string;
+  before_count: number;
+  after_count: number;
+};
+
+export type CompareSide = {
+  runs: number;
+  passed: number;
+  failed: number;
+  result: "pass" | "fail" | "mixed" | null;
+  resolved: string | null;
+  findings: number;
+};
+
+export type ComparePersona = {
+  persona: IssuePersona;
+  baseline: boolean;
+  before: CompareSide | null;
+  after: CompareSide | null;
+};
+
+export type CompareSummary = {
+  fixed: number;
+  still_there: number;
+  new: number;
+  not_confirmed: number;
+  not_rechecked: number;
+};
+
+export type Compare = {
+  before: CompareRoundRef;
+  after: CompareRoundRef;
+  issues: CompareIssue[];
+  personas: ComparePersona[];
+  summary: CompareSummary;
+};
+
+export const CHANGE_LABEL: Record<string, string> = {
+  fixed: "Fixed",
+  still_there: "Still there",
+  new: "New",
+  not_confirmed: "Not confirmed",
+  not_rechecked: "Not rechecked",
+};
+
+export function changeLabel(change: string): string {
+  return CHANGE_LABEL[change] ?? change;
+}
