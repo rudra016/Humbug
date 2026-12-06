@@ -246,6 +246,31 @@ func TestRunBotNeedsSignIn(t *testing.T) {
 	}
 }
 
+// A streamed reply lands as one bot turn with its time to first word.
+func TestRunStreamedReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"delta\":\"Paid, \"}\n\ndata: {\"delta\":\"thanks.\"}\n\ndata: [DONE]\n\n")
+	}))
+	defer srv.Close()
+	b, err := bot.New(json.RawMessage(`{"url":"`+srv.URL+`"}`), bot.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caller := &scriptedCaller{replies: []callerReply{{Message: "I paid", HangUp: true}}}
+	res, err := Run(context.Background(), caller, b, ParsePersona("x", "x"), Setup{}, nil)
+	if err != nil || len(res.Transcript) != 2 {
+		t.Fatalf("%v %+v", err, res.Transcript)
+	}
+	turn := res.Transcript[1]
+	if turn.Text != "Paid, thanks." || turn.FirstWordMS == nil || turn.LatencyMS == nil || *turn.FirstWordMS > *turn.LatencyMS {
+		t.Errorf("turn = %+v", turn)
+	}
+	if res.Transcript[0].FirstWordMS != nil {
+		t.Error("persona turns have no first word time")
+	}
+}
+
 func TestRunSilentBot(t *testing.T) {
 	b, _ := chatBot(t, "", func(string) (int, string) { return 200, `{"text":"wrong field"}` })
 	caller := &scriptedCaller{replies: []callerReply{{Message: "hi"}, {Message: "hello?"}, {Message: "anyone?"}}}

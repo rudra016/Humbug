@@ -130,6 +130,8 @@ Same shapes as `bot.json` in the skill, plus agent support:
 
 **Auth-backed bots** (decided 2026-12-06, hb-107): static key or token headers, login-then-token, and cookie sessions, for the HTTP and chat-completions adapters. Each run logs in once with its own cookie jar; a 401 mid-run means one new login and a retry. Credentials are project bot secrets (encrypted like provider keys, write-only, owners and admins) referenced as `${NAME}`; a credential written out in the config is refused. OAuth client credentials can come later as a preset of the login step. BuyBuyBaby in `apps/demobot` is the auth-backed mock.
 
+**Streaming bots** (decided 2026-12-06, hb-118 and hb-119): server-sent events are detected and read with no config, with `response.stream` to override the text path, event name, done marker and idle limit; chat-completions bots are always asked to stream. Each streamed bot turn records time to first word next to time to the full reply. WebSocket bots come next (hb-119): one connection per conversation, a turn ends on a done marker or after a quiet gap. Kettle Co in `apps/demobot` streams at `/chat/stream`.
+
 ## 5. Core domain model (Proposed)
 
 - `Workspace` (team) has `Member`s with roles: owner, admin, member, viewer.

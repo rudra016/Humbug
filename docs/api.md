@@ -23,7 +23,20 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - `GET /v1/projects/{slug}` → `Project`
 - `PATCH /v1/projects/{slug}` `{name?, bot_config?, bot_context?}` → `Project` (writers). Same validation as create; the slug never changes. Rounds already run keep the bot they ran against; the next round uses the new config.
 - `DELETE /v1/projects/{slug}` → `204` (workspace owners and admins). Deletes the project with its personas, rounds, runs and scores, and cancels its queued runs. `409` while a round is in progress (pending, running or scoring): cancel it first. `bot_context: ""` clears the context.
-- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "login"|"start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`. A `${NAME}` with no bot secret is named in `problem`. Secret values and tokens are `[redacted]` in every step.
+- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "login"|"start"|"say"|"end", status, latency_ms, first_word_ms?, events?, reply, ended?, notes?, error?, raw?}]}`. `first_word_ms` and `events` are set when the reply was streamed (Streaming replies below). A failing bot is `ok: false` with `problem`, still `200`. A `${NAME}` with no bot secret is named in `problem`. Secret values and tokens are `[redacted]` in every step.
+
+### Streaming replies
+
+A bot that answers as server-sent events is read as a stream with no extra config (hb-118): a `text/event-stream` response, or a `text/plain` one that starts with `data:` or `event:`.
+
+- Each `data:` line is one event, JSON when it parses. `[DONE]` or the end of the body ends the reply.
+- An event's text is found at `response.stream.text` if set, else `response.reply`, else the first of `choices[0].delta.content` (OpenAI), `delta.text` (Anthropic), `delta` (OpenAI Responses, Vercel AI SDK, custom), `text`, `content`, `token`, `message`. The first path that yields text is kept for the rest of the stream, so a closing event that repeats the answer isn't added twice. The texts are joined into one reply.
+- `session`, `ends` and `notes` are read from every event, so a closing `{"handoff": true}` still ends the conversation.
+- Overrides in `response.stream`: `text` (path per event), `event` (only events with this `event:` name give text), `done` (a `data:` value, an event name or a path that ends the reply early), `idle_ms` (default 30000: a stream with no line for that long fails with "the bot's stream went quiet for 30s").
+- `chat_completions` bots are sent `"stream": true`; `params: {"stream": false}` turns it off, and a server that answers in one piece is read as before.
+- Run transcripts' bot turns, analysis probes and check steps carry `first_word_ms` (when the first text arrived) beside `latency_ms` (the whole reply) for streamed replies.
+
+The demo bot's `http://127.0.0.1:9999/chat/stream` is Kettle Co streamed: `{"type": "http", "url": "http://127.0.0.1:9999/chat/stream"}` is the whole config.
 
 ### Bot auth and secrets
 
@@ -70,7 +83,7 @@ When the project has no personas yet, the analysis then writes them from the pro
 {
   "id": "uuid", "version": 2, "status": "queued" | "running" | "done" | "failed",
   "model": {"family": "anthropic", "model": "claude-sonnet-5-5"},
-  "probes": [{"conversation": 1, "message": "Hi, what can you help with?", "reply": "...", "error": "", "latency_ms": 840, "at": "..."}],
+  "probes": [{"conversation": 1, "message": "Hi, what can you help with?", "reply": "...", "error": "", "latency_ms": 840, "first_word_ms": 210, "at": "..."}],
   "profile": Profile | null, "error": null, "input_tokens": 0, "output_tokens": 0,
   "created_at": "...", "started_at": null, "finished_at": null
 }

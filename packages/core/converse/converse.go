@@ -22,6 +22,9 @@ type Turn struct {
 	Text      string    `json:"text"`
 	At        time.Time `json:"at"`
 	LatencyMS *int64    `json:"latency_ms,omitempty"` // bot turns only; 0 for a sub-millisecond reply
+	// FirstWordMS is when a streamed bot reply's first text came; nil when
+	// the reply arrived in one piece.
+	FirstWordMS *int64 `json:"first_word_ms,omitempty"`
 }
 
 // Setup describes the conversation around the persona.
@@ -95,7 +98,7 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 	addBot := func(r *bot.Reply) {
 		if r != nil && r.Text != "" {
 			ms := r.Latency.Milliseconds()
-			add(Turn{Role: "bot", Text: r.Text, At: time.Now().UTC(), LatencyMS: &ms})
+			add(Turn{Role: "bot", Text: r.Text, At: time.Now().UTC(), LatencyMS: &ms, FirstWordMS: r.FirstWordMS()})
 		}
 	}
 

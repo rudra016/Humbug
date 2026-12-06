@@ -20,6 +20,7 @@
 package bot
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -75,6 +76,9 @@ type ResponseSpec struct {
 	// Notes maps a path to a label reported without ending. "{value}" in the
 	// label is replaced with the value.
 	Notes map[string]string `json:"notes,omitempty"`
+	// Stream overrides how a reply sent as server-sent events is read.
+	// Streams are detected without it.
+	Stream *StreamSpec `json:"stream,omitempty"`
 }
 
 // Auth logs in before each conversation.
@@ -269,6 +273,9 @@ func (b *Bot) setupChat(cfg Config) error {
 		body["model"] = cfg.Model
 	}
 	body["messages"] = "{{messages}}"
+	if _, set := body["stream"]; !set {
+		body["stream"] = true // so time to first word is measured as users feel it
+	}
 	b.say = &Step{URL: endpoint, Body: body}
 	b.system = cfg.System
 	if b.resp.Reply == "" {
@@ -319,6 +326,19 @@ type Reply struct {
 	Status  int      // HTTP status, 0 if no response arrived
 	Latency time.Duration
 	Raw     string // response body, cut to 4 KB, for debugging paths
+	// Streamed replies only: the events read, and when the first text came.
+	Events       int
+	FirstLatency time.Duration
+}
+
+// FirstWordMS is FirstLatency in milliseconds for JSON, nil when the reply
+// wasn't streamed.
+func (r *Reply) FirstWordMS() *int64 {
+	if r == nil || r.FirstLatency <= 0 {
+		return nil
+	}
+	ms := r.FirstLatency.Milliseconds()
+	return &ms
 }
 
 // Conversation is one persona's chat with the bot. It is not safe for
@@ -490,7 +510,13 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 		return reply, err
 	}
 	var session string
-	reply.Lines, session, reply.Ended, reply.Notes = c.bot.read(body)
+	if s, ok := body.(*stream); ok {
+		reply.Lines, session, reply.Ended, reply.Notes, reply.FirstLatency = c.bot.readStream(s)
+		reply.Events = len(s.events)
+		reply.FirstLatency = min(reply.FirstLatency, reply.Latency)
+	} else {
+		reply.Lines, session, reply.Ended, reply.Notes = c.bot.read(body)
+	}
 	for i, l := range reply.Lines {
 		reply.Lines[i] = c.redact(l)
 	}
@@ -512,6 +538,8 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[string]any) (body any, raw string, status int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
+	ctx, stop := context.WithCancelCause(ctx) // a stalled stream stops with errStreamIdle
+	defer stop(nil)
 
 	var payload io.Reader
 	if step.Body != nil {
@@ -536,6 +564,7 @@ func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[
 		req.Header.Set(k, fillString(v, vars, nil))
 	}
 
+	sent := time.Now()
 	resp, err := client.Do(req)
 	if err != nil {
 		switch {
@@ -548,7 +577,33 @@ func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[
 		}
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+	br := bufio.NewReader(io.LimitReader(resp.Body, maxResponseBytes))
+	if isStream(resp.Header.Get("Content-Type"), br) {
+		idle := b.streamIdle()
+		timer := time.AfterFunc(idle, func() { stop(errStreamIdle) })
+		defer timer.Stop()
+		var rawBuf bytes.Buffer
+		s, err := readSSE(br, b.resp.Stream, sent, func() { timer.Reset(idle) }, &rawBuf)
+		raw = rawBuf.String()
+		if len(raw) > maxRawBytes {
+			raw = raw[:maxRawBytes]
+		}
+		if err != nil {
+			if ierr := b.idleError(ctx); ierr != nil {
+				err = ierr
+			} else if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				err = fmt.Errorf("bot: timed out after %s", b.timeout)
+			} else {
+				err = fmt.Errorf("bot: read stream: %w", err)
+			}
+			return s, raw, resp.StatusCode, err
+		}
+		if resp.StatusCode/100 != 2 {
+			return s, raw, resp.StatusCode, &StatusError{Status: resp.StatusCode}
+		}
+		return s, raw, resp.StatusCode, nil
+	}
+	data, err := io.ReadAll(br)
 	if err != nil {
 		return nil, "", resp.StatusCode, fmt.Errorf("bot: read response: %w", err)
 	}

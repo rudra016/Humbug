@@ -45,6 +45,7 @@ type Probe struct {
 	Reply        string    `json:"reply"`
 	Error        string    `json:"error,omitempty"`
 	LatencyMS    int64     `json:"latency_ms"`
+	FirstWordMS  *int64    `json:"first_word_ms,omitempty"` // streamed replies only
 	At           time.Time `json:"at"`
 }
 
@@ -126,7 +127,7 @@ func Run(ctx context.Context, m llm.Model, b *bot.Bot, in Input, opts Options) (
 		}
 		conv = c
 		if greeting != nil && greeting.Text != "" {
-			add(Probe{Conversation: convs, Reply: greeting.Text, LatencyMS: greeting.Latency.Milliseconds(), At: time.Now().UTC()})
+			add(Probe{Conversation: convs, Reply: greeting.Text, LatencyMS: greeting.Latency.Milliseconds(), FirstWordMS: greeting.FirstWordMS(), At: time.Now().UTC()})
 		}
 		return nil
 	}
@@ -166,6 +167,7 @@ func Run(ctx context.Context, m llm.Model, b *bot.Bot, in Input, opts Options) (
 		}
 		failures = 0
 		p.Reply = reply.Text
+		p.FirstWordMS = reply.FirstWordMS()
 		add(p)
 	}
 
