@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { Check, Copy, Trash2 } from "lucide-react";
 import type { AgentCap, ProjectToken } from "@/lib/token-types";
 import {
@@ -13,7 +13,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 /** docs/api.md: POST /mcp (not under /v1). */
 const MCP_URL = `${API_URL.replace(/\/$/, "")}/mcp`;
 
-/** Project API tokens, daily agent spend cap, and MCP setup lines. */
+/** Project API tokens, MCP setup, and daily agent spend cap. */
 export function AgentAccess({
   slug,
   canManage,
@@ -28,53 +28,79 @@ export function AgentAccess({
   initialTokens: ProjectToken[];
   initialCap: AgentCap | null;
   loadError?: string;
-  /** When true, skip the outer "Agent access" heading (parent section has one). */
+  /** When true, skip a duplicate heading (parent section has one). */
   embedded?: boolean;
 }) {
   if (!canManage) {
     return (
-      <div className={`${embedded ? "mt-6" : "mt-10"} max-w-2xl`}>
+      <div className={`${embedded ? "mt-6" : "mt-8"} max-w-xl`}>
         {!embedded ? (
-          <p className="text-[15px] font-medium text-ink">Agent access</p>
+          <p className="text-[15px] font-medium text-ink">Coding agent</p>
         ) : null}
         <p className={`${embedded ? "" : "mt-1"} text-sm text-ink-2`}>
-          API tokens let Claude Code or Cursor read this project and start
-          rechecks. Ask an owner or admin to create one.
+          Ask an owner or admin to create a project token so Claude Code or Cursor can
+          connect.
         </p>
       </div>
     );
   }
 
   return (
-    <div className={`${embedded ? "mt-6" : "mt-10"} max-w-2xl space-y-10`}>
-      {!embedded ? (
-        <div>
-          <p className="text-[15px] font-medium text-ink">Agent access</p>
-          <p className="mt-1 text-sm text-ink-2">
-            Tokens for coding agents. They can read rounds, issues and briefs, and
-            start rechecks under the daily cap.
-          </p>
-          {loadError ? (
-            <p className="mt-3 text-sm text-fail" role="alert">
-              {loadError}
-            </p>
-          ) : null}
-        </div>
-      ) : loadError ? (
+    <div className={`${embedded ? "mt-8" : "mt-8"} max-w-xl space-y-10`}>
+      {loadError ? (
         <p className="text-sm text-fail" role="alert">
           {loadError}
         </p>
       ) : null}
 
-      {!loadError && initialCap ? (
-        <SpendingCap slug={slug} initial={initialCap} />
-      ) : null}
-
       {!loadError ? (
-        <TokensPanel slug={slug} initial={initialTokens} />
-      ) : null}
+        <>
+          <Step n={1} title="Create a token" hint="Shown once. Paste it into your agent.">
+            <TokensPanel slug={slug} initial={initialTokens} />
+          </Step>
 
-      <McpSetup />
+          <Step
+            n={2}
+            title="Connect the agent"
+            hint="Point Claude Code or Cursor at Humbug’s MCP server."
+          >
+            <McpSetup />
+          </Step>
+
+          {initialCap ? (
+            <Step
+              n={3}
+              title="Daily recheck budget"
+              hint="Only rechecks started by the agent count. Rounds you start in the app never do."
+            >
+              <SpendingCap slug={slug} initial={initialCap} />
+            </Step>
+          ) : null}
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+function Step({
+  n,
+  title,
+  hint,
+  children,
+}: {
+  n: number;
+  title: string;
+  hint: string;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <p className="text-[15px] font-medium text-ink">
+        <span className="tabular-nums text-ink-3">{n}. </span>
+        {title}
+      </p>
+      <p className="mt-1 text-sm text-ink-2">{hint}</p>
+      <div className="mt-4">{children}</div>
     </div>
   );
 }
@@ -101,20 +127,24 @@ function SpendingCap({ slug, initial }: { slug: string; initial: AgentCap }) {
     });
   }
 
+  const pct =
+    cap.daily_usd > 0
+      ? Math.min(100, Math.round((cap.spent_today_usd / cap.daily_usd) * 100))
+      : 0;
+
   return (
     <div>
-      <p className="text-[15px] font-medium text-ink">Daily spending cap</p>
-      <p className="mt-1 text-sm text-ink-2">
-        Dollars per UTC day for rechecks started with a token. App-started rounds
-        never count. $0 stops agent rechecks.
-      </p>
-      <p className="mt-3 text-sm tabular-nums text-ink-2">
-        Spent today:{" "}
+      <p className="text-sm tabular-nums text-ink-2">
         <span className="font-medium text-ink">
           ${cap.spent_today_usd.toFixed(2)}
         </span>
-        <span className="text-ink-3"> of </span>
+        <span className="text-ink-3"> spent today of </span>
         <span className="font-medium text-ink">${cap.daily_usd.toFixed(2)}</span>
+        {cap.daily_usd === 0 ? (
+          <span className="text-ink-3"> · agent rechecks stopped</span>
+        ) : (
+          <span className="text-ink-3"> · {pct}%</span>
+        )}
       </p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         <div>
@@ -139,9 +169,10 @@ function SpendingCap({ slug, initial }: { slug: string; initial: AgentCap }) {
           disabled={pending || !dirty}
           className="rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
         >
-          {pending ? "Saving…" : "Save cap"}
+          {pending ? "Saving…" : "Save"}
         </button>
       </div>
+      <p className="mt-2 text-[13px] text-ink-3">$0 blocks agent rechecks.</p>
       {error ? (
         <p className="mt-2 text-sm text-fail" role="alert">
           {error}
@@ -196,13 +227,7 @@ function TokensPanel({
 
   return (
     <div>
-      <p className="text-[15px] font-medium text-ink">API tokens</p>
-      <p className="mt-1 text-sm text-ink-2">
-        The secret is shown once when you create it. Use it as{" "}
-        <span className="font-mono text-[13px]">Bearer hb_…</span>.
-      </p>
-
-      <div className="mt-3 flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[12rem] flex-1">
           <label htmlFor="token-name" className="block text-sm font-medium text-ink">
             Name
@@ -235,9 +260,13 @@ function TokensPanel({
         </p>
       ) : null}
 
-      {tokens.length === 0 ? (
-        <p className="mt-4 text-sm text-ink-3">No tokens yet.</p>
-      ) : (
+      {tokens.length === 0 && !secret ? (
+        <div className="mt-4 rounded-card border border-dashed border-line px-4 py-6 text-center">
+          <p className="text-sm text-ink-3">No tokens yet. Create one to connect an agent.</p>
+        </div>
+      ) : null}
+
+      {tokens.length > 0 ? (
         <ul className="mt-4 space-y-2" aria-label="API tokens">
           {tokens.map((t) => (
             <li
@@ -249,8 +278,6 @@ function TokensPanel({
                 <p className="mt-0.5 text-[13px] text-ink-3">
                   <span className="font-mono text-[12px]">{t.prefix}…</span>
                   <span> · </span>
-                  Created {formatWhen(t.created_at)}
-                  <span> · </span>
                   {t.last_used_at
                     ? `Last used ${formatWhen(t.last_used_at)}`
                     : "Never used"}
@@ -260,7 +287,7 @@ function TokensPanel({
                 type="button"
                 onClick={() => revoke(t.id)}
                 disabled={pending}
-                className="inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-[13px] text-ink-2 hover:bg-paper-sunk hover:text-ink disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-control border border-line px-3 py-2 text-sm text-ink-2 hover:bg-paper-sunk hover:text-ink disabled:opacity-60"
               >
                 <Trash2 className="size-3.5" aria-hidden />
                 Revoke
@@ -268,7 +295,7 @@ function TokensPanel({
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -287,24 +314,25 @@ function SecretOnce({ secret }: { secret: string }) {
   }
 
   return (
-    <div className="mt-4 rounded-card border border-line bg-accent-wash/40 px-4 py-3">
-      <p className="text-sm font-medium text-ink">Copy this secret now</p>
+    <div className="mt-4 rounded-card border border-line bg-card px-4 py-3 shadow-hairline">
+      <p className="text-sm font-medium text-ink">Copy this now — it won’t show again</p>
       <p className="mt-1 text-[13px] text-ink-2">
-        Humbug won’t show it again. Store it with your agent.
+        Put it in the Claude header or as{" "}
+        <span className="font-mono text-[12px]">HUMBUG_TOKEN</span> for Cursor.
       </p>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <code className="min-w-0 flex-1 break-all rounded-control border border-line bg-paper px-3 py-2 font-mono text-[12px] text-ink">
           {secret}
         </code>
         <button
           type="button"
           onClick={copy}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-control border border-line bg-card px-3 py-2 text-sm font-medium text-ink hover:bg-paper-sunk"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover"
         >
           {copied ? (
-            <Check className="size-3.5 text-pass" aria-hidden />
+            <Check className="size-3.5" aria-hidden />
           ) : (
-            <Copy className="size-3.5 text-ink-2" aria-hidden />
+            <Copy className="size-3.5" aria-hidden />
           )}
           {copied ? "Copied" : "Copy"}
         </button>
@@ -314,6 +342,7 @@ function SecretOnce({ secret }: { secret: string }) {
 }
 
 function McpSetup() {
+  const [tab, setTab] = useState<"claude" | "cursor">("claude");
   const claudeLine = `claude mcp add --transport http humbug ${MCP_URL} \\\n  --header "Authorization: Bearer hb_..."`;
   const cursorJson = `{
   "mcpServers": {
@@ -326,25 +355,72 @@ function McpSetup() {
 
   return (
     <div>
-      <p className="text-[15px] font-medium text-ink">MCP setup</p>
-      <p className="mt-1 text-sm text-ink-2">
-        Create a token above, then add the server to the agent. Keep the token out of
-        git. A bot on localhost needs the local runner; hosted workers can’t reach it.
-      </p>
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Agent">
+        <TabButton
+          active={tab === "claude"}
+          onClick={() => setTab("claude")}
+          label="Claude Code"
+        />
+        <TabButton
+          active={tab === "cursor"}
+          onClick={() => setTab("cursor")}
+          label="Cursor"
+        />
+      </div>
 
-      <p className="mt-4 text-sm font-medium text-ink">Claude Code</p>
-      <CopyableBlock text={claudeLine} />
+      {tab === "claude" ? (
+        <div className="mt-3" role="tabpanel">
+          <p className="text-sm text-ink-2">
+            Run this in a terminal. Replace{" "}
+            <span className="font-mono text-[12px]">hb_...</span> with the token you
+            copied.
+          </p>
+          <CopyableBlock text={claudeLine} />
+        </div>
+      ) : (
+        <div className="mt-3" role="tabpanel">
+          <p className="text-sm text-ink-2">
+            Add this to{" "}
+            <span className="font-mono text-[12px]">.cursor/mcp.json</span>. Keep the
+            token in{" "}
+            <span className="font-mono text-[12px]">HUMBUG_TOKEN</span> in your
+            environment — not in git.
+          </p>
+          <CopyableBlock text={cursorJson} />
+        </div>
+      )}
 
-      <p className="mt-4 text-sm font-medium text-ink">Cursor</p>
-      <p className="mt-1 text-[13px] text-ink-3">
-        Add to{" "}
-        <span className="font-mono text-[12px]">.cursor/mcp.json</span>
-        ; set{" "}
-        <span className="font-mono text-[12px]">HUMBUG_TOKEN</span> in the
-        environment.
+      <p className="mt-4 text-[13px] text-ink-3">
+        Then ask the agent to read the Humbug fix brief, change the bot, and recheck.
+        A bot on localhost needs the local runner; hosted workers can’t reach it.
       </p>
-      <CopyableBlock text={cursorJson} />
     </div>
+  );
+}
+
+function TabButton({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={`rounded-control px-3.5 py-2 text-sm font-medium ${
+        active
+          ? "bg-paper-sunk text-ink"
+          : "text-ink-2 hover:bg-paper-sunk/60 hover:text-ink"
+      }`}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -362,19 +438,19 @@ function CopyableBlock({ text }: { text: string }) {
   }
 
   return (
-    <div className="mt-1.5">
-      <pre className="overflow-x-auto rounded-control border border-line bg-paper px-3 py-2 font-mono text-[12px] leading-relaxed text-ink-2 whitespace-pre-wrap break-all">
+    <div className="mt-2">
+      <pre className="overflow-x-auto rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink-2 whitespace-pre-wrap break-all">
         {text}
       </pre>
       <button
         type="button"
         onClick={copy}
-        className="mt-1.5 inline-flex items-center gap-1.5 text-[13px] text-ink-2 hover:text-ink"
+        className="mt-2 inline-flex items-center gap-1.5 rounded-control border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-hairline hover:bg-paper-sunk"
       >
         {copied ? (
           <Check className="size-3.5 text-pass" aria-hidden />
         ) : (
-          <Copy className="size-3.5" aria-hidden />
+          <Copy className="size-3.5 text-ink-2" aria-hidden />
         )}
         {copied ? "Copied" : "Copy"}
       </button>

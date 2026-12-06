@@ -3,7 +3,7 @@
 import type { AgentCap, ProjectToken } from "@/lib/token-types";
 import { AgentAccess } from "./agent-access";
 
-/** Coding agent: tokens, daily cap, MCP setup (after Issues in the sidebar). */
+/** Coding agent: tokens, MCP setup, then the daily cap (after Issues). */
 export function AgentSection({
   slug,
   canManage,
@@ -22,9 +22,10 @@ export function AgentSection({
       <h2 className="font-display text-xl font-semibold tracking-tight">
         Coding agent
       </h2>
-      <p className="mt-2 text-sm text-ink-2">
-        Tokens and the daily recheck cap for Claude Code or Cursor. Use after a round
-        has issues to fix.
+      <p className="mt-2 max-w-xl text-sm text-ink-2">
+        Hand a round’s issues to Claude Code or Cursor: it reads the brief, edits the
+        bot, and starts a recheck here. Set up once, then use “Copy for your agent”
+        on a round.
       </p>
       <AgentAccess
         slug={slug}
