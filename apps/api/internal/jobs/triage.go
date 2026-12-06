@@ -16,6 +16,7 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
+	"github.com/rudra016/humbug/apps/api/internal/recheck"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/converse"
 	"github.com/rudra016/humbug/packages/core/llm"
@@ -252,9 +253,10 @@ func saveTriage(ctx context.Context, q *store.Queries, roundID pgtype.UUID, roun
 }
 
 // markFixed applies the fixed rule (plan.md section 7a) after a recheck's
-// triage: an open issue of the source round is fixed when the recheck holds
-// no evidence for it, every rechecked persona that showed it finished its
-// runs, and the baseline persona finished and passed every run. A recheck
+// triage: an open issue of the source round is fixed when the baseline
+// persona finished and passed every run and the recheck is clean for it
+// (recheck.Stats.Clean: gone from every run of the personas that showed it,
+// all finished, no other evidence on them, a lucky miss under 5%). A recheck
 // without a baseline (no persona of the source round passed) fixes nothing.
 func markFixed(ctx context.Context, q *store.Queries, roundID pgtype.UUID, round store.GetTriageRoundRow, refs triageRefs) error {
 	if !round.BaselinePersonaID.Valid || !refs.baselinePassed {
@@ -264,12 +266,15 @@ func markFixed(ctx context.Context, q *store.Queries, roundID pgtype.UUID, round
 	if err != nil || n > 0 {
 		return err
 	}
-	ids, err := q.ListFixedByRecheck(ctx, store.ListFixedByRecheckParams{RoundID: roundID, SourceRoundID: round.RecheckOf})
+	rows, err := q.RecheckIssueStats(ctx, store.RecheckIssueStatsParams{RoundID: roundID, SourceRoundID: round.RecheckOf})
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
-		if err := q.MarkIssueFixed(ctx, store.MarkIssueFixedParams{ID: id, RoundID: roundID}); err != nil {
+	for _, row := range rows {
+		if !recheck.Fixable(row) || !recheck.FromRow(row).Clean() {
+			continue
+		}
+		if err := q.MarkIssueFixed(ctx, store.MarkIssueFixedParams{ID: row.ID, RoundID: roundID}); err != nil {
 			return err
 		}
 	}

@@ -110,6 +110,15 @@ func TestRecheck(t *testing.T) {
 	if code != http.StatusCreated || rc["total"] != float64(2) || rc["baseline_persona_id"] != pC {
 		t.Fatalf("recheck of B: %d %v", code, rc)
 	}
+	// More repeats than the source, to confirm a fix (hb-103).
+	code, rc = e.do(admin, "POST", base+"/rounds/"+srcID+"/recheck", map[string]any{"persona_ids": []string{pA}, "repeats": 5})
+	if code != http.StatusCreated || rc["repeats"] != float64(5) || rc["total"] != float64(10) {
+		t.Fatalf("recheck with 5 repeats: %d %v", code, rc)
+	}
+	if code, body := e.do(admin, "POST", base+"/rounds/"+srcID+"/recheck", map[string]any{"repeats": 11}); code != http.StatusBadRequest ||
+		body["fields"].(map[string]any)["repeats"] == nil {
+		t.Errorf("11 repeats: %d %v", code, body)
+	}
 	if code, body := e.do(admin, "POST", base+"/rounds/"+srcID+"/recheck", map[string]any{"persona_ids": []string{"nope"}}); code != http.StatusBadRequest || body["fields"] == nil {
 		t.Errorf("bad persona id: %d %v", code, body)
 	}

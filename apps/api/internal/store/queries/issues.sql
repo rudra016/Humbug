@@ -156,19 +156,36 @@ UPDATE rounds SET triaged_at = NULL, triage_error = NULL WHERE id = $1;
 UPDATE issues SET status = 'open', fixed_round_id = NULL, updated_at = now()
 WHERE fixed_round_id = $1 AND status = 'fixed';
 
--- name: ListFixedByRecheck :many
--- Open issues of the source round a recheck shows are gone: a rechecked
--- (not baseline) persona had evidence for it in the source round, the recheck
--- holds no evidence for it, and every recheck run of those personas finished.
-SELECT i.id FROM issues i
-WHERE i.status = 'open' AND i.cause <> 'test_artifact'
-  AND EXISTS (SELECT 1 FROM issue_evidence e
-      JOIN round_personas rp ON rp.round_id = sqlc.arg(round_id)::uuid AND rp.persona_id = e.persona_id AND NOT rp.baseline
-      WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(source_round_id)::uuid)
-  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(round_id)::uuid)
-  AND NOT EXISTS (SELECT 1 FROM runs ru
-      JOIN issue_evidence e ON e.issue_id = i.id AND e.round_id = sqlc.arg(source_round_id)::uuid AND e.persona_id = ru.persona_id
-      WHERE ru.round_id = sqlc.arg(round_id)::uuid AND ru.status <> 'done');
+-- name: RecheckIssueStats :many
+-- For a recheck (round_id) of source_round_id: every issue the source round
+-- holds evidence for on a rechecked (not baseline) persona, with run counts
+-- over those personas. Hits count distinct runs (a persona-level finding
+-- counts once). other_evidence: those personas have evidence for any issue in
+-- the recheck, which may be this one under another name.
+WITH rechecked AS (
+    SELECT rp.persona_id FROM round_personas rp WHERE rp.round_id = sqlc.arg(round_id)::uuid AND NOT rp.baseline
+), shown AS (
+    SELECT DISTINCT e.issue_id, e.persona_id FROM issue_evidence e
+    JOIN rechecked r ON r.persona_id = e.persona_id
+    WHERE e.round_id = sqlc.arg(source_round_id)::uuid
+)
+SELECT i.id, i.status, i.cause,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = sqlc.arg(source_round_id)::uuid AND ru.status = 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS before_runs,
+    (SELECT count(DISTINCT coalesce(e.run_id, e.persona_id)) FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(source_round_id)::uuid
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS before_hits,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = sqlc.arg(round_id)::uuid AND ru.status = 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_runs,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = sqlc.arg(round_id)::uuid AND ru.status <> 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_unfinished,
+    (SELECT count(DISTINCT coalesce(e.run_id, e.persona_id)) FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(round_id)::uuid
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_hits,
+    EXISTS (SELECT 1 FROM issue_evidence e WHERE e.round_id = sqlc.arg(round_id)::uuid AND e.issue_id <> i.id
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id)) AS other_evidence
+FROM issues i
+WHERE i.id IN (SELECT s.issue_id FROM shown s);
 
 -- name: MarkIssueFixed :exec
 UPDATE issues SET status = 'fixed', fixed_round_id = sqlc.arg(round_id)::uuid, updated_at = now()

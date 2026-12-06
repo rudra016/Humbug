@@ -92,9 +92,25 @@ func TestCompareRounds(t *testing.T) {
 		t.Errorf("rounds = %v / %v", cmp["before"], cmp["after"])
 	}
 	changes := map[string]string{}
+	byID := map[string]map[string]any{}
 	for _, raw := range cmp["issues"].([]any) {
 		is := raw.(map[string]any)
 		changes[is["id"].(string)] = is["change"].(string)
+		byID[is["id"].(string)] = is
+	}
+	// Run counts and a note for issues a rerun persona showed (hb-103); none
+	// for the baseline's or a persona that didn't run again.
+	if is := byID[still.String()]; is["note"] != "Seen in 1 of 1 runs before, 1 of 1 now." ||
+		is["runs"].(map[string]any)["after_hits"] != float64(1) || is["runs"].(map[string]any)["luck"] != nil {
+		t.Errorf("still there: %v / %v", is["runs"], is["note"])
+	}
+	if is := byID[fixed.String()]; is["runs"] == nil || is["note"] == "" {
+		t.Errorf("fixed: %v / %v", is["runs"], is["note"])
+	}
+	for _, id := range []pgtype.UUID{unconfirmed, unrechecked} {
+		if is := byID[id.String()]; is["runs"] != nil || is["note"] != nil {
+			t.Errorf("issue %s: runs %v, note %v", id, is["runs"], is["note"])
+		}
 	}
 	want := map[pgtype.UUID]string{fixed: "fixed", still: "still_there", fresh: "new", unconfirmed: "not_confirmed", unrechecked: "not_rechecked"}
 	for id, change := range want {

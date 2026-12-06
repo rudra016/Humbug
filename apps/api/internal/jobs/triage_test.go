@@ -297,14 +297,21 @@ func TestTriageRecheckFixedRule(t *testing.T) {
 	artifact := issue("Persona claims a click", "test_artifact", runA, a)
 	baselineOnly := issue("Only the baseline saw this", "prompt", runB, b.ID)
 
-	// The recheck: A again, B as the baseline, both resolved now.
-	rc, err := e.q.CreateRound(ctx, store.CreateRoundParams{ProjectID: e.project, Label: "Recheck", Repeats: 1, MaxTurns: 6, RecheckOf: src,
-		Caller: []byte(`{"family":"openai","model":"gpt-test"}`), Validator: []byte(`{"family":"anthropic","model":"judge-test"}`)})
-	must(err)
-	_, err = e.q.PinRecheckPersonas(ctx, store.PinRecheckPersonasParams{RoundID: rc.ID, SourceRoundID: src, PersonaIds: []pgtype.UUID{a, b.ID}, Baseline: b.ID})
-	must(err)
-	_, err = e.q.CreateRuns(ctx, store.CreateRunsParams{RoundID: rc.ID, Repeats: 1})
-	must(err)
+	// newRecheck reruns A, with B as the baseline, repeats times.
+	newRecheck := func(repeats int32) store.Round {
+		t.Helper()
+		rc, err := e.q.CreateRound(ctx, store.CreateRoundParams{ProjectID: e.project, Label: "Recheck", Repeats: repeats, MaxTurns: 6, RecheckOf: src,
+			Caller: []byte(`{"family":"openai","model":"gpt-test"}`), Validator: []byte(`{"family":"anthropic","model":"judge-test"}`)})
+		must(err)
+		_, err = e.q.PinRecheckPersonas(ctx, store.PinRecheckPersonasParams{RoundID: rc.ID, SourceRoundID: src, PersonaIds: []pgtype.UUID{a, b.ID}, Baseline: b.ID})
+		must(err)
+		_, err = e.q.CreateRuns(ctx, store.CreateRunsParams{RoundID: rc.ID, Repeats: repeats})
+		must(err)
+		return rc
+	}
+	// Seen in A's only run, so it takes five clean runs to rule out luck
+	// (recheck.MissChance(1, 1, 5) is 4.8%). Both resolved now.
+	rc := newRecheck(5)
 	finish(rc.ID, map[pgtype.UUID]string{a: "RESOLVED", b.ID: "RESOLVED"})
 
 	status := func(id pgtype.UUID) (string, pgtype.UUID) {
@@ -353,5 +360,23 @@ func TestTriageRecheckFixedRule(t *testing.T) {
 	must(e.pool.QueryRow(ctx, `SELECT count(*) FROM issue_evidence WHERE issue_id = $1 AND round_id = $2`, gone, rc.ID).Scan(&n))
 	if s, _ := status(gone); s != "open" || n != 1 {
 		t.Fatalf("still there: %s with %d evidence in the recheck", s, n)
+	}
+
+	// Back under another name: triage files A's failure as a new issue. The
+	// known one has no evidence in the recheck, but A has other evidence, so
+	// it isn't fixed.
+	e.triage(&matchTriager{title: "Pushes the app on people without it"}, args)
+	must(e.pool.QueryRow(ctx, `SELECT count(*) FROM issue_evidence WHERE round_id = $1 AND issue_id <> $2`, rc.ID, gone).Scan(&n))
+	if s, _ := status(gone); s != "open" || n != 1 {
+		t.Fatalf("renamed: %s, %d other evidence", s, n)
+	}
+
+	// Too few runs: one clean run of an issue seen in one of one is a 33%
+	// chance of luck.
+	short := newRecheck(1)
+	finish(short.ID, map[pgtype.UUID]string{a: "RESOLVED", b.ID: "RESOLVED"})
+	e.triage(&matchTriager{}, TriageArgs{RoundID: short.ID.String()})
+	if s, _ := status(gone); s != "open" {
+		t.Fatalf("one clean run: %s", s)
 	}
 }

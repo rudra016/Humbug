@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/rudra016/humbug/apps/api/internal/recheck"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -34,6 +35,11 @@ type compareIssueJSON struct {
 	Change      string `json:"change"`
 	BeforeCount int32  `json:"before_count"`
 	AfterCount  int32  `json:"after_count"`
+	// Runs counts the runs of the personas that showed the issue before and
+	// ran again (hb-103); Note says what they show in words. Both are absent
+	// when none of those personas ran again.
+	Runs *recheck.Stats `json:"runs,omitempty"`
+	Note string         `json:"note,omitempty"`
 }
 
 // compareSideJSON is one persona's runs in one round.
@@ -105,9 +111,23 @@ func (s *server) compareRounds(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	statRows, err := s.q.RecheckIssueStats(r.Context(), store.RecheckIssueStatsParams{RoundID: afterID, SourceRoundID: beforeID})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not count the runs")
+		return
+	}
+	stats := map[pgtype.UUID]recheck.Stats{}
+	for _, row := range statRows {
+		stats[row.ID] = recheck.FromRow(row)
+	}
 	ranAfter := map[string]bool{}
-	for _, rp := range afterReports {
+	baselinePassed := false
+	for i, rp := range afterReports {
 		ranAfter[rp.Persona.ID] = true
+		if after.BaselinePersonaID != nil && *after.BaselinePersonaID == rp.Persona.ID {
+			side := compareSide(&afterReports[i])
+			baselinePassed = side.Result != nil && *side.Result == "pass"
+		}
 	}
 	issues := make([]compareIssueJSON, 0, len(rows))
 	summary := map[string]int{"fixed": 0, "still_there": 0, "new": 0, "not_confirmed": 0, "not_rechecked": 0}
@@ -117,6 +137,10 @@ func (s *server) compareRounds(w http.ResponseWriter, r *http.Request) {
 			BeforeCount:      row.BeforeCount, AfterCount: row.AfterCount,
 		}
 		c.Change = issueChange(row, afterID, ranAfter)
+		if st, ok := stats[row.Issue.ID]; ok && c.Change != "not_rechecked" {
+			c.Runs = &st
+			c.Note = st.Note(c.Change, baselinePassed)
+		}
 		summary[c.Change]++
 		issues = append(issues, c)
 	}

@@ -29,7 +29,7 @@ The loop:
 1. get_fix_brief: the open issues, with quoted turns and the likely cause of each. Fix the bot (its prompt, tools or data), never the personas or Humbug.
 2. recheck the round the issues came from: it reruns the personas that hit them, plus one baseline persona, with the same briefs and models. It spends model tokens under the project's daily cap and says what it will cost.
 3. get_round_status until the recheck is done and triaged (a few minutes).
-4. compare_rounds on the recheck: each issue is fixed, still_there, new, not_confirmed or not_rechecked; the baseline should still pass.
+4. compare_rounds on the recheck: each issue is fixed, still_there, new, not_confirmed or not_rechecked, with run counts and a note. Personas run on a model, so 'fixed' needs enough clean runs to rule out luck; when the note says more runs are needed, recheck again with more repeats. The baseline should still pass.
 
 Read tools never spend. A bot on localhost needs Humbug's local runner; the hosted service can't reach it.`
 
@@ -334,6 +334,7 @@ func (t *mcpTools) compare(ctx context.Context, _ *mcp.CallToolRequest, in compa
 type recheckInput struct {
 	RoundID    string   `json:"round_id" jsonschema:"the done round to recheck"`
 	PersonaIDs []string `json:"persona_ids,omitempty" jsonschema:"optional: the personas to rerun; default the ones with open issues in that round"`
+	Repeats    int32    `json:"repeats,omitempty" jsonschema:"optional: runs per persona, 1 to 10; default the round's. More runs make a fix easier to confirm (compare_rounds says how many are needed)"`
 }
 
 func (t *mcpTools) recheck(ctx context.Context, _ *mcp.CallToolRequest, in recheckInput) (*mcp.CallToolResult, any, error) {
@@ -341,9 +342,12 @@ func (t *mcpTools) recheck(ctx context.Context, _ *mcp.CallToolRequest, in reche
 	if err != nil {
 		return nil, nil, err
 	}
-	var body any
+	body := map[string]any{}
 	if len(in.PersonaIDs) > 0 {
-		body = map[string]any{"persona_ids": in.PersonaIDs}
+		body["persona_ids"] = in.PersonaIDs
+	}
+	if in.Repeats != 0 {
+		body["repeats"] = in.Repeats
 	}
 	var round roundJSON
 	if err := t.call(ctx, "POST", t.base+"/rounds/"+id+"/recheck", body, &round); err != nil {

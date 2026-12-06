@@ -398,6 +398,13 @@ func (s *server) planRecheck(r *http.Request, project store.Project, p auth.Prin
 		fields["label"] = fmt.Sprintf("at most %d characters", maxRoundLabel)
 	}
 	plan.repeats, plan.maxTurns = src.Round.Repeats, src.Round.MaxTurns
+	// More repeats make a fix easier to confirm (hb-103).
+	if req.Repeats != nil {
+		plan.repeats = *req.Repeats
+		if plan.repeats < 1 || plan.repeats > 10 {
+			fields["repeats"] = "between 1 and 10"
+		}
+	}
 	var srcCaller, srcValidator callerJSON
 	_ = json.Unmarshal(src.Round.Caller, &srcCaller)
 	_ = json.Unmarshal(src.Round.Validator, &srcValidator)

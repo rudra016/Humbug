@@ -332,46 +332,6 @@ func (q *Queries) ListCompareIssues(ctx context.Context, arg ListCompareIssuesPa
 	return items, nil
 }
 
-const listFixedByRecheck = `-- name: ListFixedByRecheck :many
-SELECT i.id FROM issues i
-WHERE i.status = 'open' AND i.cause <> 'test_artifact'
-  AND EXISTS (SELECT 1 FROM issue_evidence e
-      JOIN round_personas rp ON rp.round_id = $1::uuid AND rp.persona_id = e.persona_id AND NOT rp.baseline
-      WHERE e.issue_id = i.id AND e.round_id = $2::uuid)
-  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = $1::uuid)
-  AND NOT EXISTS (SELECT 1 FROM runs ru
-      JOIN issue_evidence e ON e.issue_id = i.id AND e.round_id = $2::uuid AND e.persona_id = ru.persona_id
-      WHERE ru.round_id = $1::uuid AND ru.status <> 'done')
-`
-
-type ListFixedByRecheckParams struct {
-	RoundID       pgtype.UUID `json:"round_id"`
-	SourceRoundID pgtype.UUID `json:"source_round_id"`
-}
-
-// Open issues of the source round a recheck shows are gone: a rechecked
-// (not baseline) persona had evidence for it in the source round, the recheck
-// holds no evidence for it, and every recheck run of those personas finished.
-func (q *Queries) ListFixedByRecheck(ctx context.Context, arg ListFixedByRecheckParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listFixedByRecheck, arg.RoundID, arg.SourceRoundID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []pgtype.UUID{}
-	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listIssueEvidence = `-- name: ListIssueEvidence :many
 SELECT e.id, e.round_id, e.run_id, e.turn, e.quote, e.note, e.validator,
     ro.label AS round_label, ru.repeat_index,
@@ -749,6 +709,85 @@ UPDATE rounds SET triaged_at = now(), triage_error = NULL WHERE id = $1
 func (q *Queries) MarkRoundTriaged(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markRoundTriaged, id)
 	return err
+}
+
+const recheckIssueStats = `-- name: RecheckIssueStats :many
+WITH rechecked AS (
+    SELECT rp.persona_id FROM round_personas rp WHERE rp.round_id = $2::uuid AND NOT rp.baseline
+), shown AS (
+    SELECT DISTINCT e.issue_id, e.persona_id FROM issue_evidence e
+    JOIN rechecked r ON r.persona_id = e.persona_id
+    WHERE e.round_id = $1::uuid
+)
+SELECT i.id, i.status, i.cause,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = $1::uuid AND ru.status = 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS before_runs,
+    (SELECT count(DISTINCT coalesce(e.run_id, e.persona_id)) FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = $1::uuid
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS before_hits,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = $2::uuid AND ru.status = 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_runs,
+    (SELECT count(*) FROM runs ru WHERE ru.round_id = $2::uuid AND ru.status <> 'done'
+        AND ru.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_unfinished,
+    (SELECT count(DISTINCT coalesce(e.run_id, e.persona_id)) FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = $2::uuid
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id))::int AS after_hits,
+    EXISTS (SELECT 1 FROM issue_evidence e WHERE e.round_id = $2::uuid AND e.issue_id <> i.id
+        AND e.persona_id IN (SELECT s.persona_id FROM shown s WHERE s.issue_id = i.id)) AS other_evidence
+FROM issues i
+WHERE i.id IN (SELECT s.issue_id FROM shown s)
+`
+
+type RecheckIssueStatsParams struct {
+	SourceRoundID pgtype.UUID `json:"source_round_id"`
+	RoundID       pgtype.UUID `json:"round_id"`
+}
+
+type RecheckIssueStatsRow struct {
+	ID              pgtype.UUID `json:"id"`
+	Status          string      `json:"status"`
+	Cause           string      `json:"cause"`
+	BeforeRuns      int32       `json:"before_runs"`
+	BeforeHits      int32       `json:"before_hits"`
+	AfterRuns       int32       `json:"after_runs"`
+	AfterUnfinished int32       `json:"after_unfinished"`
+	AfterHits       int32       `json:"after_hits"`
+	OtherEvidence   bool        `json:"other_evidence"`
+}
+
+// For a recheck (round_id) of source_round_id: every issue the source round
+// holds evidence for on a rechecked (not baseline) persona, with run counts
+// over those personas. Hits count distinct runs (a persona-level finding
+// counts once). other_evidence: those personas have evidence for any issue in
+// the recheck, which may be this one under another name.
+func (q *Queries) RecheckIssueStats(ctx context.Context, arg RecheckIssueStatsParams) ([]RecheckIssueStatsRow, error) {
+	rows, err := q.db.Query(ctx, recheckIssueStats, arg.SourceRoundID, arg.RoundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RecheckIssueStatsRow{}
+	for rows.Next() {
+		var i RecheckIssueStatsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Status,
+			&i.Cause,
+			&i.BeforeRuns,
+			&i.BeforeHits,
+			&i.AfterRuns,
+			&i.AfterUnfinished,
+			&i.AfterHits,
+			&i.OtherEvidence,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const reopenIssue = `-- name: ReopenIssue :execrows
