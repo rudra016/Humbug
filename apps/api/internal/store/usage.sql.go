@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const getWorkspacePlan = `-- name: GetWorkspacePlan :one
@@ -21,18 +23,19 @@ func (q *Queries) GetWorkspacePlan(ctx context.Context, id string) (string, erro
 }
 
 const insertLLMUsage = `-- name: InsertLLMUsage :exec
-INSERT INTO llm_usage (workspace_id, provider, model, role, key_source, input_tokens, output_tokens)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO llm_usage (workspace_id, provider, model, role, key_source, input_tokens, output_tokens, round_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertLLMUsageParams struct {
-	WorkspaceID  string `json:"workspace_id"`
-	Provider     string `json:"provider"`
-	Model        string `json:"model"`
-	Role         string `json:"role"`
-	KeySource    string `json:"key_source"`
-	InputTokens  int32  `json:"input_tokens"`
-	OutputTokens int32  `json:"output_tokens"`
+	WorkspaceID  string      `json:"workspace_id"`
+	Provider     string      `json:"provider"`
+	Model        string      `json:"model"`
+	Role         string      `json:"role"`
+	KeySource    string      `json:"key_source"`
+	InputTokens  int32       `json:"input_tokens"`
+	OutputTokens int32       `json:"output_tokens"`
+	RoundID      pgtype.UUID `json:"round_id"`
 }
 
 func (q *Queries) InsertLLMUsage(ctx context.Context, arg InsertLLMUsageParams) error {
@@ -44,6 +47,7 @@ func (q *Queries) InsertLLMUsage(ctx context.Context, arg InsertLLMUsageParams) 
 		arg.KeySource,
 		arg.InputTokens,
 		arg.OutputTokens,
+		arg.RoundID,
 	)
 	return err
 }

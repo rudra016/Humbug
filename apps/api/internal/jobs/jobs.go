@@ -69,6 +69,7 @@ func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs])
 	if started == 0 {
 		return nil // cancelled before it started
 	}
+	ctx = keys.WithRound(ctx, info.RoundID)
 	// Writes below must land even if the job's context is cancelled (worker
 	// shutting down), or the run would stay "running" forever.
 	bg := context.WithoutCancel(ctx)

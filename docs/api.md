@@ -4,7 +4,7 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 
 ## Basics
 
-- Base URL `NEXT_PUBLIC_API_URL` (local `http://localhost:8080`). Every `/v1` route needs `Authorization: Bearer <Clerk session token>`. Server code uses `apiGet` / `apiPost` in `apps/web/src/lib/api.ts`; browser code (only for streaming) gets the token from Clerk's `getToken()`.
+- Base URL `NEXT_PUBLIC_API_URL` (local `http://localhost:8080`). Every `/v1` route needs `Authorization: Bearer <Clerk session token>`. A coding agent uses a project API token instead (`Bearer hb_...`, see API tokens), which reaches only a few routes of one project. Server code uses `apiGet` / `apiPost` in `apps/web/src/lib/api.ts`; browser code (only for streaming) gets the token from Clerk's `getToken()`.
 - Everything is scoped to the caller's **active workspace** (Clerk organization). No active workspace → `409 {"error": "no active workspace: ..."}`.
 - Roles: `owner`, `admin`, `member` can write; `viewer` gets `403` on writes. Provider keys need `owner` or `admin`.
 - Errors: `{"error": "sentence"}`, and for validation `400 {"error": "...", "fields": {"field": "problem"}}`.
@@ -119,6 +119,7 @@ Which models a workspace may use comes from the **model scheme** (`apps/api/inte
   "validator": [{"family": "anthropic", "model": "claude-opus-5-5"}, {"family": "openai", "model": "gpt-4.1"}],
   "analysis": [{"family": "openai", "model": "gpt-4.1"}]}}}
 ```
+- `prices` in the scheme (and in `MODELS_FILE`, by `"family/model"`) are list prices in USD per million tokens, `{"input": 0.4, "output": 1.6}`, used only for the agent spending cap. The defaults (2026-12-06): gpt-4.1-mini 0.40/1.60, gpt-4.1 2.00/8.00, claude-opus-5-5 4.00/20.00, gemini-3.5-flash-lite 0.30/2.50, groq gpt-oss-120b 0.15/0.60, gpt-oss-20b 0.075/0.30, qwen3.8-27b 0.80/4.00. A model without a price is costed at the dearest one listed.
 
 - `GET /v1/models` → (any role) the scheme as it applies to the workspace. `key`: the workspace can run it now. `default`: what a round or analysis uses when none is chosen (the validator default is the first one apart from the default caller).
 ```json
@@ -284,6 +285,22 @@ The fixed rule: when a recheck is triaged, an `open` issue (not `test_artifact`)
 
 How triage works: when the last persona is scored, a `triage_round` job runs with the round's validator model. It reads every persona's verdicts and findings, the transcripts of runs that failed or had a medium or high finding (three per persona at most), the bot profile, the bot's system prompt (`bot_context`) and up to 30 known issues of the project. It writes at most 8 issues. An issue it matches to a known one adds evidence there and sets `last_round_id`; a `fixed` issue that comes back is `open` again; a `dismissed` one stays dismissed. Running triage again on a round (a rescore, or the endpoint above) replaces that round's evidence and the open issues only it found. A round where every run passed with no medium or high finding is marked triaged without a model call. Prompt version `triage@1`.
 - `GET /v1/projects/{slug}/brief[?round={id}]` → `text/markdown`: the fix brief for a coding agent. Without `round`, every open issue in the project; with it, the open issues that round found. Each issue has its severity, likely cause in words, summary, the personas it hit and up to three quoted turns (`message N` counts every message from 1), then a closing request to fix the bot (not the personas) and run a recheck. Open `test_artifact` issues are counted and left out. It never includes full transcripts, the bot's headers, its command or the URL's query string. The "Copy for your agent" button and the MCP `get_fix_brief` tool use this text.
+
+## API tokens and the agent cap
+
+Project API tokens let a coding agent (Claude Code, Cursor, the MCP server) read a project's results and start rechecks (plan.md section 7a). Send `Authorization: Bearer hb_...`. A token belongs to one project; any other project is `404`, and any route outside this list is `403`:
+
+- `GET /v1/projects/{slug}`, `/analysis`, `/personas`, `/rounds`, `/rounds/{id}`, `/rounds/{id}/report`, `/rounds/{id}/events`, `/rounds/{id}/issues`, `/rounds/{id}/compare`, `/runs/{id}`, `/brief`, `/issues`, `/issues/{id}`, `/agent-cap`
+- `POST /v1/projects/{slug}/rounds/{id}/recheck`, under the cap.
+
+An invalid or revoked token is `401`. Managing tokens and the cap needs a signed-in owner or admin:
+
+- `GET /v1/projects/{slug}/tokens` → `{tokens: Token[], cap: Cap}`. `Token`: `{id, name, prefix, created_by, created_at, last_used_at}` (`prefix` is the start of the secret, to tell tokens apart). Revoked tokens aren't listed.
+- `POST /v1/projects/{slug}/tokens` `{name}` (1 to 60 characters) → `201 {token: Token, secret: "hb_..."}`. The secret is shown only here; Humbug keeps its SHA-256.
+- `DELETE /v1/projects/{slug}/tokens/{id}` → `204`: revoked at once.
+- `GET /v1/projects/{slug}/agent-cap` → `{cap: Cap}` (tokens too). `PUT` `{daily_usd: 0-1000}` → `{cap: Cap}`; `0` stops agent rechecks.
+
+`Cap`: `{daily_usd: 2, spent_today_usd: 0.43}`. The cap counts only rechecks started with a token, per project per UTC day (by when the recheck started), default $2; rounds people start never count and are never blocked. A recheck's cost is the usage recorded for its model calls at the scheme's prices; one still running counts as the larger of that and its estimate. Before a token's recheck starts, it is estimated as the rechecked round's recorded cost per finished run times the recheck's runs (personas, the baseline included, times repeats), or $0.05 a run for a round from before usage was tied to rounds. If today's spend plus the estimate would pass the cap: `429 {error: "this recheck would cost about $0.45, and agent rechecks have used $1.60 of this project's $2.00 daily cap; ...", cap: Cap & {estimate_usd}}`. Agent rechecks of one project are checked one at a time.
 
 ## Live round progress
 

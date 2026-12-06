@@ -151,6 +151,21 @@ func TestTriageWorker(t *testing.T) {
 		!strings.Contains(m.inputs[0], "Known issues in this project: none.") {
 		t.Errorf("triage input:\n%s", m.inputs[0])
 	}
+	// Every call (caller, validators, triage) is recorded against the round.
+	var roles []string
+	rows, err := e.pool.Query(ctx, `SELECT DISTINCT role FROM llm_usage WHERE round_id = $1 ORDER BY role`, e.round)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r string
+		_ = rows.Scan(&r)
+		roles = append(roles, r)
+	}
+	rows.Close()
+	if strings.Join(roles, ",") != "caller,validator" {
+		t.Errorf("usage roles for the round = %v", roles)
+	}
 	tr, err := e.q.GetRoundTriage(ctx, e.round)
 	if err != nil || !tr.TriagedAt.Valid || tr.TriageError != nil {
 		t.Fatalf("round triage = %+v, %v", tr, err)

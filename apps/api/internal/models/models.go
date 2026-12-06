@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -64,10 +65,19 @@ const (
 	SeparateMaker = "maker" // different model makers (llm.CheckSeparation)
 )
 
+// Price is a model's list price in US dollars per million tokens.
+type Price struct {
+	Input  float64 `json:"input"`
+	Output float64 `json:"output"`
+}
+
 // Scheme is the whole model policy.
 type Scheme struct {
 	Separation string          `json:"separation"`
 	Plans      map[string]Plan `json:"plans"`
+	// Prices by "family/model", for the agent spending cap. A model without
+	// one is costed at the dearest listed price.
+	Prices map[string]Price `json:"prices,omitempty"`
 	// local offers Local models (set by Load from ALLOW_PRIVATE_BOT_URLS).
 	local bool
 }
@@ -105,8 +115,37 @@ func Default(local bool) *Scheme {
 				Analysis:  []Model{openai41, openaiMini, groqJudge},
 			},
 		},
-		local: local,
+		Prices: defaultPrices(),
+		local:  local,
 	}
+}
+
+// defaultPrices are list prices (USD per million tokens) as published on
+// 2026-12-06; MODELS_FILE can replace any of them.
+func defaultPrices() map[string]Price {
+	return map[string]Price{
+		"openai/gpt-4.1-mini":          {Input: 0.40, Output: 1.60},
+		"openai/gpt-4.1":               {Input: 2.00, Output: 8.00},
+		"anthropic/claude-opus-5-5":    {Input: 4.00, Output: 20.00},
+		"gemini/gemini-3.5-flash-lite": {Input: 0.30, Output: 2.50},
+		"groq/openai/gpt-oss-120b":     {Input: 0.15, Output: 0.60},
+		"groq/openai/gpt-oss-20b":      {Input: 0.075, Output: 0.30},
+		"groq/qwen/qwen3.8-27b":        {Input: 0.80, Output: 4.00},
+	}
+}
+
+// CostMicroUSD is what in input and out output tokens of family/model cost,
+// in millionths of a dollar, rounded up. An unpriced model gets the dearest
+// listed price, so a cap errs on the safe side.
+func (s *Scheme) CostMicroUSD(family, model string, in, out int64) int64 {
+	p, ok := s.Prices[family+"/"+model]
+	if !ok {
+		for _, q := range s.Prices {
+			p.Input, p.Output = max(p.Input, q.Input), max(p.Output, q.Output)
+		}
+	}
+	// $ per million tokens is micro-dollars per token.
+	return int64(math.Ceil(float64(in)*p.Input + float64(out)*p.Output))
 }
 
 // Load reads the scheme from path, or returns Default when path is empty.
@@ -132,6 +171,12 @@ func Load(path string, local bool) (*Scheme, error) {
 	}
 	for name, p := range file.Plans {
 		s.Plans[name] = p
+	}
+	for name, p := range file.Prices {
+		if p.Input < 0 || p.Output < 0 {
+			return nil, fmt.Errorf("models file %s: price for %s is negative", path, name)
+		}
+		s.Prices[name] = p
 	}
 	if err := s.validate(); err != nil {
 		return nil, fmt.Errorf("models file %s: %w", path, err)

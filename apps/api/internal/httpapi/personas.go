@@ -99,6 +99,10 @@ func (s *server) loadProject(w http.ResponseWriter, r *http.Request, write bool)
 		writeError(w, http.StatusInternalServerError, "could not load project")
 		return project, p, false
 	}
+	if p.IsToken() && project.ID.String() != p.TokenProjectID {
+		writeError(w, http.StatusNotFound, "project not found")
+		return project, p, false
+	}
 	return project, p, true
 }
 

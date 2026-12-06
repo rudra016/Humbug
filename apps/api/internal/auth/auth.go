@@ -8,7 +8,11 @@ package auth
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -17,16 +21,25 @@ import (
 	clerkhttp "github.com/clerk/clerk-sdk-go/v2/http"
 	"github.com/clerk/clerk-sdk-go/v2/organization"
 	"github.com/clerk/clerk-sdk-go/v2/user"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
-// Principal is the signed-in person and their active workspace, if any.
+// Principal is the signed-in person and their active workspace, if any, or
+// a project API token (Role "agent").
 type Principal struct {
 	UserID      string
 	WorkspaceID string // Clerk org id; empty when no organization is active
-	Role        string // owner | admin | member | viewer; empty without a workspace
+	Role        string // owner | admin | member | viewer | agent; empty without a workspace
+	// For a project API token: the token and the one project it may use.
+	// UserID is then the person who created the token (may be empty).
+	TokenID        string
+	TokenProjectID string
 }
+
+// IsToken reports whether the caller is a project API token.
+func (p Principal) IsToken() bool { return p.TokenID != "" }
 
 type ctxKey struct{}
 
@@ -68,7 +81,19 @@ func New(secretKey string, origins []string, q *store.Queries) *Authenticator {
 
 // Require verifies the Bearer session token, syncs the identity and puts the
 // Principal on the context. Requests without a valid token get 401.
+// A Bearer token starting with TokenPrefix is a project API token instead.
 func (a *Authenticator) Require(next http.Handler) http.Handler {
+	session := a.requireSession(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && strings.HasPrefix(tok, TokenPrefix) {
+			a.serveToken(w, r, strings.TrimSpace(tok), next)
+			return
+		}
+		session.ServeHTTP(w, r)
+	})
+}
+
+func (a *Authenticator) requireSession(next http.Handler) http.Handler {
 	if !a.enabled {
 		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			writeErr(w, http.StatusServiceUnavailable, "auth is not configured: set CLERK_SECRET_KEY")
@@ -184,4 +209,45 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+// TokenPrefix starts every project API token.
+const TokenPrefix = "hb_"
+
+// NewToken makes a project API token: the secret (shown once), a short
+// prefix to tell tokens apart, and the hash that is stored.
+func NewToken() (secret, prefix string, hash []byte, err error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", "", nil, err
+	}
+	secret = TokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	return secret, secret[:len(TokenPrefix)+6], HashToken(secret), nil
+}
+
+// HashToken is how a token is stored and looked up. Tokens are 256 random
+// bits, so a plain SHA-256 is enough.
+func HashToken(secret string) []byte {
+	h := sha256.Sum256([]byte(secret))
+	return h[:]
+}
+
+func (a *Authenticator) serveToken(w http.ResponseWriter, r *http.Request, secret string, next http.Handler) {
+	row, err := a.q.GetTokenPrincipal(r.Context(), HashToken(secret))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusUnauthorized, "invalid or revoked API token")
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "could not check the API token")
+		return
+	}
+	if err := a.q.TouchProjectToken(r.Context(), row.ID); err != nil {
+		slog.WarnContext(r.Context(), "token last used not updated", "err", err)
+	}
+	p := Principal{WorkspaceID: row.WorkspaceID, Role: "agent", TokenID: row.ID.String(), TokenProjectID: row.ProjectID.String()}
+	if row.CreatedBy != nil {
+		p.UserID = *row.CreatedBy
+	}
+	next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
 }

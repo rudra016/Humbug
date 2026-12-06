@@ -16,6 +16,7 @@ import (
 	"github.com/riverqueue/river/rivertype"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/analyze"
 	"github.com/rudra016/humbug/packages/core/converse"
@@ -139,6 +140,7 @@ func (w *ScoreWorker) Work(ctx context.Context, job *river.Job[ScoreArgs]) error
 	if in.ScoreGen != job.Args.Gen || in.ScoredAt.Valid {
 		return nil // reset by a retry, or already scored
 	}
+	ctx = keys.WithRound(ctx, roundID)
 	runs, err := q.ListDoneRunsForPersona(ctx, store.ListDoneRunsForPersonaParams{RoundID: roundID, PersonaID: personaID})
 	if err != nil {
 		return err

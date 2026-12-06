@@ -67,6 +67,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
 // v1Routes registers the authenticated API. Handlers read the caller from
 // auth.FromContext, so tests can mount these behind a fake principal.
 func (s *server) v1Routes(r chi.Router) {
+	r.Use(agentGate)
 	r.Get("/me", s.me)
 	r.Get("/provider-keys", s.listProviderKeys)
 	r.Get("/usage", s.getUsage)
@@ -108,6 +109,11 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Get("/{slug}/issues/{issue}", s.getIssue)
 		r.Post("/{slug}/issues/{issue}/dismiss", s.dismissIssue)
 		r.Post("/{slug}/issues/{issue}/reopen", s.reopenIssue)
+		r.Get("/{slug}/tokens", s.listTokens)
+		r.Post("/{slug}/tokens", s.createToken)
+		r.Delete("/{slug}/tokens/{token}", s.revokeToken)
+		r.Get("/{slug}/agent-cap", s.getAgentCap)
+		r.Put("/{slug}/agent-cap", s.setAgentCap)
 	})
 }
 

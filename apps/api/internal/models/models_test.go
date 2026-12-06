@@ -95,3 +95,18 @@ func TestLoad(t *testing.T) {
 		t.Errorf("no file: %v %v", s, err)
 	}
 }
+
+func TestCostMicroUSD(t *testing.T) {
+	s := Default(false)
+	// 1M in and 0.5M out of gpt-4.1-mini: $0.40 + $0.80.
+	if got := s.CostMicroUSD("openai", "gpt-4.1-mini", 1_000_000, 500_000); got != 1_200_000 {
+		t.Errorf("mini = %d", got)
+	}
+	// Unpriced: the dearest listed price (Opus).
+	if got := s.CostMicroUSD("gemini", "gemini-3.8-flash", 1000, 1000); got != 24_000 {
+		t.Errorf("unpriced = %d", got)
+	}
+	if got := s.CostMicroUSD("openai", "gpt-4.1", 1, 0); got != 2 {
+		t.Errorf("rounding = %d", got)
+	}
+}

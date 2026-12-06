@@ -15,6 +15,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/converse"
 	"github.com/rudra016/humbug/packages/core/llm"
@@ -81,6 +82,7 @@ func (w *TriageWorker) Work(ctx context.Context, job *river.Job[TriageArgs]) err
 	if round.Status != "done" {
 		return nil // rescored since: the next finish queues triage again
 	}
+	ctx = keys.WithRound(ctx, roundID)
 
 	in, refs, err := triageInput(ctx, q, roundID, round)
 	if err != nil {

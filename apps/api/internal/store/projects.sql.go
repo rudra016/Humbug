@@ -15,7 +15,7 @@ const createProject = `-- name: CreateProject :one
 INSERT INTO projects (workspace_id, name, slug, bot_config, bot_context, created_by)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (workspace_id, slug) DO NOTHING
-RETURNING id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at
+RETURNING id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at, agent_daily_cap_microusd
 `
 
 type CreateProjectParams struct {
@@ -50,6 +50,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgentDailyCapMicrousd,
 	)
 	return i, err
 }
@@ -70,7 +71,7 @@ func (q *Queries) DeleteProject(ctx context.Context, id pgtype.UUID) (int64, err
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at FROM projects WHERE id = $1
+SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at, agent_daily_cap_microusd FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id pgtype.UUID) (Project, error) {
@@ -87,12 +88,13 @@ func (q *Queries) GetProject(ctx context.Context, id pgtype.UUID) (Project, erro
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgentDailyCapMicrousd,
 	)
 	return i, err
 }
 
 const getProjectBySlug = `-- name: GetProjectBySlug :one
-SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at FROM projects
+SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at, agent_daily_cap_microusd FROM projects
 WHERE workspace_id = $1 AND slug = $2
 `
 
@@ -115,12 +117,13 @@ func (q *Queries) GetProjectBySlug(ctx context.Context, arg GetProjectBySlugPara
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgentDailyCapMicrousd,
 	)
 	return i, err
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at FROM projects
+SELECT id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at, agent_daily_cap_microusd FROM projects
 WHERE workspace_id = $1
 ORDER BY created_at DESC, id
 `
@@ -145,6 +148,7 @@ func (q *Queries) ListProjects(ctx context.Context, workspaceID string) ([]Proje
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AgentDailyCapMicrousd,
 		); err != nil {
 			return nil, err
 		}
@@ -163,7 +167,7 @@ UPDATE projects SET
     bot_context = CASE WHEN $3::bool THEN nullif($4::text, '') ELSE bot_context END,
     updated_at  = now()
 WHERE id = $5
-RETURNING id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at
+RETURNING id, workspace_id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at, agent_daily_cap_microusd
 `
 
 type UpdateProjectParams struct {
@@ -196,6 +200,7 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgentDailyCapMicrousd,
 	)
 	return i, err
 }

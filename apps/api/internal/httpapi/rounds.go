@@ -191,8 +191,10 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 }
 
 // recheckRound is POST /rounds/{id}/recheck: createRound with recheck_of.
+// API tokens may call it, under the project's agent cap.
 func (s *server) recheckRound(w http.ResponseWriter, r *http.Request) {
-	project, p, ok := s.loadProject(w, r, true)
+	caller, _ := auth.FromContext(r.Context())
+	project, p, ok := s.loadProject(w, r, !caller.IsToken())
 	if !ok {
 		return
 	}
@@ -229,6 +231,14 @@ func (s *server) startRound(w http.ResponseWriter, r *http.Request, project stor
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": fields})
 		return
 	}
+	var tokenID pgtype.UUID
+	if p.IsToken() {
+		_ = tokenID.Scan(p.TokenID)
+	}
+	var createdBy *string
+	if p.UserID != "" {
+		createdBy = &p.UserID
+	}
 
 	errNoPersonas := errors.New("no enabled personas")
 	errUnknownPersonas := errors.New("unknown personas")
@@ -241,6 +251,13 @@ func (s *server) startRound(w http.ResponseWriter, r *http.Request, project stor
 			}
 			plan.label = fmt.Sprintf("Round %d", n+1)
 		}
+		var estimate int64
+		if tokenID.Valid {
+			var err error
+			if estimate, err = s.checkAgentCap(r.Context(), q, project.ID, plan); err != nil {
+				return err
+			}
+		}
 		callerRaw, _ := json.Marshal(plan.caller)
 		validatorRaw := []byte("{}")
 		if plan.validator.Family != "" {
@@ -248,10 +265,15 @@ func (s *server) startRound(w http.ResponseWriter, r *http.Request, project stor
 		}
 		round, err := q.CreateRound(r.Context(), store.CreateRoundParams{
 			ProjectID: project.ID, Label: plan.label, Repeats: plan.repeats, MaxTurns: plan.maxTurns,
-			Caller: callerRaw, Validator: validatorRaw, CreatedBy: &p.UserID, RecheckOf: plan.recheckOf,
+			Caller: callerRaw, Validator: validatorRaw, CreatedBy: createdBy, RecheckOf: plan.recheckOf,
 		})
 		if err != nil {
 			return err
+		}
+		if tokenID.Valid {
+			if err := q.SetRoundStartedByToken(r.Context(), store.SetRoundStartedByTokenParams{ID: round.ID, StartedByToken: tokenID, AgentEstimateMicrousd: &estimate}); err != nil {
+				return err
+			}
 		}
 		var pinned []pgtype.UUID
 		switch {
@@ -291,7 +313,10 @@ func (s *server) startRound(w http.ResponseWriter, r *http.Request, project stor
 		out = roundFromGet(row)
 		return err
 	})
+	var overCap *agentCapError
 	switch {
+	case errors.As(err, &overCap):
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"error": overCap.Error(), "cap": overCap.spend})
 	case errors.Is(err, errNoPersonas):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": map[string]string{"personas": "enable at least one persona"}})
 	case errors.Is(err, errUnknownPersonas):

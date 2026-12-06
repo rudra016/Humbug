@@ -65,6 +65,7 @@ type LlmUsage struct {
 	InputTokens  int32              `json:"input_tokens"`
 	OutputTokens int32              `json:"output_tokens"`
 	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	RoundID      pgtype.UUID        `json:"round_id"`
 }
 
 type Persona struct {
@@ -92,16 +93,17 @@ type PersonaVersion struct {
 }
 
 type Project struct {
-	ID          pgtype.UUID        `json:"id"`
-	WorkspaceID string             `json:"workspace_id"`
-	Name        string             `json:"name"`
-	Slug        string             `json:"slug"`
-	BotConfig   []byte             `json:"bot_config"`
-	BotContext  *string            `json:"bot_context"`
-	BotProfile  []byte             `json:"bot_profile"`
-	CreatedBy   *string            `json:"created_by"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	ID                    pgtype.UUID        `json:"id"`
+	WorkspaceID           string             `json:"workspace_id"`
+	Name                  string             `json:"name"`
+	Slug                  string             `json:"slug"`
+	BotConfig             []byte             `json:"bot_config"`
+	BotContext            *string            `json:"bot_context"`
+	BotProfile            []byte             `json:"bot_profile"`
+	CreatedBy             *string            `json:"created_by"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt             pgtype.Timestamptz `json:"updated_at"`
+	AgentDailyCapMicrousd int64              `json:"agent_daily_cap_microusd"`
 }
 
 type ProjectAnalysis struct {
@@ -122,6 +124,18 @@ type ProjectAnalysis struct {
 	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
 }
 
+type ProjectToken struct {
+	ID         pgtype.UUID        `json:"id"`
+	ProjectID  pgtype.UUID        `json:"project_id"`
+	Name       string             `json:"name"`
+	Prefix     string             `json:"prefix"`
+	TokenHash  []byte             `json:"token_hash"`
+	CreatedBy  *string            `json:"created_by"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type ProviderKey struct {
 	ID          pgtype.UUID        `json:"id"`
 	WorkspaceID string             `json:"workspace_id"`
@@ -134,25 +148,27 @@ type ProviderKey struct {
 }
 
 type Round struct {
-	ID              pgtype.UUID        `json:"id"`
-	ProjectID       pgtype.UUID        `json:"project_id"`
-	Label           string             `json:"label"`
-	Status          string             `json:"status"`
-	BaselineRoundID pgtype.UUID        `json:"baseline_round_id"`
-	BotSnapshot     []byte             `json:"bot_snapshot"`
-	Repeats         int32              `json:"repeats"`
-	Runner          string             `json:"runner"`
-	BudgetCents     *int32             `json:"budget_cents"`
-	CreatedBy       *string            `json:"created_by"`
-	CreatedAt       pgtype.Timestamptz `json:"created_at"`
-	StartedAt       pgtype.Timestamptz `json:"started_at"`
-	FinishedAt      pgtype.Timestamptz `json:"finished_at"`
-	Caller          []byte             `json:"caller"`
-	MaxTurns        int32              `json:"max_turns"`
-	Validator       []byte             `json:"validator"`
-	TriagedAt       pgtype.Timestamptz `json:"triaged_at"`
-	TriageError     *string            `json:"triage_error"`
-	RecheckOf       pgtype.UUID        `json:"recheck_of"`
+	ID                    pgtype.UUID        `json:"id"`
+	ProjectID             pgtype.UUID        `json:"project_id"`
+	Label                 string             `json:"label"`
+	Status                string             `json:"status"`
+	BaselineRoundID       pgtype.UUID        `json:"baseline_round_id"`
+	BotSnapshot           []byte             `json:"bot_snapshot"`
+	Repeats               int32              `json:"repeats"`
+	Runner                string             `json:"runner"`
+	BudgetCents           *int32             `json:"budget_cents"`
+	CreatedBy             *string            `json:"created_by"`
+	CreatedAt             pgtype.Timestamptz `json:"created_at"`
+	StartedAt             pgtype.Timestamptz `json:"started_at"`
+	FinishedAt            pgtype.Timestamptz `json:"finished_at"`
+	Caller                []byte             `json:"caller"`
+	MaxTurns              int32              `json:"max_turns"`
+	Validator             []byte             `json:"validator"`
+	TriagedAt             pgtype.Timestamptz `json:"triaged_at"`
+	TriageError           *string            `json:"triage_error"`
+	RecheckOf             pgtype.UUID        `json:"recheck_of"`
+	StartedByToken        pgtype.UUID        `json:"started_by_token"`
+	AgentEstimateMicrousd *int64             `json:"agent_estimate_microusd"`
 }
 
 type RoundPersona struct {

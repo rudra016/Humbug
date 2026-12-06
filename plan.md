@@ -210,6 +210,8 @@ Phases:
 2. **Recheck and before/after.** Rounds limited to chosen personas, `recheck_of` a round, baseline pick; comparison per issue (fixed, still there, new) and per persona; an issue becomes fixed only when the recheck shows no evidence for it and the baseline still passes.
 3. **MCP for coding agents.** Project API tokens (hashed); a remote MCP endpoint on the Go API with `list_rounds`, `get_fix_brief`, `get_issue`, `get_transcript`, `recheck` (capped), `get_round_status`, `compare_rounds`; a per-project spending cap. Bots on the developer's machine still need the local runner (week 7).
 
+Agent tokens and cap (owner, 2026-12-06): project API tokens may **read and start rechecks**, nothing else. The cap counts **only rechecks started with a token** (rounds started in the app are never blocked), in **dollars per project per day (UTC), default $2**. Before a token starts a recheck, its cost is **estimated from the rechecked round's actual cost per run** times the recheck's runs, and it is refused if today's agent spend plus the estimate would pass the cap. Costs come from a price table per model in the model scheme (overridable in `MODELS_FILE`); a model without a price is costed at the dearest listed price.
+
 Proof for the whole loop: on support-bot, a round produces a brief, Claude Code fixes the demo bot, a recheck shows the issues fixed and the baseline still passing.
 
 ## 8. Features

@@ -9,8 +9,8 @@ WHERE workspace_id = $1 AND key_source = 'platform'
   AND created_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC';
 
 -- name: InsertLLMUsage :exec
-INSERT INTO llm_usage (workspace_id, provider, model, role, key_source, input_tokens, output_tokens)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO llm_usage (workspace_id, provider, model, role, key_source, input_tokens, output_tokens, round_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: UsageThisMonth :many
 SELECT provider, key_source,

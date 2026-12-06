@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/secrets"
@@ -120,6 +121,19 @@ func capError(provider string, al Allowance) error {
 		ErrCapReached, al.Plan, al.Used, al.Cap, provider)
 }
 
+type roundKey struct{}
+
+// WithRound marks ctx as work for a round: the calls metered under it are
+// recorded against that round, so its cost can be counted.
+func WithRound(ctx context.Context, roundID pgtype.UUID) context.Context {
+	return context.WithValue(ctx, roundKey{}, roundID)
+}
+
+func roundOf(ctx context.Context) pgtype.UUID {
+	id, _ := ctx.Value(roundKey{}).(pgtype.UUID)
+	return id
+}
+
 // Meter records every call m makes, and stops calls on a platform key once
 // the workspace's allowance is used. A call that starts under the cap may
 // end a little over it.
@@ -152,7 +166,7 @@ func (m *metered) Complete(ctx context.Context, msgs []llm.Message, opts llm.Opt
 	}
 	if rerr := m.q.InsertLLMUsage(context.WithoutCancel(ctx), store.InsertLLMUsageParams{
 		WorkspaceID: m.ws, Provider: m.key.Provider, Model: m.Model.Name(), Role: m.role, KeySource: string(m.key.Source),
-		InputTokens: int32(resp.Usage.InputTokens), OutputTokens: int32(resp.Usage.OutputTokens),
+		InputTokens: int32(resp.Usage.InputTokens), OutputTokens: int32(resp.Usage.OutputTokens), RoundID: roundOf(ctx),
 	}); rerr != nil {
 		return nil, fmt.Errorf("could not record usage: %w", rerr)
 	}
