@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   useActionState,
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/api-types";
 import type { Round } from "@/lib/round-types";
 import { createRound, type CreateRoundState } from "./actions";
+import { useShell } from "./project-shell";
 
 const PROVIDER_LABEL: Record<string, string> = {
   anthropic: "Anthropic",
@@ -42,6 +44,10 @@ export function RoundsSection({
   modelsError?: string;
   loadError?: string;
 }) {
+  const { progress } = useShell();
+  // A round needs someone to talk to the bot.
+  const ready = progress.personas > 0;
+
   return (
     <section>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -51,7 +57,7 @@ export function RoundsSection({
             Run every enabled persona against the bot. Open a round to watch progress live.
           </p>
         </div>
-        {canWrite ? (
+        {canWrite && ready ? (
           <NewRoundButton slug={slug} models={models} modelsError={modelsError} />
         ) : null}
       </div>
@@ -62,11 +68,13 @@ export function RoundsSection({
         </p>
       ) : null}
 
-      {canWrite ? null : (
-        <p className="mt-4 text-sm text-ink-3">Ask a workspace member to start a round.</p>
-      )}
+      {!ready ? <NeedsSetup /> : null}
 
-      {!loadError && initial.length === 0 ? (
+      {ready && !canWrite ? (
+        <p className="mt-4 text-sm text-ink-3">Ask a workspace member to start a round.</p>
+      ) : null}
+
+      {ready && !loadError && initial.length === 0 ? (
         <p className="mt-6 text-sm text-ink-3">No rounds yet.</p>
       ) : null}
 
@@ -118,6 +126,38 @@ export function RoundsSection({
   );
 }
 
+/** Rounds before personas exist: say why, and point at the step that makes them. */
+function NeedsSetup() {
+  const { progress, select } = useShell();
+  const analyzed = progress.analysis === "done";
+  const [text, to, label] = progress.generating
+    ? ([
+        "Personas are being written from the bot analysis. Rounds can start once they’re ready.",
+        "analysis",
+        "Go to Bot analysis",
+      ] as const)
+    : analyzed
+      ? (["Rounds need at least one persona to talk to the bot.", "personas", "Go to Personas"] as const)
+      : ([
+          "Rounds need personas, and personas come from the bot analysis.",
+          "analysis",
+          "Go to Bot analysis",
+        ] as const);
+
+  return (
+    <div className="mt-5 rounded-card border border-dashed border-line px-5 py-6">
+      <p className="text-sm text-ink-2">{text}</p>
+      <button
+        type="button"
+        onClick={() => select(to)}
+        className="mt-4 rounded-control border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-hairline hover:bg-paper-sunk"
+      >
+        {label}
+      </button>
+    </div>
+  );
+}
+
 function NewRoundButton({
   slug,
   models,
@@ -127,8 +167,16 @@ function NewRoundButton({
   models: ModelsResponse | null;
   modelsError?: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const { intent, clearIntent } = useShell();
+  // Arriving from "Next: start a round" opens the form straight away.
+  const open = opened || intent === "new-round";
+
+  const close = useCallback(() => {
+    setOpened(false);
+    clearIntent();
+  }, [clearIntent]);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -140,16 +188,15 @@ function NewRoundButton({
   useEffect(() => {
     const el = dialogRef.current;
     if (!el) return;
-    const onClose = () => setOpen(false);
-    el.addEventListener("close", onClose);
-    return () => el.removeEventListener("close", onClose);
-  }, []);
+    el.addEventListener("close", close);
+    return () => el.removeEventListener("close", close);
+  }, [close]);
 
   return (
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => setOpened(true)}
         className="inline-flex shrink-0 items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover"
       >
         <Plus className="size-4" aria-hidden />
@@ -160,7 +207,7 @@ function NewRoundButton({
         aria-labelledby="new-round-title"
         className="fixed left-1/2 top-1/2 m-0 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
         onClick={(e) => {
-          if (e.target === dialogRef.current) setOpen(false);
+          if (e.target === dialogRef.current) close();
         }}
       >
         {/* Mounted only while open, so each opening starts from a clean form. */}
@@ -169,7 +216,7 @@ function NewRoundButton({
             slug={slug}
             models={models}
             modelsError={modelsError}
-            onCancel={() => setOpen(false)}
+            onCancel={close}
           />
         ) : null}
       </dialog>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { PlugZap } from "lucide-react";
 import { checkConnection, type CheckConnectionState } from "./actions";
 import type { CheckStep } from "@/lib/api-types";
@@ -11,12 +11,22 @@ export function TestConnection({
   slug,
   canWrite,
   compact = false,
+  onResult,
 }: {
   slug: string;
   canWrite: boolean;
   compact?: boolean;
+  /** Called once per finished test with whether the bot answered properly. */
+  onResult?: (ok: boolean) => void;
 }) {
   const [state, action, pending] = useActionState(checkConnection, initial);
+  const onResultRef = useRef(onResult);
+  useEffect(() => {
+    onResultRef.current = onResult;
+  });
+  useEffect(() => {
+    if (state.result) onResultRef.current?.(state.result.ok);
+  }, [state.result]);
 
   if (!canWrite) return null;
 

@@ -76,6 +76,7 @@ Taste references: openside.pro, lunel.dev, autosend.com. They were used for rest
 9. **Light mode first.** Dark mode later.
 10. **App vs marketing.** The app is dense and calm (tables, faces at 40 and 72 px). Marketing uses 156 px faces and more space.
     - Landing layout (decided 2026-12-05, hb-74): left-aligned on one edge. The hero is split, headline left and the chat replay right, so the whole replay shows on load. Only the closing call to sign up is centred. A centred version was built and compared, then dropped.
+    - Project page (decided 2026-12-06, hb-80, hb-84): one section at a time, picked from a sidebar listed in setup order: Bot, Bot analysis, Personas, Rounds. Each item carries a quiet hint (orange when a step needs doing). A new project opens on Bot; analysis running or failed opens Bot analysis; analysis done without personas opens Personas; once personas exist it opens on Rounds, and `?section=` overrides. A finished step ends with one Next action; nothing runs without a click. Rounds points back to setup until personas exist.
 11. **App patterns (decided 2026-12-05, reference: Openside's dashboard).** Clean without mono or dividers:
     - Page header: one display heading (for example a greeting or the project name) and one muted line under it. Nothing above it.
     - Section header: sentence-case sans title (medium weight, ink, about 15 to 16 px), an optional muted qualifier on the same line ("Recent rounds  ·  Saturday, December 5"), and a quiet text action on the right ("View all ›").

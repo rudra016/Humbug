@@ -12,17 +12,11 @@ import { isActiveAnalysis, type Analysis } from "@/lib/analysis-types";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
+import { BotSection, type BotRow } from "./bot-section";
 import { ProjectInsights } from "./project-insights";
 import { Panel, ProjectShell } from "./project-shell";
 import { RoundsSection } from "./rounds-section";
-import {
-  analysisHint,
-  isSectionId,
-  personasHint,
-  roundsHint,
-  type SectionId,
-} from "./section-hints";
-import { TestConnection } from "./test-connection";
+import { firstUnfinished, isSectionId, type Progress } from "./section-hints";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -39,7 +33,6 @@ export default function ProjectPage({ params, searchParams }: PageProps) {
 
 async function ProjectBody({ params, searchParams }: PageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const section: SectionId = isSectionId(query.section) ? query.section : "rounds";
   const [projectRes, meRes, personasRes, roundsRes, analysisRes, modelsRes] =
     await Promise.all([
       apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
@@ -90,15 +83,25 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     ? undefined
     : modelsRes.error || "Couldn’t load models for this plan.";
   const botTarget = cfg.type === "command" ? cfg.command : cfg.url;
-  const hints = {
-    rounds: roundsHint(rounds.length),
-    bot: botTarget ? { text: adapterLabel(cfg) } : { text: "Not set", warn: true },
-    analysis: analysisHint(analysis?.status),
-    personas: personasHint(
-      personas.length,
-      isActiveAnalysis(analysis?.status) && personas.length === 0,
-    ),
+  const progress: Progress = {
+    target: Boolean(botTarget),
+    adapter: adapterLabel(cfg),
+    connected: false,
+    analysis: analysis?.status ?? null,
+    personas: personas.length,
+    generating: isActiveAnalysis(analysis?.status) && personas.length === 0,
+    rounds: rounds.length,
   };
+  // A link to a section wins; otherwise open on the first unfinished step.
+  const section = isSectionId(query.section) ? query.section : firstUnfinished(progress);
+
+  const botRows: BotRow[] = [
+    { label: "Adapter", value: adapterLabel(cfg) },
+    cfg.type === "command"
+      ? { label: "Command", value: String(cfg.command || "Not set"), mono: Boolean(cfg.command) }
+      : { label: "Endpoint", value: String(cfg.url || "Not set"), mono: Boolean(cfg.url) },
+    { label: "Updated", value: formatDate(project.updated_at) },
+  ];
 
   return (
     <>
@@ -120,7 +123,19 @@ async function ProjectBody({ params, searchParams }: PageProps) {
         ) : null}
       </div>
 
-      <ProjectShell initialSection={section} initialHints={hints}>
+      <ProjectShell initialSection={section} initialProgress={progress}>
+        <Panel id="bot">
+          <BotSection slug={project.slug} canWrite={canWrite} rows={botRows} />
+        </Panel>
+
+        <ProjectInsights
+          slug={project.slug}
+          initialAnalysis={analysis}
+          initialPersonas={personas}
+          canWrite={canWrite}
+          personasLoadError={personasError}
+        />
+
         <Panel id="rounds">
           <RoundsSection
             slug={project.slug}
@@ -131,36 +146,6 @@ async function ProjectBody({ params, searchParams }: PageProps) {
             loadError={roundsError}
           />
         </Panel>
-
-        <Panel id="bot">
-          <section>
-            <h2 className="font-display text-xl font-semibold tracking-tight">Bot</h2>
-            <p className="mt-2 text-sm text-ink-2">
-              Where Humbug sends each message. Change it with Edit above.
-            </p>
-            <dl className="mt-5 max-w-2xl space-y-2.5 text-sm">
-              <Row label="Adapter" value={adapterLabel(cfg)} />
-              {cfg.type === "http" || cfg.type === "chat_completions" ? (
-                <Row label="Endpoint" value={String(cfg.url ?? "Not set")} mono />
-              ) : null}
-              {cfg.type === "command" ? (
-                <Row label="Command" value={String(cfg.command ?? "Not set")} mono />
-              ) : null}
-              <Row label="Updated" value={formatDate(project.updated_at)} />
-            </dl>
-            <div className="mt-6 max-w-2xl">
-              <TestConnection slug={project.slug} canWrite={canWrite} />
-            </div>
-          </section>
-        </Panel>
-
-        <ProjectInsights
-          slug={project.slug}
-          initialAnalysis={analysis}
-          initialPersonas={personas}
-          canWrite={canWrite}
-          personasLoadError={personasError}
-        />
       </ProjectShell>
     </>
   );
@@ -176,29 +161,6 @@ function ProjectSkeleton() {
       <ProjectsBack />
       <p className="mt-6 text-ink-2">Loading project…</p>
     </>
-  );
-}
-
-function Row({
-  label,
-  value,
-  mono,
-}: {
-  label: string;
-  value: string;
-  mono?: boolean;
-}) {
-  return (
-    <div className="grid grid-cols-[5.5rem_1fr] gap-2">
-      <dt className="text-ink-3">{label}</dt>
-      <dd
-        className={`break-all ${
-          mono ? "font-mono text-[13px] text-ink-2" : "tabular-nums text-ink-2"
-        }`}
-      >
-        {value}
-      </dd>
-    </div>
   );
 }
 

@@ -18,6 +18,7 @@ export function PersonasSection({
   loadError,
   generating,
   onPersonasChange,
+  whyByArchetype,
 }: {
   slug: string;
   initial: Persona[];
@@ -26,6 +27,8 @@ export function PersonasSection({
   /** First analysis is still writing personas. */
   generating?: boolean;
   onPersonasChange?: (personas: Persona[]) => void;
+  /** Why the bot analysis recommended each archetype. */
+  whyByArchetype?: Record<string, string>;
 }) {
   const [personas, setPersonas] = useState(initial);
   const [error, setError] = useState<string | null>(loadError ?? null);
@@ -272,6 +275,7 @@ export function PersonasSection({
           initial={personas}
           readOnly={!canWrite}
           compact
+          whyByArchetype={whyByArchetype}
           persist={
             canWrite
               ? {

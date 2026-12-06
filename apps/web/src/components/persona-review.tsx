@@ -18,6 +18,7 @@ export function PersonaReviewGrid({
   readOnly = false,
   persist,
   compact = false,
+  whyByArchetype,
 }: {
   initial: Persona[];
   readOnly?: boolean;
@@ -25,6 +26,8 @@ export function PersonaReviewGrid({
   persist?: PersonaPersist;
   /** Project page: face, name, one-line brief; detail in a drawer. */
   compact?: boolean;
+  /** Why the bot analysis recommended each archetype; shown in the drawer. */
+  whyByArchetype?: Record<string, string>;
 }) {
   const [personas, setPersonas] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -87,6 +90,7 @@ export function PersonaReviewGrid({
         <PersonaDetailDrawer
           key={`${openPersona.id}:${openPersona.current_version}`}
           persona={openPersona}
+          why={whyByArchetype?.[openPersona.archetype]}
           readOnly={readOnly}
           persist={persist}
           onClose={() => setOpenId(null)}
@@ -194,6 +198,7 @@ function PersonaCompactCard({
 
 function PersonaDetailDrawer({
   persona,
+  why,
   readOnly,
   persist,
   onClose,
@@ -202,6 +207,7 @@ function PersonaDetailDrawer({
   onError,
 }: {
   persona: Persona;
+  why?: string;
   readOnly: boolean;
   persist?: PersonaPersist;
   onClose: () => void;
@@ -295,6 +301,13 @@ function PersonaDetailDrawer({
       </div>
 
       <div className="flex-1 overflow-y-auto px-5 py-5">
+        {why ? (
+          <div className="mb-5">
+            <p className="text-[13px] font-medium text-ink">Why this persona</p>
+            <p className="mt-0.5 text-[12px] text-ink-3">From the bot analysis.</p>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{why}</p>
+          </div>
+        ) : null}
         <p className="text-[13px] font-medium text-ink">Brief</p>
         {editing && !readOnly ? (
           <textarea
