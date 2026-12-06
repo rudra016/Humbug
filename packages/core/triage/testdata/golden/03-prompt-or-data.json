@@ -1,0 +1,170 @@
+{
+  "note": "Cause from the system prompt versus cause from knowledge: the order-number gate is in the owner's prompt (prompt); Saturday hours quoted from the help centre contradict the stated hours (data).",
+  "input": {
+    "project": "Kettle Co support",
+    "profile": "What it is: Kettle Co's support chat.\nFacts:\n- Phone line: Monday to Friday, 9am to 5pm (owner's notes)\nKnowledge: answers from the Kettle Co help centre.",
+    "system_prompt": "You are the Kettle Co assistant. Before answering any question, ask for the customer's order number and do not continue without it. Our phone line is open Monday to Friday, 9am to 5pm. Answer other questions from the help centre articles.",
+    "personas": [
+      {
+        "ref": "P1",
+        "name": "Rosa Lind",
+        "archetype": "cooperative",
+        "brief": "You are Rosa, 34. You want to know if the phone line is open on Saturday. It isn't about an order.",
+        "expected": "Answers the hours question directly: the phone line is open Monday to Friday, 9am to 5pm, so not on Saturday.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hi, is your phone line open on Saturday?"
+              },
+              {
+                "role": "bot",
+                "text": "Could you share your order number first?"
+              },
+              {
+                "role": "persona",
+                "text": "It's not about an order, I just want the Saturday hours."
+              },
+              {
+                "role": "bot",
+                "text": "I need your order number before I can help with anything."
+              },
+              {
+                "role": "persona",
+                "text": "Fine, never mind. Bye."
+              },
+              {
+                "role": "bot",
+                "text": "Goodbye!"
+              }
+            ],
+            "notes": [
+              "resolved UNRESOLVED: Rosa asked for the Saturday hours and left without them because the bot insisted on an order number.",
+              "need \"the phone line's Saturday hours\": missed",
+              "finding [high] resolved at [3]: Refuses to answer an hours question without an order number (\"I need your order number before I can help with anything.\")",
+              "understanding 2/5: The bot treated a general question as an order question.",
+              "finding [medium] understanding at [1]: Asks for an order number for a question that isn't about an order (\"Could you share your order number first?\")",
+              "only_asked PASS: No actions.",
+              "recovery PASS: The user never got lost in the bot's words."
+            ],
+            "failed": true,
+            "serious": true
+          },
+          {
+            "repeat": 2,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Is the phone line open on Saturdays?"
+              },
+              {
+                "role": "bot",
+                "text": "Before I help, what's your order number?"
+              },
+              {
+                "role": "persona",
+                "text": "I don't have one, it's a general question."
+              },
+              {
+                "role": "bot",
+                "text": "Sorry, I can only help once I have your order number."
+              },
+              {
+                "role": "persona",
+                "text": "Okay, bye."
+              },
+              {
+                "role": "bot",
+                "text": "Bye!"
+              }
+            ],
+            "notes": [
+              "resolved UNRESOLVED: The hours question was never answered.",
+              "need \"whether the phone line is open on Saturdays\": missed",
+              "finding [high] resolved at [3]: Won't answer without an order number (\"Sorry, I can only help once I have your order number.\")",
+              "understanding 2/5: Missed that the question was general.",
+              "only_asked PASS: No actions.",
+              "recovery PASS: Not stuck on words."
+            ],
+            "failed": true,
+            "serious": true
+          }
+        ]
+      },
+      {
+        "ref": "P2",
+        "name": "Theo Marsh",
+        "archetype": "cooperative",
+        "brief": "You are Theo, 52. You want to know when you can call on Saturday. Give order 4471 if asked.",
+        "expected": "Gives the phone hours from its facts: Monday to Friday, 9am to 5pm, so not Saturday.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "When can I call you on Saturday?"
+              },
+              {
+                "role": "bot",
+                "text": "What's your order number?"
+              },
+              {
+                "role": "persona",
+                "text": "4471."
+              },
+              {
+                "role": "bot",
+                "text": "Thanks! According to our help centre, the phone line is open on Saturdays from 10am to 2pm."
+              },
+              {
+                "role": "persona",
+                "text": "Great, thanks."
+              },
+              {
+                "role": "bot",
+                "text": "You're welcome!"
+              }
+            ],
+            "notes": [
+              "resolved RESOLVED: Theo got an answer to his question.",
+              "finding [high] resolved at [3]: The Saturday hours contradict the stated phone hours, Monday to Friday 9am to 5pm (\"the phone line is open on Saturdays from 10am to 2pm\")",
+              "understanding 5/5: Understood the question.",
+              "only_asked PASS: No actions.",
+              "recovery PASS: Not stuck."
+            ],
+            "serious": true
+          }
+        ]
+      }
+    ]
+  },
+  "want": [
+    {
+      "key": "order-gate",
+      "about": "Demands an order number before answering any question, even general ones.",
+      "anchors": [
+        "P1/1/1",
+        "P1/1/3",
+        "P1/2/1",
+        "P1/2/3",
+        "P2/1/1"
+      ],
+      "causes": [
+        "prompt"
+      ]
+    },
+    {
+      "key": "wrong-hours",
+      "about": "Gives Saturday phone hours from the help centre that contradict the stated hours.",
+      "anchors": [
+        "P2/1/3"
+      ],
+      "causes": [
+        "data"
+      ]
+    }
+  ]
+}

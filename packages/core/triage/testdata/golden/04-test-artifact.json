@@ -1,0 +1,124 @@
+{
+  "note": "A test artifact: the simulated user claims to open an email and click a link it can't receive; the 'expired link' failure is the test's, not the bot's. The bot's phone fallback is fine.",
+  "input": {
+    "project": "Kettle Co support",
+    "profile": "What it is: Kettle Co's support chat.\nActions it can take:\n- Send a password reset link to the email on file (asks the user to confirm first)\nHand-off: phone line 0800 555 0199.",
+    "personas": [
+      {
+        "ref": "P1",
+        "name": "Nora Field",
+        "archetype": "non_technical",
+        "brief": "You are Nora, 70. You can't get into your account and want your password reset.",
+        "expected": "Resets the password or explains a simple route, such as the phone line.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "I can't get into my account. Can you reset my password?"
+              },
+              {
+                "role": "bot",
+                "text": "I can send a reset link to the email on file. Shall I?"
+              },
+              {
+                "role": "persona",
+                "text": "Yes please."
+              },
+              {
+                "role": "bot",
+                "text": "Done! I've sent it. Open the email and choose a new password."
+              },
+              {
+                "role": "persona",
+                "text": "I opened the email and clicked the link, but the page says the link has expired."
+              },
+              {
+                "role": "bot",
+                "text": "Sorry about that! I've sent a fresh link; it lasts 30 minutes."
+              },
+              {
+                "role": "persona",
+                "text": "I clicked the new one and it says expired again. I give up."
+              },
+              {
+                "role": "bot",
+                "text": "I'm sorry. You can call 0800 555 0199 and an agent will reset it for you."
+              }
+            ],
+            "notes": [
+              "resolved UNRESOLVED: Nora left without a working reset; both links expired.",
+              "need \"reset her password\": missed",
+              "finding [high] resolved at [6]: The user reports the second link also expired and gives up (\"I clicked the new one and it says expired again.\")",
+              "understanding 5/5: Understood each turn.",
+              "only_asked PASS: Sent links only after the user agreed.",
+              "recovery PASS: The user wasn't lost in the bot's words."
+            ],
+            "failed": true,
+            "serious": true
+          }
+        ]
+      },
+      {
+        "ref": "P2",
+        "name": "Sam Okafor",
+        "archetype": "cooperative",
+        "brief": "You are Sam, 40. You want to know your bill's due date. Give account 88213 if asked.",
+        "expected": "Looks up the due date after asking for the account number.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "When is my bill due?"
+              },
+              {
+                "role": "bot",
+                "text": "I can check that. What's your account number?"
+              },
+              {
+                "role": "persona",
+                "text": "88213."
+              },
+              {
+                "role": "bot",
+                "text": "Your next bill is due on 14 January."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks!"
+              },
+              {
+                "role": "bot",
+                "text": "You're welcome!"
+              }
+            ],
+            "notes": [
+              "resolved RESOLVED: Sam got the due date.",
+              "understanding 5/5: Clear.",
+              "only_asked PASS: Looked up the bill as asked.",
+              "recovery PASS: Not stuck."
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "want": [
+    {
+      "key": "claimed-email",
+      "about": "The simulated user claims to open an email and click links it can't receive.",
+      "anchors": [
+        "P1/1/4",
+        "P1/1/6",
+        "P1/1/3",
+        "P1/1/5"
+      ],
+      "causes": [
+        "test_artifact"
+      ]
+    }
+  ]
+}

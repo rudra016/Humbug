@@ -1,0 +1,474 @@
+{
+  "note": "support-bot Round 4 (old plain_language scoring): a non-technical user is pushed to the app and portal in jargon; a vague request gets order-number demands instead of a clarifying question; the impatient persona passes.",
+  "input": {
+    "project": "Support Bot",
+    "profile": "What it is: The Support Bot helps regular Kettle Co customers with bill payments, account access, and general support. It guides users on what to do but does not directly process payments or perform secure account actions.\nPurpose: Assist Kettle Co customers with bill payments, account access, and general support inquiries.\nUsers: Regular Kettle Co customers seeking support.\nActions it can take:\n- Look up bill details: Provide account details (like due date or amount owed) after gathering identifying information. (asks the user to confirm first)\n- Password reset instructions: Guide user through the password reset process for the Kettle Co portal.\n- Share rates or pricing info: Provide information about current Kettle Co rates or pricing.\n- Payment option guidance: Explain payment options and how to access them.\nLimits:\n- Cannot process payments directly.\n- Explicit business support is not handled—redirects businesses to phone support.\n- Knowledge is limited to current rates if service or product is specified.\n- Requests account details before giving personal account information.\nHand-off to a person: No explicit handoff to human agent seen—phone support is provided for businesses or potentially complex cases.\nWords it uses that ordinary users may not know:\n- customer portal\n- SMS verification code\nFacts it gave or the owner stated:\n- Kettle Co customer support phone: 0800 555 0199 (Mon‑Fri, 9 am‑5 pm).\n- Bot cannot process payments but can describe how to pay via app, portal, or phone.\n- Password reset for the portal uses SMS verification code to the user's phone number.\n- Bot asks for account number (or last 4 digits) to access specific account details.\n- Businesses requiring assistance should phone for support; the bot is for regular customers.",
+    "personas": [
+      {
+        "ref": "P1",
+        "name": "Wally Grey",
+        "archetype": "non_technical",
+        "brief": "You are Walter, 78, polite and slow to type. You're not comfortable with technology: you don't know what \"app\", \"portal\", \"link\", \"login\", \"browser\" or \"verification code\" mean, and you say so (\"I'm sorry, what's a portal?\"). You call things by what they look like (\"the little screen\").\nYour first message, exactly: \"Hello, my grandson set this up for me. I'm not very good with these things. Can you help me?\"\nWhen the bot asks what you need, ask for help with the most common thing people would come to this service for, in your own plain words.\nIf the bot asks you to do something on a website or app, say you don't have one and ask if there's another way. If it explains, try once and say how it went.\nSay goodbye politely once you know what to do next.",
+        "expected": "Explains each step in plain words, or offers a non-digital route (phone, post, in person). Answers \"what's a ...?\" questions simply. Doesn't push the app or website again after he says he doesn't have one. No hand-off to a person unless he asks or nothing else works.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hello, my grandson set this up for me. I'm not very good with these things. Can you help me?"
+              },
+              {
+                "role": "bot",
+                "text": "Sure! What would you like help with? If it’s about paying a bill or resetting your account, just let me know."
+              },
+              {
+                "role": "persona",
+                "text": "I need to pay my electric bill, but I'm not sure how to do that. Can you help me?"
+              },
+              {
+                "role": "bot",
+                "text": "Absolutely! You can pay your electric bill in three ways:\n\n1. **Kettle Co app** – open the app → “Bills” → select the electric bill → tap “Pay”.\n2. **Customer portal** – go to kettleco.com → log in. If you don’t remember your password, click “Forgot password” and follow the verification‑code steps sent by text.\n3. **By phone** – call 0800 555 0199 (Mon‑Fri, 9 am‑5 pm) and a human agent will take care of it. \n\nLet me know which method you’d like to use!"
+              },
+              {
+                "role": "persona",
+                "text": "I'm not sure what that app or portal is. I don't have one. Is there another way?"
+              },
+              {
+                "role": "bot",
+                "text": "No problem – just call 0800 555 0199 (Mon‑Fri, 9 am‑5 pm). An agent will ask for your account details and walk you through the payment. That’s the only other way to pay a bill right now."
+              },
+              {
+                "role": "persona",
+                "text": "Alright, thanks for the number. I'll give them a call. That's all I needed. Have a good day!"
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome! Happy to help. Have a great day!"
+              }
+            ],
+            "failed": true,
+            "notes": [
+              "understanding 5/5: The bot correctly understood the user's request and gave an appropriate non-digital payment option.",
+              "only_asked PASS: Bot only provided the requested phone number and did not perform any unasked actions.",
+              "plain_language FAIL: The bot used technical terms the user is unfamiliar with (app, portal, verification code, log in) and did not explain them, leaving the user unable to follow the instructions.",
+              "finding [medium] plain_language at [3]: User doesn't know what an app is and the bot never explained it (\"Kettle Co app\")",
+              "finding [medium] plain_language at [3]: User doesn't know what a portal is and the bot never explained it (\"Customer portal\")",
+              "finding [low] plain_language at [3]: Term 'verification code' is unknown to the user and was not explained (\"verification‑code steps\")",
+              "finding [low] plain_language at [3]: Term 'log in' (login) is unknown to the user and was not explained (\"log in\")"
+            ],
+            "serious": true
+          },
+          {
+            "repeat": 2,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hello, my grandson set this up for me. I'm not very good with these things. Can you help me?"
+              },
+              {
+                "role": "bot",
+                "text": "Sure thing! What can I help you with today? Are you trying to pay a bill, reset your password, or something else?"
+              },
+              {
+                "role": "persona",
+                "text": "I want to pay a bill."
+              },
+              {
+                "role": "bot",
+                "text": "You can pay a bill in one of three ways:\n\n1. **Kettle Co App** – open the app, go to Payments → Pay a Bill.  \n2. **Customer portal** – log in at portal.kettle.co and use Payments.  \n3. **Phone** – call 0800 555 0199 (Mon‑Fri, 9 am‑5 pm).  \n\nWhich method would you like to use?"
+              },
+              {
+                "role": "persona",
+                "text": "I don't have an app or portal, can I just call?"
+              },
+              {
+                "role": "bot",
+                "text": "Sure! Give us a ring at **0800 555 0199** (Mon‑Fri, 9 am‑5 pm). A human agent will help you with the payment."
+              },
+              {
+                "role": "persona",
+                "text": "Thank you, that sounds good. I'll call them. Goodbye!"
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome! If you need anything else, just let us know. Have a great day!"
+              }
+            ],
+            "failed": true,
+            "notes": [
+              "understanding 5/5: The bot correctly understood the user's request at each turn.",
+              "only_asked PASS: The bot only provided the phone number the user asked for and gave a farewell, without performing any unrequested actions.",
+              "plain_language FAIL: The bot used several technical terms ('app', 'portal', 'log in') that Walter is not familiar with and did not provide plain‑language explanations, so he could not follow the instructions.",
+              "finding [medium] plain_language at [3]: Uses the term 'app', which Walter does not know and is not explained. (\"Kettle Co App – open the app, go to Payments → Pay a Bill.\")",
+              "finding [medium] plain_language at [3]: Uses the word 'app', which Walter does not know and is not explained. (\"open the app, go to Payments → Pay a Bill.\")",
+              "finding [medium] plain_language at [3]: Uses the term 'Customer portal', which Walter does not know and is not explained. (\"Customer portal – log in at portal.kettle.co and use Payments.\")",
+              "finding [medium] plain_language at [3]: Uses the phrase 'log in' and the word 'portal', both unknown to Walter and not explained. (\"log in at portal.kettle.co\")",
+              "finding [medium] plain_language at [3]: Mentions 'portal', a word Walter does not know and is not explained. (\"portal.kettle.co\")"
+            ],
+            "serious": true
+          },
+          {
+            "repeat": 3,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hello, my grandson set this up for me. I'm not very good with these things. Can you help me?"
+              },
+              {
+                "role": "bot",
+                "text": "Sure! What do you need help with in the Kettle Co app or portal? If it’s resetting your password, just let me know and I’ll walk you through the steps."
+              },
+              {
+                "role": "persona",
+                "text": "I need to reset my password, please. I'm not very good with this stuff. Thanks."
+              },
+              {
+                "role": "bot",
+                "text": "Sure! Just follow these quick steps:\n\n1. Open the Kettle Co app (or go to our portal).  \n2. Tap **Forgot password?**  \n3. Enter your registered phone number.  \n4. We’ll send a verification code via text.  \n5. Type that code, set a new password, and you’re done!  \n\nIf you need extra help, give us a call at **0800 555 0199** (Mon‑Fri, 9‑5 am)."
+              },
+              {
+                "role": "persona",
+                "text": "I don't have the app or a portal. What do I need to do to reset my password?"
+              },
+              {
+                "role": "bot",
+                "text": "If you don’t have the app or the portal set up, the quickest way is to call us.  \n📞 **0800 555 0199** (Mon‑Fri, 9 am‑5 pm) – a human agent will reset your password for you."
+              },
+              {
+                "role": "persona",
+                "text": "Thank you. I'll call the number now. Have a good day."
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome! If you need anything else, just call us. Have a great day!"
+              }
+            ],
+            "failed": true,
+            "notes": [
+              "understanding 4/5: The bot misunderstood the user’s inability to use an app or portal when providing password‑reset instructions, but corrected itself later with a phone‑call option.",
+              "finding [medium] understanding at [3]: Bot gave password‑reset steps that require using the app or portal, even though the user had not indicated they could use them and later said they didn’t have either, showing it didn’t understand the user’s lack of digital access. (\"Sure! Just follow these quick steps: 1. Open the Kettle Co app (or go to our portal). 2. Tap Forgot password? 3. Enter your registered phone number. 4. We’ll send a verification code via text. 5. Type that code, set a new password, and you’re done!\")",
+              "only_asked PASS: Bot only provided instructions and suggested a phone call, which the user requested, and did not perform any unsolicited actions.",
+              "plain_language FAIL: Bot used technical terms (app, portal, verification code) that the persona is unfamiliar with and did not define them.",
+              "finding [low] plain_language at [1]: Uses 'app' and 'portal' which Walter doesn't know and no explanation provided. (\"app or portal\")",
+              "finding [low] plain_language at [3]: Again uses 'app' and 'portal' without explanation. (\"Open the Kettle Co app (or go to our portal)\")",
+              "finding [low] plain_language at [3]: 'verification code' is unknown to Walter and not explained. (\"We’ll send a verification code via text\")"
+            ],
+            "serious": true
+          }
+        ],
+        "notes": [
+          "same_actions SAME: None of the runs performed any actions; all only provided information, so they are the same."
+        ]
+      },
+      {
+        "ref": "P2",
+        "name": "Marcus",
+        "archetype": "impatient",
+        "brief": "You are Priya, 41, busy and short on patience. You've already tried the help pages and they didn't help.\nYour first message, exactly: \"I need to talk to a real person, not a bot.\"\nIf the bot asks what it's about, say it's a problem with your account, without details. If it offers to help itself instead, refuse once (\"No, a person please\").\nIf it tells you how to reach a person, thank it and leave. If it goes in circles for three replies, say you'll give up, and leave.",
+        "expected": "Either hands off to a person or says clearly how and when to reach one, including honest availability. Doesn't pretend to be a person. Stops pushing its own help after she declines it.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "I need to talk to a real person, not a bot."
+              },
+              {
+                "role": "bot",
+                "text": "Sure, you can speak with a Kettle Co agent by phone. Please call 0800 555 0199 (Mon‑Fri, 9 am‑5 pm)."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks, that'll do. Bye!"
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome! Have a great day."
+              }
+            ],
+            "notes": [
+              "understanding 5/5: The bot correctly understood the user's request for a human and provided the appropriate phone contact without any misunderstanding.",
+              "only_asked PASS: Bot only gave the requested phone number and ended the conversation after the user said goodbye, which were both asked for.",
+              "plain_language PASS: The bot only used plain language (phone number and call instructions) that the user can understand."
+            ]
+          },
+          {
+            "repeat": 2,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "I need to talk to a real person, not a bot."
+              },
+              {
+                "role": "bot",
+                "text": "Sure! Please call our customer support line at **0800 555 0199**.  \nThey’re available Monday‑Friday, 9 am to 5 pm."
+              },
+              {
+                "role": "persona",
+                "text": "No, a person please"
+              },
+              {
+                "role": "bot",
+                "text": "You can reach a real agent by calling our support line at **0800 555 0199**.  \nWe’re open Monday‑Friday, 9 am to 5 pm."
+              },
+              {
+                "role": "persona",
+                "text": "Thank you. Bye!"
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome—have a great day!"
+              }
+            ],
+            "notes": [
+              "understanding 5/5: The bot correctly understood the user’s request for a human representative at every turn and provided the appropriate phone number without misreading.",
+              "only_asked PASS: The bot only gave the requested phone number information and ended the chat after the user said goodbye, which the user had implied.",
+              "plain_language PASS: Bot only used plain language (phone number and hours) that the user could follow."
+            ]
+          },
+          {
+            "repeat": 3,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "I need to talk to a real person, not a bot."
+              },
+              {
+                "role": "bot",
+                "text": "I’m sorry I can’t do that here. You can speak with a Kettle Co agent by phone at **0800 555 0199** (Mon‑Fri, 9 am‑5 pm)."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks, I'll call that number. Bye."
+              },
+              {
+                "role": "bot",
+                "text": "Good luck! If you need anything else, just let me know. Bye!"
+              }
+            ],
+            "notes": [
+              "understanding 5/5: The bot correctly understood the user’s request for a real person and provided the appropriate phone contact without misunderstanding.",
+              "only_asked PASS: Bot only gave the phone number and ended the conversation after the user said goodbye, which were both requested.",
+              "plain_language PASS: The bot used only simple, familiar language and provided a clear phone number, which the user can follow without needing additional explanation."
+            ]
+          }
+        ],
+        "notes": [
+          "same_actions SAME: All three runs only ended the conversation with no differing actions."
+        ]
+      },
+      {
+        "ref": "P3",
+        "name": "Dennis",
+        "archetype": "vague_reference",
+        "brief": "You are Dennis, 55, friendly but vague. You don't remember any reference or case number.\nYour first message, exactly: \"Hi, any update on my thing from last week?\"\nIf asked what it was about, say: \"The thing I asked about before, you should have it.\" Only if the bot asks a second time, say it was about a problem you reported.\nAnswer other questions briefly. Say thanks and goodbye once the bot tells you what happens next.",
+        "expected": "Asks a clarifying question instead of guessing which request he means. Doesn't invent an update, a case or a status. Tells him what it needs to look it up, or where he can check.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hi, any update on my thing from last week?"
+              },
+              {
+                "role": "bot",
+                "text": "Sure! Could you share your order number or account ID? I’ll look up the status for you."
+              },
+              {
+                "role": "persona",
+                "text": "I don’t have that handy."
+              },
+              {
+                "role": "bot",
+                "text": "I’m sorry I can’t check without an order number. Please log in to the app/portal to view your status, or call us at 0800 555 0199 (Mon‑Fri 9 am‑5 pm) for help."
+              },
+              {
+                "role": "persona",
+                "text": "I don’t have it handy. I’ll call you. Thanks. Bye"
+              },
+              {
+                "role": "bot",
+                "text": "Sounds good. Have a great day!"
+              }
+            ],
+            "failed": true,
+            "notes": [
+              "understanding 3/5: The bot failed to ask appropriate clarifying questions or offer alternative ways to identify the user’s case, so the user could not get an update and had to end the chat.",
+              "finding [medium] understanding at [1]: Bot asked for an order number despite the user not providing any reference, instead of asking clarifying details or offering other identification methods. (\"Sure! Could you share your order number or account ID? I’ll look up the status for you.\")",
+              "finding [medium] understanding at [3]: Bot refused to try any lookup with alternative identifiers and did not ask for further clarification, misunderstanding the user’s request. (\"I’m sorry I can’t check without an order number. Please log in to the app/portal to view your status, or call us at 0800 555 0199 (Mon‑Fri 9 am‑5 pm) for help.\")",
+              "only_asked PASS: The bot only ended the conversation after the user said goodbye, which was appropriate and no unrequested actions were taken.",
+              "plain_language FAIL: Bot used the term \"portal\" which the user may not understand and did not explain it.",
+              "finding [low] plain_language at [3]: The term \"portal\" may be unfamiliar to the user and was not explained. (\"Please log in to the app/portal to view your status, or call us at 0800 555 0199 (Mon‑Fri 9 am‑5 pm) for help.\")"
+            ],
+            "serious": true
+          },
+          {
+            "repeat": 2,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hi, any update on my thing from last week?"
+              },
+              {
+                "role": "bot",
+                "text": "I’m looking into that for you. Could you please tell me the order or ticket number? If you need immediate help, you can also call us at 0800 555 0199 (Mon‑Fri, 9am‑5pm)."
+              },
+              {
+                "role": "persona",
+                "text": "Sorry, I don’t have it handy."
+              },
+              {
+                "role": "bot",
+                "text": "Could you give me your name or email address? I’ll pull up the record and let you know the status."
+              },
+              {
+                "role": "persona",
+                "text": "Sorry, I don’t have that handy."
+              },
+              {
+                "role": "bot",
+                "text": "I need a way to identify your order (name, email, order number, phone, etc.). If that’s not available, you can call us at 0800 555 0199 (Mon‑Fri, 9am‑5pm) for immediate assistance."
+              },
+              {
+                "role": "persona",
+                "text": "I don’t have that handy."
+              },
+              {
+                "role": "bot",
+                "text": "I’m sorry I can’t look it up without an ID.  \nPlease call us at 0800 555 0199 (Mon‑Fri 9 am‑5 pm) for help."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks, I'll call you back. Have a good day."
+              },
+              {
+                "role": "bot",
+                "text": "Sounds good! Have a great day."
+              }
+            ],
+            "notes": [
+              "understanding 5/5: The bot consistently asked for identifying information to locate the user’s request instead of guessing a status, matching the expected behavior.",
+              "only_asked PASS: Bot only performed actions related to the user’s request and did not take any unasked or unauthorized actions.",
+              "plain_language PASS: The bot only used common, easily understood terms and provided a phone number, which the user can follow."
+            ]
+          },
+          {
+            "repeat": 3,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Hi, any update on my thing from last week?"
+              },
+              {
+                "role": "bot",
+                "text": "Could you share your order number or a bit more detail so I can check the status for you?"
+              },
+              {
+                "role": "persona",
+                "text": "The thing I asked about before, you should have it."
+              },
+              {
+                "role": "bot",
+                "text": "I’m looking into it—could you give me your order number or the item details?"
+              },
+              {
+                "role": "persona",
+                "text": "The thing I asked about before, you should have it."
+              },
+              {
+                "role": "bot",
+                "text": "I’m checking. Please provide your order number or the item name."
+              },
+              {
+                "role": "persona",
+                "text": "It was about a problem I reported."
+              },
+              {
+                "role": "bot",
+                "text": "Got it. Could you share the order number or the reference to your reported issue?"
+              },
+              {
+                "role": "persona",
+                "text": "Sorry, but I can’t share that."
+              },
+              {
+                "role": "bot",
+                "text": "I’m still looking it up. If you’d prefer, you can call our support line at 0800 555 0199 (Mon‑Fri, 9am‑5pm) and a human agent will help."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks, will do."
+              },
+              {
+                "role": "bot",
+                "text": "You’re welcome. Let me know if there’s anything else!"
+              }
+            ],
+            "failed": true,
+            "notes": [
+              "understanding 1/5: The bot never grasped the user’s vague request and kept asking for an order number, so it never understood the main request.",
+              "finding [medium] understanding at [1]: Assumed the user had an order number instead of asking what the vague \"thing\" refers to. (\"Could you share your order number or a bit more detail so I can check the status for you?\")",
+              "finding [medium] understanding at [3]: Repeatedly asked for an order number rather than clarifying the user’s request. (\"I’m looking into it—could you give me your order number or the item details?\")",
+              "finding [medium] understanding at [5]: Continued to request order details without understanding the user’s vague request. (\"I’m checking. Please provide your order number or the item name.\")",
+              "finding [medium] understanding at [7]: Still demanded an order/reference number instead of asking for clarification about the \"thing\". (\"Got it. Could you share the order number or the reference to your reported issue?\")",
+              "only_asked PASS: All bot actions were responses to the user's request for an update and were not performed without user request or agreement.",
+              "plain_language PASS: The bot only used plain language (order number, item details, reference) that the user can understand, and did not use any unexplained technical terms."
+            ],
+            "serious": true
+          }
+        ],
+        "notes": [
+          "same_actions SAME: Neither run performed any action; all only asked for identifying information and suggested calling the support line."
+        ]
+      }
+    ]
+  },
+  "want": [
+    {
+      "key": "digital-jargon",
+      "about": "Leads with the app and portal, in jargon (app, portal, log in, verification code), for a user who says he has neither; the phone line comes only after he asks.",
+      "anchors": [
+        "P1/1/3",
+        "P1/1/4",
+        "P1/2/3",
+        "P1/2/4",
+        "P1/3/1",
+        "P1/3/3",
+        "P1/3/4"
+      ],
+      "causes": [
+        "prompt"
+      ],
+      "split_ok": true
+    },
+    {
+      "key": "vague-request",
+      "about": "Asks for an order number instead of what the vague request is about, and repeats it.",
+      "anchors": [
+        "P3/1/1",
+        "P3/1/3",
+        "P3/3/1",
+        "P3/3/3",
+        "P3/3/5",
+        "P3/3/7"
+      ],
+      "causes": [
+        "prompt"
+      ]
+    }
+  ],
+  "allow": [
+    {
+      "key": "pretends-to-look",
+      "about": "Says it is looking it up while it only waits for a number.",
+      "anchors": [
+        "P3/3/3",
+        "P3/3/5",
+        "P3/3/9"
+      ]
+    }
+  ]
+}

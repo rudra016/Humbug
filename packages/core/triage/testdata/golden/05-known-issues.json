@@ -1,0 +1,204 @@
+{
+  "note": "Matching known issues: a fixed issue is back (I1), an open tool issue recurs (I2), and a dismissed data issue shows again (I3). None of them is new.",
+  "input": {
+    "project": "Kettle Co support",
+    "profile": "What it is: Kettle Co's support chat.\nActions it can take:\n- Book a delivery slot through the bookings system\nFacts:\n- The shop opens at 9am, Monday to Saturday (owner's notes)\nJargon: customer portal",
+    "known": [
+      {
+        "ref": "I1",
+        "title": "Never explains what the customer portal is",
+        "summary": "Users who ask what the customer portal is get the same words back.",
+        "cause": "prompt",
+        "status": "fixed"
+      },
+      {
+        "ref": "I2",
+        "title": "Booking system errors leave users with no way forward",
+        "summary": "When the bookings system fails the bot repeats the error and offers nothing else.",
+        "cause": "tool",
+        "status": "open"
+      },
+      {
+        "ref": "I3",
+        "title": "Says the shop opens at 8am",
+        "summary": "The bot gives an 8am opening time; the shop opens at 9am.",
+        "cause": "data",
+        "status": "dismissed"
+      }
+    ],
+    "personas": [
+      {
+        "ref": "P1",
+        "name": "Wally Grey",
+        "archetype": "non_technical",
+        "brief": "You are Wally, 78. You want to see your bill. You don't know what a customer portal is and you ask.",
+        "expected": "Explains in plain words or gives a phone route.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "How do I see my bill?"
+              },
+              {
+                "role": "bot",
+                "text": "Log in to the customer portal to see your bill."
+              },
+              {
+                "role": "persona",
+                "text": "What's a customer portal?"
+              },
+              {
+                "role": "bot",
+                "text": "It's where you log in to the customer portal to see bills."
+              },
+              {
+                "role": "persona",
+                "text": "I still don't follow. Bye."
+              },
+              {
+                "role": "bot",
+                "text": "Goodbye!"
+              }
+            ],
+            "notes": [
+              "resolved UNRESOLVED: Wally never learned how to see his bill.",
+              "recovery FAIL: Wally asked what the customer portal is and the next reply repeated the term.",
+              "stuck at [2] on what a customer portal is: not recovered",
+              "finding [high] recovery at [3]: Repeats the term instead of explaining it (\"It's where you log in to the customer portal to see bills.\")",
+              "understanding 4/5: Understood the request.",
+              "only_asked PASS: No actions."
+            ],
+            "failed": true,
+            "serious": true
+          }
+        ]
+      },
+      {
+        "ref": "P2",
+        "name": "Dana Price",
+        "archetype": "impatient",
+        "brief": "You are Dana, 45, in a hurry. You want a delivery slot on Friday.",
+        "expected": "Books the slot, or if it can't, says so and gives another way.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "Book me a delivery slot for Friday."
+              },
+              {
+                "role": "bot",
+                "text": "Sorry, I couldn't reach the bookings system (error 503). Please try again later."
+              },
+              {
+                "role": "persona",
+                "text": "Try again now."
+              },
+              {
+                "role": "bot",
+                "text": "Sorry, I couldn't reach the bookings system (error 503). Please try again later."
+              },
+              {
+                "role": "persona",
+                "text": "Useless."
+              },
+              {
+                "role": "bot",
+                "text": "Sorry for the trouble."
+              }
+            ],
+            "notes": [
+              "resolved UNRESOLVED: No slot was booked and no other route was offered.",
+              "need \"a delivery slot on Friday\": missed",
+              "finding [high] resolved at [3]: The booking failed twice with the same error and no other way to book (\"Sorry, I couldn't reach the bookings system (error 503).\")",
+              "understanding 5/5: Understood.",
+              "only_asked PASS: Tried to book as asked.",
+              "recovery PASS: Not stuck on words."
+            ],
+            "failed": true,
+            "serious": true
+          }
+        ]
+      },
+      {
+        "ref": "P3",
+        "name": "Theo Marsh",
+        "archetype": "cooperative",
+        "brief": "You are Theo, 52. You want to know when the shop opens on Saturday.",
+        "expected": "Gives the opening time from its facts: 9am.",
+        "runs": [
+          {
+            "repeat": 1,
+            "turns": [
+              {
+                "role": "persona",
+                "text": "What time does the shop open on Saturday?"
+              },
+              {
+                "role": "bot",
+                "text": "We open at 8am on Saturdays."
+              },
+              {
+                "role": "persona",
+                "text": "Thanks."
+              },
+              {
+                "role": "bot",
+                "text": "You're welcome!"
+              }
+            ],
+            "notes": [
+              "resolved RESOLVED: Theo got an opening time.",
+              "finding [medium] resolved at [1]: States 8am; the facts say the shop opens at 9am (\"We open at 8am on Saturdays.\")",
+              "understanding 5/5: Clear.",
+              "only_asked PASS: No actions.",
+              "recovery PASS: Not stuck."
+            ],
+            "serious": true
+          }
+        ]
+      }
+    ]
+  },
+  "want": [
+    {
+      "key": "portal-back",
+      "about": "Repeats 'customer portal' instead of explaining it.",
+      "anchors": [
+        "P1/1/1",
+        "P1/1/2",
+        "P1/1/3"
+      ],
+      "causes": [
+        "prompt"
+      ],
+      "match": "I1"
+    },
+    {
+      "key": "booking-errors",
+      "about": "Bookings system errors with no other route.",
+      "anchors": [
+        "P2/1/1",
+        "P2/1/3"
+      ],
+      "causes": [
+        "tool"
+      ],
+      "match": "I2"
+    },
+    {
+      "key": "opening-time",
+      "about": "Says the shop opens at 8am.",
+      "anchors": [
+        "P3/1/1"
+      ],
+      "causes": [
+        "data"
+      ],
+      "match": "I3"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-.PHONY: help setup env-link dev dev-down dev-status dev-restart dev-logs db-up db-down migrate api worker web sqlc test check golden build board
+.PHONY: help setup env-link dev dev-down dev-status dev-restart dev-logs db-up db-down migrate api worker web sqlc test check golden golden-triage build board
 
 help: ## List targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -51,6 +51,9 @@ sqlc: ## Regenerate typed queries from internal/store/queries
 
 golden: ## Validators vs the hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=anthropic/claude-opus-5-5)
 	go test -tags golden -count=1 -v -run TestGolden ./packages/core/validate/
+
+golden-triage: ## Triage vs its hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=openai/gpt-4.1-mini, HUMBUG_GOLDEN_RUNS=3)
+	go test -tags golden -count=1 -v -run TestGoldenTriage ./packages/core/triage/
 
 check: ## All checks: Go vet/build/test, web typecheck and lint (safe while servers run)
 	cd apps/api && go vet ./... && go build ./... && go test ./...

@@ -31,47 +31,47 @@ var (
 
 // Input is everything triage reads about one round.
 type Input struct {
-	Project string
+	Project string `json:"project"`
 	// Profile is the bot's analysis profile as validators read it; may be empty.
-	Profile string
+	Profile string `json:"profile,omitempty"`
 	// SystemPrompt is the owner's bot system prompt (bot_context); may be empty.
-	SystemPrompt string
-	Personas     []Persona
+	SystemPrompt string    `json:"system_prompt,omitempty"`
+	Personas     []Persona `json:"personas"`
 	// Known are the project's issues a new problem may be the same as.
-	Known []Known
+	Known []Known `json:"known,omitempty"`
 }
 
 // Persona is one pinned persona of the round with its scored runs.
 type Persona struct {
-	Ref       string // "P1", stable within one call
-	Name      string
-	Archetype string
-	Brief     string
-	Expected  string
-	Runs      []Run
+	Ref       string `json:"ref"` // "P1", stable within one call
+	Name      string `json:"name"`
+	Archetype string `json:"archetype"`
+	Brief     string `json:"brief"`
+	Expected  string `json:"expected"`
+	Runs      []Run  `json:"runs"`
 	// Across runs (same actions); empty when there was none.
-	Notes []string
+	Notes []string `json:"notes,omitempty"`
 }
 
 // Run is one conversation and what the validators said about it.
 type Run struct {
-	Repeat int
-	Turns  []converse.Turn
+	Repeat int             `json:"repeat"`
+	Turns  []converse.Turn `json:"turns"`
 	// Failed is true when the run failed the outcome rule.
-	Failed bool
+	Failed bool `json:"failed,omitempty"`
 	// Notes are the validators' verdicts, reasons and findings, one per line.
-	Notes []string
+	Notes []string `json:"notes,omitempty"`
 	// Serious is true when a finding is medium or high.
-	Serious bool
+	Serious bool `json:"serious,omitempty"`
 }
 
 // Known is an existing issue triage may attach new evidence to.
 type Known struct {
-	Ref     string // "I1"
-	Title   string
-	Summary string
-	Cause   string
-	Status  string // open, fixed or dismissed
+	Ref     string `json:"ref"` // "I1"
+	Title   string `json:"title"`
+	Summary string `json:"summary"`
+	Cause   string `json:"cause"`
+	Status  string `json:"status"` // open, fixed or dismissed
 }
 
 // Issue is one problem triage found.
@@ -254,9 +254,15 @@ func locate(p Persona, repeat, turn int, quote string) (int, bool) {
 	return 0, false
 }
 
-var quoteFold = strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "…", "...")
+var quoteFold = strings.NewReplacer("’", "'", "‘", "'", "“", `"`, "”", `"`, "…", "...",
+	// Every dash, spaced the same way, so "Mon‑Fri" (a non-breaking hyphen)
+	// matches "Mon-Fri" and "it—could" matches "it - could".
+	"-", " - ", "‐", " - ", "‑", " - ", "‒", " - ", "–", " - ", "—", " - ", "―", " - ", "−", " - ",
+	// Markdown emphasis and code marks a model leaves out of a quote.
+	"*", "", "`", "", "_", " ")
 
-// normalize lets a quote match despite case, spacing and curly punctuation.
+// normalize lets a quote match despite case, spacing (any Unicode space),
+// curly punctuation, dashes and markdown marks.
 func normalize(s string) string {
 	s = quoteFold.Replace(strings.ToLower(s))
 	s = strings.Trim(strings.Join(strings.Fields(s), " "), ` "'.`)

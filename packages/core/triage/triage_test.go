@@ -136,6 +136,15 @@ func TestTriageRetriesBadJSON(t *testing.T) {
 	}
 }
 
+func TestNormalizeFoldsDashesSpacesAndMarkdown(t *testing.T) {
+	text := normalize("Call **0800 555 0199** (Mon\u2011Fri, 9\u202fam\u20115\u202fpm) \u2013 I\u2019m looking into it\u2014could you wait?")
+	for _, q := range []string{"0800 555 0199 (Mon-Fri, 9 am-5 pm)", "i'm looking into it - could you", "looking into it-could you wait?"} {
+		if !strings.Contains(text, normalize(q)) {
+			t.Errorf("%q not found in %q", normalize(q), text)
+		}
+	}
+}
+
 func TestRenderAndNeedsReview(t *testing.T) {
 	in := sampleInput()
 	out := Render(in)
