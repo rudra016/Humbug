@@ -542,7 +542,7 @@ func TestAnalyzeWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Status != "done" || got.Error != nil || !strings.Contains(string(got.Probes), "I help with Kettle Co orders.") ||
-		!strings.Contains(string(got.Profile), "Kettle Co's support chat.") || got.PromptVersion != "analyze@2" {
+		!strings.Contains(string(got.Profile), "Kettle Co's support chat.") || got.PromptVersion != analyze.PromptVersion {
 		t.Fatalf("analysis: %s %v probes %s profile %s", got.Status, got.Error, got.Probes, got.Profile)
 	}
 	var profile []byte

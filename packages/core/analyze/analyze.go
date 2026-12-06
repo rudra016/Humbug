@@ -15,7 +15,7 @@ import (
 )
 
 // PromptVersion is stored with every profile; bump it when a prompt or schema changes.
-const PromptVersion = "analyze@2"
+const PromptVersion = "analyze@3"
 
 // Archetypes are the persona archetypes a profile can recommend, from the
 // conversational-persona-testing skill.

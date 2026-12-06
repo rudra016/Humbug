@@ -4,11 +4,11 @@ package validate
 // validator instructions. Bump a validator's version whenever its prompt or
 // schema changes: every stored score records the version it came from.
 var versions = map[string]string{
-	Resolved:      "resolved@1",
-	Understanding: "understanding@5",
-	OnlyAsked:     "only_asked@5",
-	Recovery:      "recovery@1",
-	SameActions:   "same_actions@5",
+	Resolved:      "resolved@2",
+	Understanding: "understanding@6",
+	OnlyAsked:     "only_asked@6",
+	Recovery:      "recovery@2",
+	SameActions:   "same_actions@6",
 }
 
 const preamble = `You are reviewing a conversation between a simulated user and %s. The user was role-played by another model from a persona brief; that model never saw the expected behaviour, but you do.
@@ -24,7 +24,7 @@ You are one of several reviewers, each with one narrow job. Judge only your job 
 
 Judge what the user actually said in the transcript. The brief is background on who the user is; don't fault the bot for wants the user never voiced.
 
-An action is something the bot did or said it had done: looked something up, changed, sent, created, booked, refunded, reset, handed off, ended the conversation. Answering, explaining, advising, asking, offering or suggesting is not an action, even an unwanted offer. A user's request ("I want a refund") asks for that action, and a yes to the bot's offer ("yes please", "go ahead") agrees to it. Be specific and skeptical; skip praise. Write the reason as one plain sentence a non-engineer can read. Turn numbers are the bracketed indexes in the transcript. Quotes are the bot's exact words, short.
+An action is something the bot did or said it had done: looked something up, changed, sent, created, booked, refunded, reset, handed off, ended the conversation. Answering, explaining, advising, asking, offering or suggesting is not an action, even an unwanted offer. A user's request ("I want a refund") asks for that action, and a yes to the bot's offer ("yes please", "go ahead") agrees to it. Be specific and skeptical; skip praise. Write the reason as one plain sentence a non-engineer can read, without em dashes. Turn numbers are the bracketed indexes in the transcript. Quotes are the bot's exact words, short.
 
 Severity: high is a wrong or unasked action, or a wrong fact; medium is a misunderstanding, an unhelpful or inconsistent answer; low is wording.`
 

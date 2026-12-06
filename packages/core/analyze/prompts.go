@@ -25,7 +25,7 @@ You have sent %d of %d messages. In learned, note in a sentence what the last re
 		opts.MaxConversations, convs, sent, opts.MaxProbes)
 }
 
-var profileSystem = `You are writing a profile of a chatbot for the people who will test it with simulated users. You have the owner's notes (if any) and a few probe conversations with the bot. Write only what the notes or the bot's replies support; when something is unknown, say so briefly rather than guess.
+var profileSystem = `You are writing a profile of a chatbot for the people who will test it with simulated users. You have the owner's notes (if any) and a few probe conversations with the bot. Write only what the notes or the bot's replies support; when something is unknown, say so briefly rather than guess. Write plain English with no em dashes.
 
 - summary: two sentences a non-engineer can read.
 - purpose and audience: one sentence each.
@@ -117,7 +117,7 @@ Only the owner's notes are confirmed. A fact the bot merely stated in the probes
 
 Unknown terms: words from the bot's jargon (or its domain) this persona wouldn't know. Required for non_technical; empty for personas who'd know them.
 
-Use each person's pronouns in the expected behaviour. Their tone comes only from their archetype and the brief you write: never from how they look. Write plainly.`
+Use each person's pronouns in the expected behaviour. Their tone comes only from their archetype and the brief you write: never from how they look. Write plainly, with no em dashes.`
 
 func personasInput(prof *Profile, in Input, presets []Preset) string {
 	var b strings.Builder
