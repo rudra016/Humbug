@@ -415,6 +415,61 @@ export async function addLibraryPersonas(
   return { ok: true, queued: true };
 }
 
+/** Max bytes for bot_context — matches apps/api maxBotContext (200 KiB). */
+const maxBotContextBytes = 200 << 10;
+
+export type BotContextResult =
+  | { ok: true; bot_context: string | null }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+/** Saves or clears the optional system prompt (PATCH bot_context). "" clears. */
+export async function updateBotContext(
+  slug: string,
+  botContext: string,
+): Promise<BotContextResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  if (new TextEncoder().encode(botContext).length > maxBotContextBytes) {
+    return {
+      ok: false,
+      error: "System prompt is too large (max 200 KB).",
+      status: 400,
+      fields: { bot_context: "too large" },
+    };
+  }
+
+  const res = await apiPatch<{ bot_context: string | null }>(
+    `/v1/projects/${encodeURIComponent(s)}`,
+    { bot_context: botContext },
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not save the system prompt.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "You need write access to edit the system prompt.",
+        status: 403,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Project not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not save the system prompt.",
+      status: res.status,
+    };
+  }
+  return { ok: true, bot_context: res.data.bot_context };
+}
+
 export async function rewriteLibraryPersonas(slug: string): Promise<QueuePersonasResult> {
   const s = slug.trim();
   if (!s) return { ok: false, error: "Missing project." };

@@ -125,7 +125,12 @@ async function ProjectBody({ params, searchParams }: PageProps) {
 
       <ProjectShell initialSection={section} initialProgress={progress}>
         <Panel id="bot">
-          <BotSection slug={project.slug} canWrite={canWrite} rows={botRows} />
+          <BotSection
+            slug={project.slug}
+            canWrite={canWrite}
+            rows={botRows}
+            botContext={project.bot_context}
+          />
         </Panel>
 
         <ProjectInsights
