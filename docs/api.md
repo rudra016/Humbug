@@ -239,7 +239,7 @@ A problem in the bot that rounds found, tracked across rounds (plan.md section 7
 }
 ```
 - `cause`: where the problem probably lives. `prompt` the bot's instructions; `tool` an action or integration; `data` facts, knowledge or account data; `test_artifact` the persona or the harness, not the bot; `unknown` when the transcripts can't tell.
-- `fixed`: set only by a recheck round that shows no evidence for it while the baseline persona still passes; `fixed_round_id` is that round. `dismissed` always has a reason.
+- `fixed`: set only by a recheck's triage (the fixed rule below); `fixed_round_id` is that recheck. `dismissed` always has a reason.
 - `personas`: everyone the issue's evidence touches, by name. `last_round_label` names the round that last saw it.
 
 `Evidence`:
@@ -262,6 +262,25 @@ A problem in the bot that rounds found, tracked across rounds (plan.md section 7
 - `POST /v1/projects/{slug}/rounds/{id}/triage` → 202 `{triage: Triage}`: owners and admins. Triage a done round again from its current scores (one model call). 409 when the round isn't done.
 
 `Triage`: `{"status": "waiting" | "pending" | "done" | "failed", "error": "..." | null, "triaged_at": "..." | null}`. `waiting` while the round runs or is scored; `pending` once it is done and triage is queued or running; `failed` keeps the last error while the job retries (three attempts).
+
+- `GET /v1/projects/{slug}/rounds/{id}/compare[?with={round id}]` → `Compare`: round `{id}` (after) against `with` (before), which defaults to the round `{id}` rechecks (`400 fields.with` for an ordinary round without `with`; `404` for an unknown round or `{id}` itself).
+
+`Compare`:
+```json
+{
+  "before": {"id": "uuid", "label": "Round 4", "status": "done", "baseline_persona_id": null},
+  "after": {"id": "uuid", "label": "Recheck of Round 4", "status": "done", "baseline_persona_id": "uuid"},
+  "issues": [Issue & {"change": "fixed" | "still_there" | "new" | "not_confirmed" | "not_rechecked", "before_count": 2, "after_count": 0}],
+  "personas": [{"persona": {"id", "archetype", "name", "face"}, "baseline": false,
+    "before": {"runs": 3, "passed": 1, "failed": 2, "result": "pass" | "fail" | "mixed" | null, "resolved": "PARTLY", "findings": 4} | null,
+    "after": {...} | null}],
+  "summary": {"fixed": 1, "still_there": 0, "new": 1, "not_confirmed": 0, "not_rechecked": 2}
+}
+```
+- `issues`: every issue either round holds evidence for, or that the after round fixed, high severity first. `fixed`: the after round fixed it. `still_there`: both rounds hold evidence. `new`: only the after round does. `not_confirmed`: a persona that showed it ran again without it, but it isn't fixed (the baseline failed, a run didn't finish, or triage hasn't run yet). `not_rechecked`: none of the personas that showed it ran again.
+- `personas`: the after round's personas with the baseline last, then those only the before round ran (`after: null`). `result` is `mixed` when some runs passed and some failed, `null` until scored.
+
+The fixed rule: when a recheck is triaged, an `open` issue (not `test_artifact`) of the round it rechecks becomes `fixed`, with `fixed_round_id` the recheck, when a rechecked (not baseline) persona showed it there, the recheck holds no evidence for it, every recheck run of those personas finished, and the baseline persona finished every run and passed them all with the same actions. A recheck without a baseline fixes nothing. Triaging the recheck again first reopens what it fixed, then applies the rule again.
 
 How triage works: when the last persona is scored, a `triage_round` job runs with the round's validator model. It reads every persona's verdicts and findings, the transcripts of runs that failed or had a medium or high finding (three per persona at most), the bot profile, the bot's system prompt (`bot_context`) and up to 30 known issues of the project. It writes at most 8 issues. An issue it matches to a known one adds evidence there and sets `last_round_id`; a `fixed` issue that comes back is `open` again; a `dismissed` one stays dismissed. Running triage again on a round (a rescore, or the endpoint above) replaces that round's evidence and the open issues only it found. A round where every run passed with no medium or high finding is marked triaged without a model call. Prompt version `triage@1`.
 - `GET /v1/projects/{slug}/brief[?round={id}]` → `text/markdown`: the fix brief for a coding agent. Without `round`, every open issue in the project; with it, the open issues that round found. Each issue has its severity, likely cause in words, summary, the personas it hit and up to three quoted turns (`message N` counts every message from 1), then a closing request to fix the bot (not the personas) and run a recheck. Open `test_artifact` issues are counted and left out. It never includes full transcripts, the bot's headers, its command or the URL's query string. The "Copy for your agent" button and the MCP `get_fix_brief` tool use this text.

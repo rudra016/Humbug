@@ -86,7 +86,8 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: GetTriageRound :one
 SELECT r.status, r.validator, r.label, pr.id AS project_id, pr.name AS project_name,
-    pr.workspace_id, pr.bot_profile, pr.bot_context
+    pr.workspace_id, pr.bot_profile, pr.bot_context, r.recheck_of,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id
 FROM rounds r
 JOIN projects pr ON pr.id = r.project_id
 WHERE r.id = $1;
@@ -147,3 +148,54 @@ SELECT id FROM rounds WHERE id = $1 FOR UPDATE;
 -- name: ResetRoundTriage :exec
 -- A rescore or a "triage again" makes the round's triage pending.
 UPDATE rounds SET triaged_at = NULL, triage_error = NULL WHERE id = $1;
+
+-- Rechecks (plan.md section 7a).
+
+-- name: UnfixRoundIssues :exec
+-- Undo the fixes a previous triage of this recheck made.
+UPDATE issues SET status = 'open', fixed_round_id = NULL, updated_at = now()
+WHERE fixed_round_id = $1 AND status = 'fixed';
+
+-- name: ListFixedByRecheck :many
+-- Open issues of the source round a recheck shows are gone: a rechecked
+-- (not baseline) persona had evidence for it in the source round, the recheck
+-- holds no evidence for it, and every recheck run of those personas finished.
+SELECT i.id FROM issues i
+WHERE i.status = 'open' AND i.cause <> 'test_artifact'
+  AND EXISTS (SELECT 1 FROM issue_evidence e
+      JOIN round_personas rp ON rp.round_id = sqlc.arg(round_id)::uuid AND rp.persona_id = e.persona_id AND NOT rp.baseline
+      WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(source_round_id)::uuid)
+  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(round_id)::uuid)
+  AND NOT EXISTS (SELECT 1 FROM runs ru
+      JOIN issue_evidence e ON e.issue_id = i.id AND e.round_id = sqlc.arg(source_round_id)::uuid AND e.persona_id = ru.persona_id
+      WHERE ru.round_id = sqlc.arg(round_id)::uuid AND ru.status <> 'done');
+
+-- name: MarkIssueFixed :exec
+UPDATE issues SET status = 'fixed', fixed_round_id = sqlc.arg(round_id)::uuid, updated_at = now()
+WHERE id = sqlc.arg(id)::uuid AND status = 'open';
+
+-- name: ListCompareIssues :many
+-- Issues either round holds evidence for or that the after round fixed, with
+-- the evidence count in each.
+SELECT sqlc.embed(i),
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id)::int AS evidence_count,
+    (SELECT coalesce(jsonb_agg(x ORDER BY x->>'name'), '[]'::jsonb) FROM (
+        SELECT DISTINCT jsonb_build_object('id', p.id, 'archetype', p.archetype, 'name', p.name, 'face', v.face_spec->'face') AS x
+        FROM issue_evidence e
+        JOIN personas p ON p.id = e.persona_id
+        JOIN persona_versions v ON v.persona_id = p.id AND v.version = p.current_version
+        WHERE e.issue_id = i.id) s)::jsonb AS personas,
+    lr.label AS last_round_label,
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(before_id)::uuid)::int AS before_count,
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(after_id)::uuid)::int AS after_count,
+    (SELECT coalesce(array_agg(DISTINCT e.persona_id), '{}') FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = sqlc.arg(before_id)::uuid)::uuid[] AS before_personas
+FROM issues i
+LEFT JOIN rounds lr ON lr.id = i.last_round_id
+WHERE i.project_id = sqlc.arg(project_id)::uuid
+    AND (i.fixed_round_id = sqlc.arg(after_id)::uuid
+        OR EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id IN (sqlc.arg(before_id)::uuid, sqlc.arg(after_id)::uuid)))
+ORDER BY CASE i.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, i.created_at;
+
+-- name: CountUnfinishedRuns :one
+SELECT count(*)::int FROM runs WHERE round_id = $1 AND persona_id = $2 AND status <> 'done';

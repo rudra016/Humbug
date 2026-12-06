@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countUnfinishedRuns = `-- name: CountUnfinishedRuns :one
+SELECT count(*)::int FROM runs WHERE round_id = $1 AND persona_id = $2 AND status <> 'done'
+`
+
+type CountUnfinishedRunsParams struct {
+	RoundID   pgtype.UUID `json:"round_id"`
+	PersonaID pgtype.UUID `json:"persona_id"`
+}
+
+func (q *Queries) CountUnfinishedRuns(ctx context.Context, arg CountUnfinishedRunsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countUnfinishedRuns, arg.RoundID, arg.PersonaID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteOrphanRoundIssues = `-- name: DeleteOrphanRoundIssues :exec
 DELETE FROM issues i
 WHERE i.first_round_id = $1 AND i.status = 'open'
@@ -131,21 +147,24 @@ func (q *Queries) GetRoundTriage(ctx context.Context, id pgtype.UUID) (GetRoundT
 const getTriageRound = `-- name: GetTriageRound :one
 
 SELECT r.status, r.validator, r.label, pr.id AS project_id, pr.name AS project_name,
-    pr.workspace_id, pr.bot_profile, pr.bot_context
+    pr.workspace_id, pr.bot_profile, pr.bot_context, r.recheck_of,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id
 FROM rounds r
 JOIN projects pr ON pr.id = r.project_id
 WHERE r.id = $1
 `
 
 type GetTriageRoundRow struct {
-	Status      string      `json:"status"`
-	Validator   []byte      `json:"validator"`
-	Label       string      `json:"label"`
-	ProjectID   pgtype.UUID `json:"project_id"`
-	ProjectName string      `json:"project_name"`
-	WorkspaceID string      `json:"workspace_id"`
-	BotProfile  []byte      `json:"bot_profile"`
-	BotContext  *string     `json:"bot_context"`
+	Status            string      `json:"status"`
+	Validator         []byte      `json:"validator"`
+	Label             string      `json:"label"`
+	ProjectID         pgtype.UUID `json:"project_id"`
+	ProjectName       string      `json:"project_name"`
+	WorkspaceID       string      `json:"workspace_id"`
+	BotProfile        []byte      `json:"bot_profile"`
+	BotContext        *string     `json:"bot_context"`
+	RecheckOf         pgtype.UUID `json:"recheck_of"`
+	BaselinePersonaID pgtype.UUID `json:"baseline_persona_id"`
 }
 
 // Triage (jobs/triage.go).
@@ -161,6 +180,8 @@ func (q *Queries) GetTriageRound(ctx context.Context, id pgtype.UUID) (GetTriage
 		&i.WorkspaceID,
 		&i.BotProfile,
 		&i.BotContext,
+		&i.RecheckOf,
+		&i.BaselinePersonaID,
 	)
 	return i, err
 }
@@ -226,6 +247,129 @@ func (q *Queries) InsertIssueEvidence(ctx context.Context, arg InsertIssueEviden
 		arg.Validator,
 	)
 	return err
+}
+
+const listCompareIssues = `-- name: ListCompareIssues :many
+SELECT i.id, i.project_id, i.title, i.summary, i.severity, i.cause, i.status, i.dismissed_reason, i.first_round_id, i.last_round_id, i.fixed_round_id, i.status_by, i.model, i.prompt_version, i.created_at, i.updated_at,
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id)::int AS evidence_count,
+    (SELECT coalesce(jsonb_agg(x ORDER BY x->>'name'), '[]'::jsonb) FROM (
+        SELECT DISTINCT jsonb_build_object('id', p.id, 'archetype', p.archetype, 'name', p.name, 'face', v.face_spec->'face') AS x
+        FROM issue_evidence e
+        JOIN personas p ON p.id = e.persona_id
+        JOIN persona_versions v ON v.persona_id = p.id AND v.version = p.current_version
+        WHERE e.issue_id = i.id) s)::jsonb AS personas,
+    lr.label AS last_round_label,
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = $1::uuid)::int AS before_count,
+    (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = $2::uuid)::int AS after_count,
+    (SELECT coalesce(array_agg(DISTINCT e.persona_id), '{}') FROM issue_evidence e
+        WHERE e.issue_id = i.id AND e.round_id = $1::uuid)::uuid[] AS before_personas
+FROM issues i
+LEFT JOIN rounds lr ON lr.id = i.last_round_id
+WHERE i.project_id = $3::uuid
+    AND (i.fixed_round_id = $2::uuid
+        OR EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id IN ($1::uuid, $2::uuid)))
+ORDER BY CASE i.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, i.created_at
+`
+
+type ListCompareIssuesParams struct {
+	BeforeID  pgtype.UUID `json:"before_id"`
+	AfterID   pgtype.UUID `json:"after_id"`
+	ProjectID pgtype.UUID `json:"project_id"`
+}
+
+type ListCompareIssuesRow struct {
+	Issue          Issue         `json:"issue"`
+	EvidenceCount  int32         `json:"evidence_count"`
+	Personas       []byte        `json:"personas"`
+	LastRoundLabel *string       `json:"last_round_label"`
+	BeforeCount    int32         `json:"before_count"`
+	AfterCount     int32         `json:"after_count"`
+	BeforePersonas []pgtype.UUID `json:"before_personas"`
+}
+
+// Issues either round holds evidence for or that the after round fixed, with
+// the evidence count in each.
+func (q *Queries) ListCompareIssues(ctx context.Context, arg ListCompareIssuesParams) ([]ListCompareIssuesRow, error) {
+	rows, err := q.db.Query(ctx, listCompareIssues, arg.BeforeID, arg.AfterID, arg.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListCompareIssuesRow{}
+	for rows.Next() {
+		var i ListCompareIssuesRow
+		if err := rows.Scan(
+			&i.Issue.ID,
+			&i.Issue.ProjectID,
+			&i.Issue.Title,
+			&i.Issue.Summary,
+			&i.Issue.Severity,
+			&i.Issue.Cause,
+			&i.Issue.Status,
+			&i.Issue.DismissedReason,
+			&i.Issue.FirstRoundID,
+			&i.Issue.LastRoundID,
+			&i.Issue.FixedRoundID,
+			&i.Issue.StatusBy,
+			&i.Issue.Model,
+			&i.Issue.PromptVersion,
+			&i.Issue.CreatedAt,
+			&i.Issue.UpdatedAt,
+			&i.EvidenceCount,
+			&i.Personas,
+			&i.LastRoundLabel,
+			&i.BeforeCount,
+			&i.AfterCount,
+			&i.BeforePersonas,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFixedByRecheck = `-- name: ListFixedByRecheck :many
+SELECT i.id FROM issues i
+WHERE i.status = 'open' AND i.cause <> 'test_artifact'
+  AND EXISTS (SELECT 1 FROM issue_evidence e
+      JOIN round_personas rp ON rp.round_id = $1::uuid AND rp.persona_id = e.persona_id AND NOT rp.baseline
+      WHERE e.issue_id = i.id AND e.round_id = $2::uuid)
+  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id = $1::uuid)
+  AND NOT EXISTS (SELECT 1 FROM runs ru
+      JOIN issue_evidence e ON e.issue_id = i.id AND e.round_id = $2::uuid AND e.persona_id = ru.persona_id
+      WHERE ru.round_id = $1::uuid AND ru.status <> 'done')
+`
+
+type ListFixedByRecheckParams struct {
+	RoundID       pgtype.UUID `json:"round_id"`
+	SourceRoundID pgtype.UUID `json:"source_round_id"`
+}
+
+// Open issues of the source round a recheck shows are gone: a rechecked
+// (not baseline) persona had evidence for it in the source round, the recheck
+// holds no evidence for it, and every recheck run of those personas finished.
+func (q *Queries) ListFixedByRecheck(ctx context.Context, arg ListFixedByRecheckParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listFixedByRecheck, arg.RoundID, arg.SourceRoundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listIssueEvidence = `-- name: ListIssueEvidence :many
@@ -583,6 +727,21 @@ func (q *Queries) LockRoundForTriage(ctx context.Context, id pgtype.UUID) (pgtyp
 	return id_2, err
 }
 
+const markIssueFixed = `-- name: MarkIssueFixed :exec
+UPDATE issues SET status = 'fixed', fixed_round_id = $1::uuid, updated_at = now()
+WHERE id = $2::uuid AND status = 'open'
+`
+
+type MarkIssueFixedParams struct {
+	RoundID pgtype.UUID `json:"round_id"`
+	ID      pgtype.UUID `json:"id"`
+}
+
+func (q *Queries) MarkIssueFixed(ctx context.Context, arg MarkIssueFixedParams) error {
+	_, err := q.db.Exec(ctx, markIssueFixed, arg.RoundID, arg.ID)
+	return err
+}
+
 const markRoundTriaged = `-- name: MarkRoundTriaged :exec
 UPDATE rounds SET triaged_at = now(), triage_error = NULL WHERE id = $1
 `
@@ -651,5 +810,18 @@ type TouchIssueParams struct {
 // that came back is open again. Dismissed issues stay dismissed.
 func (q *Queries) TouchIssue(ctx context.Context, arg TouchIssueParams) error {
 	_, err := q.db.Exec(ctx, touchIssue, arg.RoundID, arg.ID)
+	return err
+}
+
+const unfixRoundIssues = `-- name: UnfixRoundIssues :exec
+
+UPDATE issues SET status = 'open', fixed_round_id = NULL, updated_at = now()
+WHERE fixed_round_id = $1 AND status = 'fixed'
+`
+
+// Rechecks (plan.md section 7a).
+// Undo the fixes a previous triage of this recheck made.
+func (q *Queries) UnfixRoundIssues(ctx context.Context, fixedRoundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unfixRoundIssues, fixedRoundID)
 	return err
 }

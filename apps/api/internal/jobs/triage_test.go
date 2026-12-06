@@ -205,3 +205,138 @@ func TestTriageWorkerSkipsACleanRound(t *testing.T) {
 		t.Error("clean round not marked triaged")
 	}
 }
+
+// matchTriager answers with one issue matched to the known issue titled
+// title (found in the prompt), quoting the bot's echo; or no issues.
+type matchTriager struct {
+	title string
+	calls int
+}
+
+func (f *matchTriager) Family() llm.Family { return llm.Anthropic }
+func (f *matchTriager) Name() string       { return "judge-test" }
+func (f *matchTriager) Complete(_ context.Context, msgs []llm.Message, _ llm.Options) (*llm.Response, error) {
+	f.calls++
+	if f.title == "" {
+		return &llm.Response{Stop: llm.StopEnd, Text: `{"issues":[]}`}, nil
+	}
+	ref := ""
+	for _, line := range strings.Split(msgs[0].Content, "\n") {
+		if strings.Contains(line, "] "+f.title+":") {
+			ref = strings.Fields(line)[0]
+		}
+	}
+	return &llm.Response{Stop: llm.StopEnd, Text: fmt.Sprintf(`{"issues":[{"evidence":[{"persona":"P1","run":1,"turn":1,"quote":"Still not helping.","note":"n"}],
+	  "likely_cause":"prompt","match":%q,"severity":"high","summary":"s","title":"%s"}]}`, ref, f.title)}, nil
+}
+
+func TestTriageRecheckFixedRule(t *testing.T) {
+	e := newWorkerEnv(t, "http://127.0.0.1:1")
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A second persona, B, for the baseline.
+	b, err := e.q.CreatePersona(ctx, store.CreatePersonaParams{ProjectID: e.project, Archetype: "cooperative", Name: "Bo", Enabled: true})
+	must(err)
+	_, err = e.q.CreatePersonaVersion(ctx, store.CreatePersonaVersionParams{
+		PersonaID: b.ID, Version: 1, Brief: "You are Bo.", Expected: "Helps.", Traits: []byte("{}"), UnknownTerms: []string{}, FaceSpec: []byte(`{"face":3}`), Source: "generated",
+	})
+	must(err)
+	a := e.persona
+
+	// finish marks the round's runs done with a short transcript and scores
+	// each persona's run resolved or not.
+	finish := func(round pgtype.UUID, verdicts map[pgtype.UUID]string) {
+		t.Helper()
+		_, err := e.pool.Exec(ctx, `UPDATE runs SET status = 'done', transcript = '[{"role":"persona","text":"Help me."},{"role":"bot","text":"Still not helping."}]' WHERE round_id = $1`, round)
+		must(err)
+		_, err = e.pool.Exec(ctx, `UPDATE rounds SET status = 'done' WHERE id = $1`, round)
+		must(err)
+		_, err = e.pool.Exec(ctx, `DELETE FROM scores WHERE round_id = $1`, round)
+		must(err)
+		for persona, v := range verdicts {
+			_, err := e.pool.Exec(ctx, `INSERT INTO scores (round_id, persona_id, run_id, validator, verdict, reason, evidence, model, prompt_version)
+				SELECT round_id, persona_id, id, 'resolved', $3, 'r', '{"findings":[],"needs":[]}', 'm', 'resolved@2' FROM runs WHERE round_id = $1 AND persona_id = $2`, round, persona, v)
+			must(err)
+		}
+	}
+
+	// The source round: A unresolved, B resolved.
+	e.newRound("S")
+	src := e.round
+	finish(src, map[pgtype.UUID]string{a: "UNRESOLVED", b.ID: "RESOLVED"})
+	var runA, runB pgtype.UUID
+	must(e.pool.QueryRow(ctx, `SELECT id FROM runs WHERE round_id = $1 AND persona_id = $2`, src, a).Scan(&runA))
+	must(e.pool.QueryRow(ctx, `SELECT id FROM runs WHERE round_id = $1 AND persona_id = $2`, src, b.ID).Scan(&runB))
+	issue := func(title, cause string, run, persona pgtype.UUID) pgtype.UUID {
+		id, err := e.q.InsertIssue(ctx, store.InsertIssueParams{ProjectID: e.project, Title: title, Summary: ".", Severity: "high", Cause: cause, FirstRoundID: src, Model: "m", PromptVersion: "triage@1"})
+		must(err)
+		must(e.q.InsertIssueEvidence(ctx, store.InsertIssueEvidenceParams{IssueID: id, RoundID: src, RunID: run, PersonaID: persona, Quote: "Still not helping.", Note: "n"}))
+		return id
+	}
+	gone := issue("Never helps", "prompt", runA, a)
+	artifact := issue("Persona claims a click", "test_artifact", runA, a)
+	baselineOnly := issue("Only the baseline saw this", "prompt", runB, b.ID)
+
+	// The recheck: A again, B as the baseline, both resolved now.
+	rc, err := e.q.CreateRound(ctx, store.CreateRoundParams{ProjectID: e.project, Label: "Recheck", Repeats: 1, MaxTurns: 6, RecheckOf: src,
+		Caller: []byte(`{"family":"openai","model":"gpt-test"}`), Validator: []byte(`{"family":"anthropic","model":"judge-test"}`)})
+	must(err)
+	_, err = e.q.PinRecheckPersonas(ctx, store.PinRecheckPersonasParams{RoundID: rc.ID, SourceRoundID: src, PersonaIds: []pgtype.UUID{a, b.ID}, Baseline: b.ID})
+	must(err)
+	_, err = e.q.CreateRuns(ctx, store.CreateRunsParams{RoundID: rc.ID, Repeats: 1})
+	must(err)
+	finish(rc.ID, map[pgtype.UUID]string{a: "RESOLVED", b.ID: "RESOLVED"})
+
+	status := func(id pgtype.UUID) (string, pgtype.UUID) {
+		t.Helper()
+		var s string
+		var fixed pgtype.UUID
+		must(e.pool.QueryRow(ctx, `SELECT status, fixed_round_id FROM issues WHERE id = $1`, id).Scan(&s, &fixed))
+		return s, fixed
+	}
+	args := TriageArgs{RoundID: rc.ID.String()}
+
+	// Everything passed: no model call, and the issue A showed is fixed by
+	// the recheck. Test artifacts and issues only the baseline showed aren't.
+	m := &matchTriager{}
+	e.triage(m, args)
+	if s, fixed := status(gone); m.calls != 0 || s != "fixed" || fixed != rc.ID {
+		t.Fatalf("gone issue: %s fixed by %v, %d calls", s, fixed, m.calls)
+	}
+	if s, _ := status(artifact); s != "open" {
+		t.Errorf("test artifact = %s", s)
+	}
+	if s, _ := status(baselineOnly); s != "open" {
+		t.Errorf("baseline-only issue = %s", s)
+	}
+
+	// The baseline fails: the triage again undoes the fix.
+	finish(rc.ID, map[pgtype.UUID]string{a: "RESOLVED", b.ID: "UNRESOLVED"})
+	e.triage(m, args)
+	if s, fixed := status(gone); s != "open" || fixed.Valid {
+		t.Fatalf("with a failing baseline: %s fixed by %v", s, fixed)
+	}
+
+	// The baseline passes but A's run didn't finish: not fixed.
+	finish(rc.ID, map[pgtype.UUID]string{a: "RESOLVED", b.ID: "RESOLVED"})
+	_, err = e.pool.Exec(ctx, `UPDATE runs SET status = 'failed' WHERE round_id = $1 AND persona_id = $2`, rc.ID, a)
+	must(err)
+	e.triage(m, args)
+	if s, _ := status(gone); s != "open" {
+		t.Fatalf("with an unfinished run: %s", s)
+	}
+
+	// Still there: A fails again and triage matches the known issue.
+	finish(rc.ID, map[pgtype.UUID]string{a: "UNRESOLVED", b.ID: "RESOLVED"})
+	e.triage(&matchTriager{title: "Never helps"}, args)
+	var n int
+	must(e.pool.QueryRow(ctx, `SELECT count(*) FROM issue_evidence WHERE issue_id = $1 AND round_id = $2`, gone, rc.ID).Scan(&n))
+	if s, _ := status(gone); s != "open" || n != 1 {
+		t.Fatalf("still there: %s with %d evidence in the recheck", s, n)
+	}
+}

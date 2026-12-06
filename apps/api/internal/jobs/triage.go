@@ -105,7 +105,7 @@ func (w *TriageWorker) Work(ctx context.Context, job *river.Job[TriageArgs]) err
 	}
 
 	err = pgx.BeginFunc(context.WithoutCancel(ctx), w.Pool, func(tx pgx.Tx) error {
-		return saveTriage(ctx, store.New(tx), roundID, round.ProjectID, res, refs)
+		return saveTriage(ctx, store.New(tx), roundID, round, res, refs)
 	})
 	if err != nil {
 		return err
@@ -119,6 +119,9 @@ type triageRefs struct {
 	persona map[string]pgtype.UUID         // P1 -> persona id
 	run     map[string]map[int]pgtype.UUID // P1 -> repeat -> run id
 	known   map[string]pgtype.UUID         // I1 -> issue id
+	// baselinePassed: the recheck's baseline persona passed every run it
+	// finished (false without a baseline; saveTriage checks it ran them all).
+	baselinePassed bool
 }
 
 // triageInput gathers the round's personas, done runs, scores and the
@@ -184,6 +187,9 @@ func triageInput(ctx context.Context, q *store.Queries, roundID pgtype.UUID, rou
 			}
 			tp.Runs = append(tp.Runs, tr)
 		}
+		if p.ID == round.BaselinePersonaID {
+			refs.baselinePassed = baselinePassed(byPersona[p.ID], tp.Runs, byRun, runs, p.ID)
+		}
 		in.Personas = append(in.Personas, tp)
 	}
 	for i, k := range known {
@@ -195,8 +201,12 @@ func triageInput(ctx context.Context, q *store.Queries, roundID pgtype.UUID, rou
 }
 
 // saveTriage replaces the round's earlier triage with res, in one transaction.
-func saveTriage(ctx context.Context, q *store.Queries, roundID, projectID pgtype.UUID, res *triage.Result, refs triageRefs) error {
+func saveTriage(ctx context.Context, q *store.Queries, roundID pgtype.UUID, round store.GetTriageRoundRow, res *triage.Result, refs triageRefs) error {
+	projectID := round.ProjectID
 	if _, err := q.LockRoundForTriage(ctx, roundID); err != nil {
+		return err
+	}
+	if err := q.UnfixRoundIssues(ctx, roundID); err != nil {
 		return err
 	}
 	if err := q.DeleteRoundEvidence(ctx, roundID); err != nil {
@@ -231,7 +241,69 @@ func saveTriage(ctx context.Context, q *store.Queries, roundID, projectID pgtype
 			}
 		}
 	}
+	if round.RecheckOf.Valid {
+		if err := markFixed(ctx, q, roundID, round, refs); err != nil {
+			return err
+		}
+	}
 	return q.MarkRoundTriaged(ctx, roundID)
+}
+
+// markFixed applies the fixed rule (plan.md section 7a) after a recheck's
+// triage: an open issue of the source round is fixed when the recheck holds
+// no evidence for it, every rechecked persona that showed it finished its
+// runs, and the baseline persona finished and passed every run. A recheck
+// without a baseline (no persona of the source round passed) fixes nothing.
+func markFixed(ctx context.Context, q *store.Queries, roundID pgtype.UUID, round store.GetTriageRoundRow, refs triageRefs) error {
+	if !round.BaselinePersonaID.Valid || !refs.baselinePassed {
+		return nil
+	}
+	n, err := q.CountUnfinishedRuns(ctx, store.CountUnfinishedRunsParams{RoundID: roundID, PersonaID: round.BaselinePersonaID})
+	if err != nil || n > 0 {
+		return err
+	}
+	ids, err := q.ListFixedByRecheck(ctx, store.ListFixedByRecheckParams{RoundID: roundID, SourceRoundID: round.RecheckOf})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if err := q.MarkIssueFixed(ctx, store.MarkIssueFixedParams{ID: id, RoundID: roundID}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// baselinePassed is the outcome rule (settle in httpapi/report.go) over a
+// persona's done runs: each has a resolved score and nothing failing, and
+// its actions stayed the same across runs.
+func baselinePassed(personaScores []store.Score, runs []triage.Run, byRun map[pgtype.UUID][]store.Score, rows []store.ListTriageRunsRow, personaID pgtype.UUID) bool {
+	for _, s := range personaScores {
+		if s.Validator == "same_actions" && s.Verdict != nil && *s.Verdict == "DIFFERENT" {
+			return false
+		}
+	}
+	if len(runs) == 0 {
+		return false
+	}
+	for _, r := range runs {
+		if r.Failed {
+			return false
+		}
+	}
+	for _, row := range rows {
+		if row.PersonaID != personaID {
+			continue
+		}
+		resolved := false
+		for _, s := range byRun[row.ID] {
+			resolved = resolved || (s.Validator == "resolved" && s.Verdict != nil)
+		}
+		if !resolved {
+			return false
+		}
+	}
+	return true
 }
 
 // scoreEvidence is the part of a score's evidence triage reads.
