@@ -185,6 +185,33 @@ Quality controls:
 - A small **golden set** of hand-labeled transcripts in the repo, run in CI, to catch validator drift when prompts or models change.
 - Every score stores the model, prompt version and raw output for audit.
 
+## 7a. After a round: fix brief, recheck, agent hand-off (decided 2026-12-06)
+
+A round should end in something a coding agent (Claude Code, Cursor) can act on, then confirm the fix. This is steps 6 and 7 of the `conversational-persona-testing` skill: issues with evidence and a likely cause, then rerun the affected personas plus a baseline with unchanged briefs and report before and after.
+
+Owner decisions (2026-12-06):
+
+| Question | Decision |
+|---|---|
+| Who gets the feedback | The **coding agent** that edits the bot. Not the bot at runtime. |
+| First hand-off | **Fix brief plus "Copy for your agent"** (markdown). MCP comes after. |
+| What the agent may do | Read, and start **rechecks within a per-project spending cap**. It never edits personas. |
+| Fix advice | **Evidence plus likely cause** (system prompt, tool, data or knowledge, test artifact, unknown). No suggested code or prompt edits: Humbug can't see the code. |
+| Making issues | **One model pass** after scoring, on the round's validator model, reading findings, transcripts, the bot analysis, the optional system prompt and the project's open issues. Quotes not found word for word in a transcript are dropped. |
+| Bot context | Transcripts plus analysis by default; an optional **system prompt** (the existing `bot_context`, edited in the Bot section) sharpens causes. |
+| Issue life | **Tracked per project** with status: open, fixed (only when a recheck confirms it), dismissed with a reason. Dismissals are a signal for improving validators. |
+| Recheck | **Affected personas plus one baseline** that passed, same frozen briefs, models and repeats. |
+| Where issues show | **Both**: an Issues item in the project sidebar after Rounds, and on each round page. |
+| Copy format | **Brief with quotes**: each open issue with severity, likely cause, quoted turns and personas hit, then a line asking the agent to fix and recheck. No full transcripts. |
+
+Phases:
+
+1. **Fix brief.** Issues and evidence tables; triage job after scoring (`triage@1`); issues API and a markdown brief endpoint; a small hand-labelled triage golden set; web: Issues section, round-page issues, copy button, system prompt box.
+2. **Recheck and before/after.** Rounds limited to chosen personas, `recheck_of` a round, baseline pick; comparison per issue (fixed, still there, new) and per persona; an issue becomes fixed only when the recheck shows no evidence for it and the baseline still passes.
+3. **MCP for coding agents.** Project API tokens (hashed); a remote MCP endpoint on the Go API with `list_rounds`, `get_fix_brief`, `get_issue`, `get_transcript`, `recheck` (capped), `get_round_status`, `compare_rounds`; a per-project spending cap. Bots on the developer's machine still need the local runner (week 7).
+
+Proof for the whole loop: on support-bot, a round produces a brief, Claude Code fixes the demo bot, a recheck shows the issues fixed and the baseline still passing.
+
 ## 8. Features
 
 ### v1
