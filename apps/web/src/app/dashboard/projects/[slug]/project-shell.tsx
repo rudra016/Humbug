@@ -13,9 +13,9 @@ import { hintFor, type Hint, type Progress, type SectionId } from "./section-hin
 
 /**
  * The project page shows one section at a time, picked from a sidebar listed in
- * setup order: Bot, Bot analysis, Personas, Rounds. Every panel stays mounted
- * (only hidden), so polling and edits in one section survive a visit to
- * another. The section is mirrored to `?section=` so a link can open it.
+ * setup order: Bot, Bot analysis, Personas, Rounds, then Issues. Every panel
+ * stays mounted (only hidden), so polling and edits in one section survive a
+ * visit to another. The section is mirrored to `?section=` so a link can open it.
  */
 
 const ITEMS: { id: SectionId; label: string }[] = [
@@ -23,6 +23,7 @@ const ITEMS: { id: SectionId; label: string }[] = [
   { id: "analysis", label: "Bot analysis" },
   { id: "personas", label: "Personas" },
   { id: "rounds", label: "Rounds" },
+  { id: "issues", label: "Issues" },
 ];
 
 /** Something the next section should do on arrival. */

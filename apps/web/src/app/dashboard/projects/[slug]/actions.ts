@@ -11,6 +11,11 @@ import {
   type PersonaLibraryList,
   type PersonaList,
 } from "@/lib/persona-types";
+import type {
+  Issue,
+  IssueDetail,
+  IssueList,
+} from "@/lib/issue-types";
 import type { Round, RunSummary } from "@/lib/round-types";
 
 export type CheckConnectionState = {
@@ -493,5 +498,135 @@ export async function rewriteLibraryPersonas(slug: string): Promise<QueuePersona
     return { ok: false, error: res.error || "Could not rewrite personas.", status: res.status };
   }
   return { ok: true, queued: true };
+}
+
+export type ListIssuesResult =
+  | { ok: true; issues: Issue[] }
+  | { ok: false; error: string; status?: number };
+
+export async function listIssues(slug: string): Promise<ListIssuesResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiGet<IssueList>(
+    `/v1/projects/${encodeURIComponent(s)}/issues`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not load issues.",
+      status: res.status,
+    };
+  }
+  return { ok: true, issues: res.data.issues ?? [] };
+}
+
+export type IssueDetailResult =
+  | { ok: true; issue: Issue; evidence: IssueDetail["evidence"] }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function getIssue(
+  slug: string,
+  id: string,
+): Promise<IssueDetailResult> {
+  const s = slug.trim();
+  const issueId = id.trim();
+  if (!s || !issueId) return { ok: false, error: "Missing project or issue." };
+  const res = await apiGet<IssueDetail>(
+    `/v1/projects/${encodeURIComponent(s)}/issues/${encodeURIComponent(issueId)}`,
+  );
+  if (!res.ok) {
+    if (res.status === 404) {
+      return { ok: false, error: "Issue not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not load the issue.",
+      status: res.status,
+    };
+  }
+  return {
+    ok: true,
+    issue: res.data.issue,
+    evidence: res.data.evidence ?? [],
+  };
+}
+
+export async function dismissIssue(
+  slug: string,
+  id: string,
+  reason: string,
+): Promise<IssueDetailResult> {
+  const s = slug.trim();
+  const issueId = id.trim();
+  if (!s || !issueId) return { ok: false, error: "Missing project or issue." };
+  const res = await apiPost<IssueDetail>(
+    `/v1/projects/${encodeURIComponent(s)}/issues/${encodeURIComponent(issueId)}/dismiss`,
+    { reason },
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not dismiss the issue.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "You need write access to dismiss issues.",
+        status: 403,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Issue not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not dismiss the issue.",
+      status: res.status,
+    };
+  }
+  return {
+    ok: true,
+    issue: res.data.issue,
+    evidence: res.data.evidence ?? [],
+  };
+}
+
+export async function reopenIssue(
+  slug: string,
+  id: string,
+): Promise<IssueDetailResult> {
+  const s = slug.trim();
+  const issueId = id.trim();
+  if (!s || !issueId) return { ok: false, error: "Missing project or issue." };
+  const res = await apiPost<IssueDetail>(
+    `/v1/projects/${encodeURIComponent(s)}/issues/${encodeURIComponent(issueId)}/reopen`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "You need write access to reopen issues.",
+        status: 403,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Issue not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not reopen the issue.",
+      status: res.status,
+    };
+  }
+  return {
+    ok: true,
+    issue: res.data.issue,
+    evidence: res.data.evidence ?? [],
+  };
 }
 

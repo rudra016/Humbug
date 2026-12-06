@@ -1,9 +1,10 @@
 /**
  * Project page sections, in setup order, and what the sidebar says about each.
  * Shared by the server page (first section, first hints) and the client shell.
+ * Issues sits after Rounds (plan.md 7a); it is not part of firstUnfinished.
  */
 
-export const SECTIONS = ["bot", "analysis", "personas", "rounds"] as const;
+export const SECTIONS = ["bot", "analysis", "personas", "rounds", "issues"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export type Hint = { text: string; warn?: boolean };
@@ -20,6 +21,10 @@ export type Progress = {
   /** Personas are being written by the analysis. */
   generating: boolean;
   rounds: number;
+  /** Open issues (sidebar hint). */
+  issuesOpen: number;
+  /** Any open issue is high severity. */
+  issuesHigh: boolean;
 };
 
 export function isSectionId(v: unknown): v is SectionId {
@@ -53,5 +58,23 @@ export function hintFor(id: SectionId, p: Progress): Hint {
     case "rounds":
       if (p.rounds === 0) return { text: "None yet" };
       return { text: p.rounds === 1 ? "1 round" : `${p.rounds} rounds` };
+    case "issues":
+      if (p.issuesOpen === 0) return { text: "None open" };
+      return {
+        text: p.issuesOpen === 1 ? "1 open" : `${p.issuesOpen} open`,
+        warn: p.issuesHigh,
+      };
   }
+}
+
+/** Sidebar open-issue counts from a list of issues. */
+export function issuesProgress(issues: { status: string; severity: string }[]): {
+  issuesOpen: number;
+  issuesHigh: boolean;
+} {
+  const open = issues.filter((i) => i.status === "open");
+  return {
+    issuesOpen: open.length,
+    issuesHigh: open.some((i) => i.severity === "high"),
+  };
 }

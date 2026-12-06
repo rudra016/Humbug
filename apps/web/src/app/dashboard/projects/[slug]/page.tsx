@@ -9,14 +9,21 @@ import {
   type Project,
 } from "@/lib/api";
 import { isActiveAnalysis, type Analysis } from "@/lib/analysis-types";
+import type { IssueList } from "@/lib/issue-types";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
 import { BotSection, type BotRow } from "./bot-section";
+import { IssuesSection } from "./issues-section";
 import { ProjectInsights } from "./project-insights";
 import { Panel, ProjectShell } from "./project-shell";
 import { RoundsSection } from "./rounds-section";
-import { firstUnfinished, isSectionId, type Progress } from "./section-hints";
+import {
+  firstUnfinished,
+  isSectionId,
+  issuesProgress,
+  type Progress,
+} from "./section-hints";
 
 type PageProps = {
   params: Promise<{ slug: string }>;
@@ -33,15 +40,23 @@ export default function ProjectPage({ params, searchParams }: PageProps) {
 
 async function ProjectBody({ params, searchParams }: PageProps) {
   const [{ slug }, query] = await Promise.all([params, searchParams]);
-  const [projectRes, meRes, personasRes, roundsRes, analysisRes, modelsRes] =
-    await Promise.all([
-      apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
-      apiGet<Me>("/v1/me"),
-      apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
-      apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
-      apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
-      apiGet<ModelsResponse>("/v1/models"),
-    ]);
+  const [
+    projectRes,
+    meRes,
+    personasRes,
+    roundsRes,
+    analysisRes,
+    modelsRes,
+    issuesRes,
+  ] = await Promise.all([
+    apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
+    apiGet<Me>("/v1/me"),
+    apiGet<PersonaList>(`/v1/projects/${encodeURIComponent(slug)}/personas`),
+    apiGet<RoundList>(`/v1/projects/${encodeURIComponent(slug)}/rounds`),
+    apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
+    apiGet<ModelsResponse>("/v1/models"),
+    apiGet<IssueList>(`/v1/projects/${encodeURIComponent(slug)}/issues`),
+  ]);
 
   if (!projectRes.ok) {
     if (projectRes.status === 404) notFound();
@@ -82,6 +97,10 @@ async function ProjectBody({ params, searchParams }: PageProps) {
   const modelsError = modelsRes.ok
     ? undefined
     : modelsRes.error || "Couldn’t load models for this plan.";
+  const issues = issuesRes.ok ? (issuesRes.data.issues ?? []) : [];
+  const issuesError = issuesRes.ok
+    ? undefined
+    : issuesRes.error || "Couldn’t load issues.";
   const botTarget = cfg.type === "command" ? cfg.command : cfg.url;
   const progress: Progress = {
     target: Boolean(botTarget),
@@ -91,6 +110,7 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     personas: personas.length,
     generating: isActiveAnalysis(analysis?.status) && personas.length === 0,
     rounds: rounds.length,
+    ...issuesProgress(issues),
   };
   // A link to a section wins; otherwise open on the first unfinished step.
   const section = isSectionId(query.section) ? query.section : firstUnfinished(progress);
@@ -149,6 +169,15 @@ async function ProjectBody({ params, searchParams }: PageProps) {
             models={models}
             modelsError={modelsError}
             loadError={roundsError}
+          />
+        </Panel>
+
+        <Panel id="issues">
+          <IssuesSection
+            slug={project.slug}
+            initial={issues}
+            canWrite={canWrite}
+            loadError={issuesError}
           />
         </Panel>
       </ProjectShell>
