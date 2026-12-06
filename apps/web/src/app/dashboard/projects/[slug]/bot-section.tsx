@@ -14,6 +14,7 @@ export function BotSection({
   canWrite,
   rows,
   botContext,
+  needsSignIn = false,
 }: {
   slug: string;
   canWrite: boolean;
@@ -21,6 +22,8 @@ export function BotSection({
   rows: BotRow[];
   /** Optional system prompt stored as project.bot_context. */
   botContext: string | null;
+  /** Bot uses auth.login or ${secrets}; test before analyzing (hb-109/112). */
+  needsSignIn?: boolean;
 }) {
   const { progress, updateProgress } = useShell();
   const ready = progress.connected || progress.analysis === "done";
@@ -30,8 +33,22 @@ export function BotSection({
       <h2 className="font-display text-xl font-semibold tracking-tight">Bot</h2>
       <p className="mt-2 text-sm text-ink-2">
         Where Humbug sends each message. Change it with Edit above.
+        {needsSignIn
+          ? " Test the connection before analyzing — Humbug must be able to sign in."
+          : null}
       </p>
-      <dl className="mt-5 max-w-2xl space-y-2.5 text-sm">
+
+      <div className="mt-6 max-w-2xl">
+        <TestConnection
+          slug={slug}
+          canWrite={canWrite}
+          onResult={(ok) => {
+            if (ok) updateProgress({ connected: true });
+          }}
+        />
+      </div>
+
+      <dl className="mt-8 max-w-2xl space-y-2.5 text-sm">
         {rows.map((r) => (
           <div key={r.label} className="grid grid-cols-[5.5rem_1fr] gap-2">
             <dt className="text-ink-3">{r.label}</dt>
@@ -45,15 +62,6 @@ export function BotSection({
           </div>
         ))}
       </dl>
-      <div className="mt-6 max-w-2xl">
-        <TestConnection
-          slug={slug}
-          canWrite={canWrite}
-          onResult={(ok) => {
-            if (ok) updateProgress({ connected: true });
-          }}
-        />
-      </div>
 
       <SystemPrompt slug={slug} canWrite={canWrite} initial={botContext} />
 

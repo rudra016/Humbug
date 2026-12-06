@@ -11,7 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { Plus } from "lucide-react";
+import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { ProviderIcon } from "@/components/provider-icon";
+import { isAuthSetupProblem } from "@/lib/edit-bot-auth";
 import { StatusPill } from "@/components/status-pill";
 import {
   modelChoiceLabel,
@@ -333,12 +335,21 @@ function NewRoundForm({
             {state.fields.max_turns}
           </p>
         ) : null}
+        {state.fields?.bot_config ? (
+          <div role="alert">
+            <p className="text-sm text-fail">{state.fields.bot_config}</p>
+            <AuthProblemHint message={state.fields.bot_config} />
+          </div>
+        ) : null}
       </div>
 
-      {state.error ? (
-        <p className="mt-3 text-sm text-fail" role="alert">
-          {state.error}
-        </p>
+      {state.error && !state.fields?.bot_config ? (
+        <div className="mt-3" role="alert">
+          <p className="text-sm text-fail">{state.error}</p>
+          {isAuthSetupProblem(state.error) ? (
+            <AuthProblemHint message={state.error} />
+          ) : null}
+        </div>
       ) : null}
 
       <div className="mt-5 flex items-center justify-end gap-2">

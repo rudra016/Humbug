@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useActionState, type ReactNode } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import type { Project } from "@/lib/api-types";
+import { EDIT_BOT_AUTH_EVENT } from "@/lib/edit-bot-auth";
 import { ProjectFormModal } from "./project-form-modal";
 import { deleteProject, type DeleteProjectState } from "./actions";
 
@@ -34,6 +35,23 @@ export function EditProjectButton({
   setSecrets?: string[];
   canManageSecrets?: boolean;
 }) {
+  const openRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    function onEditAuth() {
+      openRef.current?.();
+      // Let the dialog paint, then scroll to Authentication.
+      window.setTimeout(() => {
+        document.getElementById("edit-bot-authentication")?.scrollIntoView({
+          block: "nearest",
+          behavior: "smooth",
+        });
+      }, 50);
+    }
+    window.addEventListener(EDIT_BOT_AUTH_EVENT, onEditAuth);
+    return () => window.removeEventListener(EDIT_BOT_AUTH_EVENT, onEditAuth);
+  }, []);
+
   return (
     <ProjectFormModal
       mode={{
@@ -50,8 +68,9 @@ export function EditProjectButton({
       description="Update the name, endpoint and authentication. The slug stays the same; other bot config (templates, response paths) is kept. The next round uses the new config."
       submitLabel="Save changes"
       pendingLabel="Saving…"
-      trigger={(open) =>
-        variant === "text" ? (
+      trigger={(open) => {
+        openRef.current = open;
+        return variant === "text" ? (
           <button
             type="button"
             onClick={open}
@@ -70,8 +89,8 @@ export function EditProjectButton({
           >
             <Pencil className="size-4" aria-hidden />
           </button>
-        )
-      }
+        );
+      }}
     />
   );
 }

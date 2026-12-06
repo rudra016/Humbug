@@ -10,7 +10,9 @@ import {
   useTransition,
 } from "react";
 import { ChevronDown, RefreshCw, ScanSearch } from "lucide-react";
+import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { ProviderIcon } from "@/components/provider-icon";
+import { isAuthSetupProblem } from "@/lib/edit-bot-auth";
 import {
   isActiveAnalysis,
   type Analysis,
@@ -101,6 +103,11 @@ export function BotAnalysisSection({
           setError(res.fields.model);
           return;
         }
+        if (res.status === 400 && res.fields?.bot_config) {
+          setMissingKey(false);
+          setError(res.fields.bot_config);
+          return;
+        }
         setError(res.error);
         return;
       }
@@ -133,21 +140,26 @@ export function BotAnalysisSection({
       </div>
 
       {error ? (
-        <p className="mt-3 text-sm text-fail" role="alert">
-          {error}
-          {missingKey ? (
-            <>
-              {" "}
-              <Link
-                href="/dashboard/settings"
-                className="underline-offset-2 hover:underline"
-              >
-                Open Settings
-              </Link>
-              .
-            </>
+        <div className="mt-3" role="alert">
+          <p className="text-sm text-fail">
+            {error}
+            {missingKey ? (
+              <>
+                {" "}
+                <Link
+                  href="/dashboard/settings"
+                  className="underline-offset-2 hover:underline"
+                >
+                  Open Settings
+                </Link>
+                .
+              </>
+            ) : null}
+          </p>
+          {!missingKey && isAuthSetupProblem(error) ? (
+            <AuthProblemHint message={error} />
           ) : null}
-        </p>
+        </div>
       ) : null}
 
       {!analysis ? (

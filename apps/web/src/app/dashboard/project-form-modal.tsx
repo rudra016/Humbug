@@ -218,7 +218,7 @@ function AuthFields({
   }
 
   return (
-    <div className="space-y-3">
+    <div id="edit-bot-authentication" className="space-y-3 scroll-mt-4">
       <input type="hidden" name="auth_mode" value={auth.mode} />
       <div>
         <p className="text-sm font-medium text-ink">Authentication</p>

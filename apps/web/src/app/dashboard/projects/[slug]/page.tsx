@@ -191,6 +191,7 @@ async function ProjectBody({ params, searchParams }: PageProps) {
             canWrite={canWrite}
             rows={botRows}
             botContext={project.bot_context}
+            needsSignIn={authLabel !== "None"}
           />
         </Panel>
 

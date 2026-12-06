@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import { PlugZap } from "lucide-react";
+import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { checkConnection, type CheckConnectionState } from "./actions";
 import type { CheckStep } from "@/lib/api-types";
 
@@ -108,14 +109,19 @@ function CheckResultView({ result }: { result: NonNullable<CheckConnectionState[
         >
           {result.ok ? "Ok" : "Problem"}
         </span>
-        {result.problem ? <p className="text-sm text-ink-2">{result.problem}</p> : null}
+        {result.problem ? (
+          <div className="min-w-0 flex-1">
+            <p className="text-sm text-ink-2">{result.problem}</p>
+            <AuthProblemHint message={result.problem} />
+          </div>
+        ) : null}
         {result.ok && !result.problem ? (
           <p className="text-sm text-ink-2">The bot answered and a reply was found.</p>
         ) : null}
       </div>
 
       {result.steps.length > 0 ? (
-        <ul className="space-y-2">
+        <ul className="space-y-2" aria-label="Check steps">
           {result.steps.map((step, i) => (
             <StepRow key={`${step.event}-${i}`} step={step} />
           ))}
