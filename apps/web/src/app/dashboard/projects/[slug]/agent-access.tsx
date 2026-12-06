@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type ReactNode } from "react";
 import { Check, Copy, Trash2 } from "lucide-react";
+import { SiClaudecode, SiCursor } from "react-icons/si";
 import type { AgentCap, ProjectToken } from "@/lib/token-types";
 import {
   createProjectToken,
@@ -360,11 +361,13 @@ function McpSetup() {
           active={tab === "claude"}
           onClick={() => setTab("claude")}
           label="Claude Code"
+          icon={<SiClaudecode className="size-3.5 shrink-0" aria-hidden />}
         />
         <TabButton
           active={tab === "cursor"}
           onClick={() => setTab("cursor")}
           label="Cursor"
+          icon={<SiCursor className="size-3.5 shrink-0" aria-hidden />}
         />
       </div>
 
@@ -402,10 +405,12 @@ function TabButton({
   active,
   onClick,
   label,
+  icon,
 }: {
   active: boolean;
   onClick: () => void;
   label: string;
+  icon: ReactNode;
 }) {
   return (
     <button
@@ -413,12 +418,13 @@ function TabButton({
       role="tab"
       aria-selected={active}
       onClick={onClick}
-      className={`rounded-control px-3.5 py-2 text-sm font-medium ${
+      className={`inline-flex items-center gap-1.5 rounded-control px-3.5 py-2 text-sm font-medium ${
         active
           ? "bg-paper-sunk text-ink"
           : "text-ink-2 hover:bg-paper-sunk/60 hover:text-ink"
       }`}
     >
+      {icon}
       {label}
     </button>
   );
