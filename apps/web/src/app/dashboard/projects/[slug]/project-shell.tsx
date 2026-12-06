@@ -60,6 +60,15 @@ export function ProjectShell({
   const [current, setCurrent] = useState<SectionId>(initialSection);
   const [progress, setProgress] = useState(initialProgress);
   const [intent, setIntent] = useState<Intent>(null);
+  // Soft navigations (e.g. round → ?section=issues) reuse this client tree;
+  // useState only took the first initialSection. When the server resolves a
+  // new section from the URL, adopt it during render (hb-115). Sidebar clicks
+  // use select() + replaceState and leave this prop alone.
+  const [sectionFromUrl, setSectionFromUrl] = useState(initialSection);
+  if (initialSection !== sectionFromUrl) {
+    setSectionFromUrl(initialSection);
+    setCurrent(initialSection);
+  }
 
   const select = useCallback((id: SectionId, next: Intent = null) => {
     setCurrent(id);

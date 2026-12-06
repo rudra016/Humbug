@@ -138,7 +138,8 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     ...issuesProgress(issues),
   };
   // A link to a section wins; otherwise open on the first unfinished step.
-  const section = isSectionId(query.section) ? query.section : firstUnfinished(progress);
+  const sectionParam = Array.isArray(query.section) ? query.section[0] : query.section;
+  const section = isSectionId(sectionParam) ? sectionParam : firstUnfinished(progress);
 
   const authLabel = botAuthLabel(cfg);
   const botRows: BotRow[] = [
