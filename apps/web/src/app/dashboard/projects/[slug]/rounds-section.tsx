@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Plus } from "lucide-react";
+import { ProviderIcon } from "@/components/provider-icon";
 import { StatusPill } from "@/components/status-pill";
 import {
   modelChoiceLabel,
@@ -96,33 +97,40 @@ export function RoundsSection({
                     {formatDate(round.created_at)}
                   </span>
                 </div>
-                <p className="mt-1 text-[12px] text-ink-3">
-                  Caller {PROVIDER_LABEL[round.caller.family] ?? round.caller.family}
-                  {round.caller.model ? (
-                    <>
-                      <span> · </span>
-                      <span className="font-mono">{round.caller.model}</span>
-                    </>
-                  ) : null}
+                <dl className="mt-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-[13px]">
+                  <ModelPair label="Caller" model={round.caller} />
                   {round.validator ? (
-                    <>
-                      <span> · </span>
-                      Validator {PROVIDER_LABEL[round.validator.family] ?? round.validator.family}
-                      {round.validator.model ? (
-                        <>
-                          <span> · </span>
-                          <span className="font-mono">{round.validator.model}</span>
-                        </>
-                      ) : null}
-                    </>
+                    <ModelPair label="Validator" model={round.validator} />
                   ) : null}
-                </p>
+                </dl>
               </Link>
             </li>
           ))}
         </ul>
       ) : null}
     </section>
+  );
+}
+
+/** One role and its model: the label stays quiet, the model reads first. */
+function ModelPair({
+  label,
+  model,
+}: {
+  label: string;
+  model: { family: string; model?: string };
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <dt className="text-ink-3">{label}</dt>
+      <dd className="inline-flex items-center gap-1.5 text-ink">
+        <ProviderIcon provider={model.family} className="size-3.5 shrink-0 text-ink-2" />
+        <span>{PROVIDER_LABEL[model.family] ?? model.family}</span>
+        {model.model ? (
+          <span className="font-mono text-[12px] text-ink-2">{model.model}</span>
+        ) : null}
+      </dd>
+    </div>
   );
 }
 
