@@ -110,6 +110,9 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		res.FinishedAt = time.Now().UTC()
 	}()
 	if err != nil {
+		if p := b.SignInProblem(err); p != "" {
+			return res, res.fail("%w", signInError{p, err})
+		}
 		return res, res.fail("the bot's start request failed: %w", withBody(err, greeting))
 	}
 	addBot(greeting)
@@ -159,6 +162,9 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		reply, err := conv.Say(ctx, msg)
 		addBot(reply)
 		if err != nil {
+			if p := b.SignInProblem(err); p != "" {
+				return res, res.fail("%w", signInError{p, err})
+			}
 			return res, res.fail("the bot's reply failed: %w", withBody(err, reply))
 		}
 		if reply.Ended != "" {
@@ -187,6 +193,16 @@ func (r *Result) fail(format string, err error) error {
 	r.Error = err.Error()
 	return err
 }
+
+// signInError is a sign-in failure told as the connection check tells it,
+// keeping the cause for errors.Is.
+type signInError struct {
+	msg string
+	err error
+}
+
+func (e signInError) Error() string { return e.msg }
+func (e signInError) Unwrap() error { return e.err }
 
 // withBody adds the start of the bot's response body to an error, so "HTTP 404"
 // says why.

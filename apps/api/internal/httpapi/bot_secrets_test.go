@@ -75,6 +75,13 @@ func TestBotSecretsAndAuthCheck(t *testing.T) {
 	if _, res := e.do(member, "POST", base+"/check", nil); res["ok"] != false || !strings.Contains(res["problem"].(string), "${SHOP_SECRET}") {
 		t.Errorf("check without the secret = %v", res)
 	}
+	// Nor will it analyse or run: every conversation would fail to log in.
+	for _, path := range []string{"/analyze", "/rounds"} {
+		code, body := e.do(member, "POST", base+path, map[string]any{})
+		if fields, _ := body["fields"].(map[string]any); code != http.StatusBadRequest || !strings.Contains(fmt.Sprint(fields["bot_config"]), "${SHOP_SECRET}") {
+			t.Errorf("%s without the secret: %d %v", path, code, body)
+		}
+	}
 
 	// Only owners and admins set secrets, with a valid name and a value.
 	if code, _ := e.do(member, "PUT", base+"/bot-secrets/SHOP_SECRET", map[string]any{"value": secret}); code != http.StatusForbidden {

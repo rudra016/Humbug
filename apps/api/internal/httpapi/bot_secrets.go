@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -46,22 +48,67 @@ func (s *server) listBotSecrets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]botSecretJSON, 0, len(rows))
-	set := map[string]bool{}
+	names := make([]string, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, botSecretJSON{Name: row.Name, UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt.Time})
-		set[row.Name] = true
+		names = append(names, row.Name)
 	}
 	used := bot.SecretNames(project.BotConfig)
-	missing := []string{}
-	for _, n := range used {
-		if !set[n] {
-			missing = append(missing, n)
-		}
-	}
 	if used == nil {
 		used = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"secrets": out, "used": used, "missing": missing})
+	writeJSON(w, http.StatusOK, map[string]any{"secrets": out, "used": used, "missing": missingSecrets(used, names)})
+}
+
+// missingSecrets is the used names that aren't set, in used's order.
+func missingSecrets(used, set []string) []string {
+	missing := []string{}
+	for _, n := range used {
+		if !slices.Contains(set, n) {
+			missing = append(missing, n)
+		}
+	}
+	return missing
+}
+
+// missingSecretsProblem is the fields.bot_config message for a project whose
+// bot config uses a ${NAME} with no secret set, or "" when nothing is missing.
+// Analyses and rounds refuse to start until it's "".
+func (s *server) missingSecretsProblem(ctx context.Context, project store.Project) (string, error) {
+	used := bot.SecretNames(project.BotConfig)
+	if len(used) == 0 {
+		return "", nil
+	}
+	rows, err := s.q.ListBotSecretNames(ctx, project.ID)
+	if err != nil {
+		return "", err
+	}
+	names := make([]string, 0, len(rows))
+	for _, row := range rows {
+		names = append(names, row.Name)
+	}
+	missing := missingSecrets(used, names)
+	if len(missing) == 0 {
+		return "", nil
+	}
+	for i, n := range missing {
+		missing[i] = "${" + n + "}"
+	}
+	return "The bot config uses " + strings.Join(missing, ", ") + ", which this project has no secret for. Add it under the bot's secrets.", nil
+}
+
+// signsIn reports whether a bot config needs credentials: a login step, or
+// any ${NAME} secret (an API key header, say). Only bots that don't are
+// analysed on their own when the project is created; the rest wait for the
+// owner to press Analyze once Test connection passes.
+func signsIn(cfg json.RawMessage) bool {
+	var c struct {
+		Auth *struct {
+			Login json.RawMessage `json:"login"`
+		} `json:"auth"`
+	}
+	_ = json.Unmarshal(cfg, &c)
+	return (c.Auth != nil && len(c.Auth.Login) > 0 && string(c.Auth.Login) != "null") || len(bot.SecretNames(cfg)) > 0
 }
 
 // botSecretAdmin loads the project and the {name} for a change: signed-in

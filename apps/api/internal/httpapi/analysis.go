@@ -129,7 +129,12 @@ func (s *server) queueAnalysis(r *http.Request, project store.Project, userID *s
 }
 
 // analyzeAfterCreate starts the first analysis of a new project, if it can.
+// A bot that signs in is left for the owner: its secrets are saved after the
+// project, and its login wants a passing Test connection first.
 func (s *server) analyzeAfterCreate(r *http.Request, project store.Project, userID *string) {
+	if signsIn(project.BotConfig) {
+		return
+	}
 	var problem modelProblem
 	if _, err := s.queueAnalysis(r, project, userID, nil); err != nil && !errors.As(err, &problem) {
 		slog.ErrorContext(r.Context(), "queue first analysis", "project", project.Slug, "err", err)
@@ -157,6 +162,15 @@ func (s *server) startAnalysis(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid JSON body")
 			return
 		}
+	}
+	missing, err := s.missingSecretsProblem(r.Context(), project)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not start the analysis")
+		return
+	}
+	if missing != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid analysis", "fields": map[string]string{"bot_config": missing}})
+		return
 	}
 	a, err := s.queueAnalysis(r, project, &p.UserID, req.Model)
 	var problem modelProblem

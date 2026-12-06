@@ -64,6 +64,19 @@ func TestAnalysisEndpoints(t *testing.T) {
 	if code, latest := e.do(viewer, "GET", "/projects/"+other+"/analysis", nil); code != http.StatusOK || latest["status"] != "queued" {
 		t.Errorf("auto analysis: %d %v", code, latest)
 	}
+
+	// A bot that signs in waits for the owner: its secrets come after the
+	// project, and its login wants a passing Test connection first.
+	for name, cfg := range map[string]map[string]any{
+		"login": {"type": "http", "url": "https://bot.example.com/chat", "auth": map[string]any{
+			"login": map[string]any{"url": "https://bot.example.com/login", "body": map[string]any{"user": "humbug"}}, "token": "token"}},
+		"api key": {"type": "http", "url": "https://bot.example.com/chat", "headers": map[string]any{"X-Api-Key": "${BOT_KEY}"}},
+	} {
+		slug := e.createProject(admin, "Signed-in bot", cfg)
+		if code, _ := e.do(viewer, "GET", "/projects/"+slug+"/analysis", nil); code != http.StatusNotFound {
+			t.Errorf("%s: auto analysis on create: %d", name, code)
+		}
+	}
 }
 
 // POST /analyze may name a model from the plan's analysis models.

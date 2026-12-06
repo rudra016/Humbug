@@ -227,6 +227,17 @@ func (s *server) startRound(w http.ResponseWriter, r *http.Request, project stor
 		writeError(w, status, "could not plan the round")
 		return
 	}
+	missing, mErr := s.missingSecretsProblem(r.Context(), project)
+	if mErr != nil {
+		writeError(w, http.StatusInternalServerError, "could not plan the round")
+		return
+	}
+	if missing != "" {
+		if fields == nil {
+			fields = map[string]string{}
+		}
+		fields["bot_config"] = missing
+	}
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": fields})
 		return

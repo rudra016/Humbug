@@ -121,7 +121,7 @@ func Run(ctx context.Context, m llm.Model, b *bot.Bot, in Input, opts Options) (
 		convs++
 		c, greeting, err := b.Open(ctx, fmt.Sprintf("analyze-%d", convs), "humbug-analyze")
 		if err != nil {
-			add(Probe{Conversation: convs, Error: err.Error(), At: time.Now().UTC()})
+			add(Probe{Conversation: convs, Error: b.Explain(err), At: time.Now().UTC()})
 			return err
 		}
 		conv = c
@@ -155,7 +155,7 @@ func Run(ctx context.Context, m llm.Model, b *bot.Bot, in Input, opts Options) (
 		reply, err := conv.Say(ctx, msg)
 		p := Probe{Conversation: convs, Message: msg, LatencyMS: time.Since(start).Milliseconds(), At: time.Now().UTC()}
 		if err != nil {
-			p.Error = err.Error()
+			p.Error = b.Explain(err)
 			failures++
 			add(p)
 			if ctx.Err() != nil {

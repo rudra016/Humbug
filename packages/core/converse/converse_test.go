@@ -235,6 +235,17 @@ func TestRunBotError(t *testing.T) {
 	}
 }
 
+// A 401 from a bot with no login says what the connection check says.
+func TestRunBotNeedsSignIn(t *testing.T) {
+	b, _ := chatBot(t, "", func(string) (int, string) { return 401, `{"error":"unauthorized"}` })
+	caller := &scriptedCaller{replies: []callerReply{{Message: "hi"}}}
+	res, err := Run(context.Background(), caller, b, ParsePersona("x", "x"), Setup{}, nil)
+	var se *bot.StatusError
+	if !errors.As(err, &se) || se.Status != 401 || res.Error != "The bot needs a sign-in (HTTP 401). Set up Authentication in Edit bot." {
+		t.Fatalf("err = %v, res.Error = %q", err, res.Error)
+	}
+}
+
 func TestRunSilentBot(t *testing.T) {
 	b, _ := chatBot(t, "", func(string) (int, string) { return 200, `{"text":"wrong field"}` })
 	caller := &scriptedCaller{replies: []callerReply{{Message: "hi"}, {Message: "hello?"}, {Message: "anyone?"}}}

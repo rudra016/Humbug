@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 )
 
 // DefaultCheckMessage is what Check says when no message is given.
@@ -55,8 +54,8 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 		}
 		if err != nil {
 			step.Error = err.Error()
-			if event == "login" {
-				fail(fmt.Sprintf("Humbug couldn't log in to the bot (%s). Check the login URL, its body and the secrets it uses.", strings.TrimPrefix(err.Error(), ErrLogin.Error()+": ")))
+			if p := b.SignInProblem(err); p != "" {
+				fail(p)
 			} else {
 				fail(fmt.Sprintf("The %s request failed: %s.", event, err))
 			}
