@@ -91,10 +91,24 @@ export type CompareRoundRef = {
   baseline_persona_id: string | null;
 };
 
+/** Run counts for personas that showed the issue and ran again (docs/api.md Compare). */
+export type CompareIssueRuns = {
+  before_hits: number;
+  before_runs: number;
+  after_hits: number;
+  after_runs: number;
+  /** Chance of a lucky miss when after_hits is 0; omitted otherwise. */
+  luck?: number | null;
+};
+
 export type CompareIssue = Issue & {
   change: CompareChange | string;
   before_count: number;
   after_count: number;
+  /** Present when a rerun (not baseline) persona showed this issue before. */
+  runs?: CompareIssueRuns | null;
+  /** Plain-English line for the run counts and what stops a fix. */
+  note?: string | null;
 };
 
 export type CompareSide = {

@@ -308,6 +308,7 @@ export function LiveRound({
         canWrite={canWrite}
         roundStatus={round.status}
         isRecheck={Boolean(round.recheck_of)}
+        repeats={round.repeats}
       />
 
       {round.recheck_of ? (

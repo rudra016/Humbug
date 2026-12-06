@@ -111,7 +111,22 @@ export function RoundCompare({
                         <span className="tabular-nums">
                           {issue.before_count} → {issue.after_count} quotes
                         </span>
+                        {issue.runs ? (
+                          <>
+                            <span className="text-ink-3"> · </span>
+                            <span className="tabular-nums text-ink">
+                              {issue.runs.before_hits} of {issue.runs.before_runs}
+                              {" → "}
+                              {issue.runs.after_hits} of {issue.runs.after_runs}
+                            </span>
+                          </>
+                        ) : null}
                       </p>
+                      {issue.note ? (
+                        <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">
+                          {issue.note}
+                        </p>
+                      ) : null}
                     </Link>
                   </li>
                 ))}
@@ -170,10 +185,11 @@ function SummaryStrip({
 }
 
 function ChangePill({ change }: { change: string }) {
+  // not_confirmed stays muted — it is not a win (hb-103 / hb-104).
   const tone =
     change === "fixed"
       ? "text-pass"
-      : change === "still_there" || change === "not_confirmed"
+      : change === "still_there"
         ? "text-warn"
         : change === "new"
           ? "text-fail"

@@ -17,16 +17,20 @@ export function RecheckButton({
   issues,
   canWrite,
   roundStatus,
+  defaultRepeats,
 }: {
   slug: string;
   roundId: string;
   issues: Issue[];
   canWrite: boolean;
   roundStatus: string;
+  /** Source round's repeats; recheck defaults to this (1–10). */
+  defaultRepeats: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repeats, setRepeats] = useState(() => clampRepeats(defaultRepeats));
   const [pending, startTransition] = useTransition();
 
   const personas = useMemo(() => recheckPersonas(issues), [issues]);
@@ -38,12 +42,19 @@ export function RecheckButton({
   function confirm() {
     if (pending) return;
     setError(null);
+    const n = clampRepeats(repeats);
     startTransition(async () => {
       const res = await startRecheck(slug, roundId, {
         persona_ids: personas.map((p) => p.id),
+        repeats: n,
       });
       if (!res.ok) {
-        setError(res.fields?.persona_ids || res.fields?.recheck_of || res.error);
+        setError(
+          res.fields?.persona_ids ||
+            res.fields?.recheck_of ||
+            res.fields?.repeats ||
+            res.error,
+        );
         return;
       }
       router.push(
@@ -51,6 +62,13 @@ export function RecheckButton({
       );
     });
   }
+
+  const costHint =
+    repeats > clampRepeats(defaultRepeats)
+      ? `More runs than this round (${clampRepeats(defaultRepeats)}) — costs more tokens.`
+      : repeats < clampRepeats(defaultRepeats)
+        ? `Fewer than this round (${clampRepeats(defaultRepeats)}); cheaper, but a fix is harder to confirm.`
+        : "Same repeats as this round. Uses caller and validator tokens.";
 
   return (
     <div>
@@ -60,6 +78,7 @@ export function RecheckButton({
           onClick={() => {
             setOpen(true);
             setError(null);
+            setRepeats(clampRepeats(defaultRepeats));
           }}
           className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover"
         >
@@ -71,7 +90,7 @@ export function RecheckButton({
           <p className="text-[15px] font-medium text-ink">Start a recheck?</p>
           <p className="mt-1.5 text-sm text-ink-2">
             Reruns the personas below with the same briefs and models, plus a
-            baseline that already passed. Uses caller and validator tokens.
+            baseline that already passed.
           </p>
           <ul className="mt-3 space-y-1.5" aria-label="Personas to recheck">
             {personas.map((p) => (
@@ -95,6 +114,31 @@ export function RecheckButton({
           <p className="mt-2 text-[13px] text-ink-3">
             Plus a baseline persona if one qualifies.
           </p>
+
+          <label className="mt-4 block">
+            <span className="text-sm font-medium text-ink">Repeats</span>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              value={repeats}
+              onChange={(e) => {
+                const n = Number(e.target.value);
+                if (!Number.isFinite(n)) return;
+                setRepeats(n);
+              }}
+              onBlur={() => setRepeats(clampRepeats(repeats))}
+              disabled={pending}
+              className="mt-1.5 w-24 rounded-control border border-line bg-paper px-3 py-2 text-sm tabular-nums text-ink outline-none focus:border-line-strong disabled:opacity-60"
+              aria-describedby="recheck-repeats-hint"
+            />
+          </label>
+          <p id="recheck-repeats-hint" className="mt-1.5 text-[13px] text-ink-2">
+            More runs make a fix easier to confirm when the issue only showed
+            sometimes.
+          </p>
+          <p className="mt-1 text-[13px] text-ink-3">{costHint}</p>
+
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
@@ -126,6 +170,11 @@ export function RecheckButton({
       )}
     </div>
   );
+}
+
+function clampRepeats(n: number): number {
+  if (!Number.isFinite(n)) return 3;
+  return Math.min(10, Math.max(1, Math.trunc(n)));
 }
 
 /** Open non–test-artifact issues’ personas (API default set for a recheck). */

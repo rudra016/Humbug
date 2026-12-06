@@ -18,6 +18,7 @@ export function RoundIssues({
   canWrite = false,
   roundStatus = "",
   isRecheck = false,
+  repeats = 3,
 }: {
   slug: string;
   roundId: string;
@@ -29,6 +30,8 @@ export function RoundIssues({
   roundStatus?: string;
   /** Rechecks show compare instead of starting another recheck here. */
   isRecheck?: boolean;
+  /** Source round repeats; passed through to the recheck form default. */
+  repeats?: number;
 }) {
   const found = issues.filter((i) => i.in_round === "found");
   const fixed = issues.filter((i) => i.in_round === "fixed");
@@ -62,6 +65,7 @@ export function RoundIssues({
                 issues={issues}
                 canWrite={canWrite}
                 roundStatus={roundStatus}
+                defaultRepeats={repeats}
               />
             ) : null}
           </div>

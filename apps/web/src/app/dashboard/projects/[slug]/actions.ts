@@ -283,14 +283,22 @@ export type RecheckResult =
 export async function startRecheck(
   slug: string,
   roundId: string,
-  opts?: { label?: string; persona_ids?: string[] },
+  opts?: { label?: string; persona_ids?: string[]; repeats?: number },
 ): Promise<RecheckResult> {
   const s = slug.trim();
   const rid = roundId.trim();
   if (!s || !rid) return { ok: false, error: "Missing project or round." };
-  const body: { label?: string; persona_ids?: string[] } = {};
+  const body: { label?: string; persona_ids?: string[]; repeats?: number } = {};
   if (opts?.label?.trim()) body.label = opts.label.trim();
   if (opts?.persona_ids?.length) body.persona_ids = opts.persona_ids;
+  if (
+    opts?.repeats != null &&
+    Number.isFinite(opts.repeats) &&
+    opts.repeats >= 1 &&
+    opts.repeats <= 10
+  ) {
+    body.repeats = Math.trunc(opts.repeats);
+  }
   const res = await apiPost<Round>(
     `/v1/projects/${encodeURIComponent(s)}/rounds/${encodeURIComponent(rid)}/recheck`,
     body,
