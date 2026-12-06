@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back-link";
 import { apiGet, type Me } from "@/lib/api";
+import type { IssueList } from "@/lib/issue-types";
 import type { RoundDetail, RoundReport } from "@/lib/round-types";
 import { LiveRound } from "./live-round";
 
@@ -17,13 +18,16 @@ export default function RoundPage({ params }: PageProps) {
 
 async function RoundBody({ params }: PageProps) {
   const { slug, id } = await params;
-  const [roundRes, meRes, reportRes] = await Promise.all([
+  const [roundRes, meRes, reportRes, issuesRes] = await Promise.all([
     apiGet<RoundDetail>(
       `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(id)}`,
     ),
     apiGet<Me>("/v1/me"),
     apiGet<RoundReport>(
       `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(id)}/report`,
+    ),
+    apiGet<IssueList>(
+      `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(id)}/issues`,
     ),
   ]);
 
@@ -50,6 +54,10 @@ async function RoundBody({ params }: PageProps) {
         personas: [],
         errors: [],
       };
+  const issues = issuesRes.ok ? (issuesRes.data.issues ?? []) : [];
+  const issuesError = issuesRes.ok
+    ? undefined
+    : issuesRes.error || "Couldn’t load issues for this round.";
 
   return (
     <>
@@ -58,6 +66,8 @@ async function RoundBody({ params }: PageProps) {
         slug={slug}
         initial={round}
         initialReport={report}
+        initialIssues={issues}
+        issuesError={issuesError}
         canWrite={canWrite}
         canRescore={canRescore}
       />

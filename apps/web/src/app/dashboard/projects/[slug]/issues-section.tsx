@@ -10,6 +10,7 @@ import {
   type IssueEvidence,
 } from "@/lib/issue-types";
 import { dismissIssue, getIssue, reopenIssue } from "./actions";
+import { CopyBriefButton } from "./copy-brief-button";
 import { issuesProgress } from "./section-hints";
 import { useShell } from "./project-shell";
 
@@ -46,11 +47,18 @@ export function IssuesSection({
 
   return (
     <section>
-      <h2 className="font-display text-xl font-semibold tracking-tight">Issues</h2>
-      <p className="mt-2 text-sm text-ink-2">
-        Problems rounds found in the bot, with a likely cause and the turns that show
-        it.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="font-display text-xl font-semibold tracking-tight">
+            Issues
+          </h2>
+          <p className="mt-2 text-sm text-ink-2">
+            Problems rounds found in the bot, with a likely cause and the turns that
+            show it.
+          </p>
+        </div>
+        <CopyBriefButton slug={slug} />
+      </div>
 
       {loadError ? (
         <p className="mt-3 text-sm text-fail" role="alert">

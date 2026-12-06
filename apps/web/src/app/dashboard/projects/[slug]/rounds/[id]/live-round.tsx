@@ -10,6 +10,7 @@ import {
   isTerminalRoundStatus,
   streamRoundEvents,
 } from "@/lib/round-events";
+import type { Issue } from "@/lib/issue-types";
 import type {
   PersonaReport,
   Round,
@@ -19,6 +20,7 @@ import type {
 } from "@/lib/round-types";
 import { rescoreRound } from "../../actions";
 import { CancelRoundButton } from "../../round-actions";
+import { RoundIssues } from "./round-issues";
 import { RoundReportPanel } from "./round-report";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
@@ -34,12 +36,16 @@ export function LiveRound({
   slug,
   initial,
   initialReport,
+  initialIssues,
+  issuesError,
   canWrite,
   canRescore,
 }: {
   slug: string;
   initial: RoundDetail;
   initialReport: RoundReport | null;
+  initialIssues: Issue[];
+  issuesError?: string;
   canWrite: boolean;
   canRescore: boolean;
 }) {
@@ -278,6 +284,14 @@ export function LiveRound({
         canWrite={canWrite}
         roundStatus={round.status}
         hasValidator={Boolean(round.validator)}
+      />
+
+      <RoundIssues
+        slug={slug}
+        roundId={round.id}
+        issues={initialIssues}
+        loadError={issuesError}
+        roundDone={isTerminalRoundStatus(round.status)}
       />
     </>
   );

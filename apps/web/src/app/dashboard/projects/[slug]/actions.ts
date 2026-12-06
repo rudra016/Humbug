@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { apiGet, apiPatch, apiPost } from "@/lib/api";
+import { apiGet, apiGetText, apiPatch, apiPost } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
 import { parseModelChoice, type CheckResult } from "@/lib/api-types";
 import {
@@ -628,5 +628,53 @@ export async function reopenIssue(
     issue: res.data.issue,
     evidence: res.data.evidence ?? [],
   };
+}
+
+export async function listRoundIssues(
+  slug: string,
+  roundId: string,
+): Promise<ListIssuesResult> {
+  const s = slug.trim();
+  const rid = roundId.trim();
+  if (!s || !rid) return { ok: false, error: "Missing project or round." };
+  const res = await apiGet<IssueList>(
+    `/v1/projects/${encodeURIComponent(s)}/rounds/${encodeURIComponent(rid)}/issues`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not load the round’s issues.",
+      status: res.status,
+    };
+  }
+  return { ok: true, issues: res.data.issues ?? [] };
+}
+
+export type FixBriefResult =
+  | { ok: true; markdown: string }
+  | { ok: false; error: string; status?: number };
+
+/** Markdown fix brief for a coding agent. Omit roundId for the whole project. */
+export async function fetchFixBrief(
+  slug: string,
+  roundId?: string,
+): Promise<FixBriefResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const q =
+    roundId && roundId.trim()
+      ? `?round=${encodeURIComponent(roundId.trim())}`
+      : "";
+  const res = await apiGetText(
+    `/v1/projects/${encodeURIComponent(s)}/brief${q}`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not load the fix brief.",
+      status: res.status,
+    };
+  }
+  return { ok: true, markdown: res.data };
 }
 

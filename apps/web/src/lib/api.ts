@@ -16,6 +16,38 @@ export async function apiGet<T>(path: string): Promise<ApiResult<T>> {
   return apiFetch<T>(path, { method: "GET" });
 }
 
+/** GET that returns a plain-text / markdown body (not JSON). */
+export async function apiGetText(path: string): Promise<ApiResult<string>> {
+  const { getToken } = await auth.protect();
+  const token = await getToken();
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method: "GET",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: "no-store",
+    });
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      error: `Can't reach the API at ${API_URL}. Is it running (make api)?`,
+    };
+  }
+  const text = await res.text().catch(() => "");
+  if (!res.ok) {
+    let error = res.statusText;
+    try {
+      const body = JSON.parse(text) as { error?: string };
+      if (typeof body.error === "string") error = body.error;
+    } catch {
+      /* keep statusText */
+    }
+    return { ok: false, status: res.status, error: error || "Request failed" };
+  }
+  return { ok: true, data: text, status: res.status };
+}
+
 export async function apiPost<T>(path: string, body: unknown): Promise<ApiResult<T>> {
   return apiFetch<T>(path, {
     method: "POST",
