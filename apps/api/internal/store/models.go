@@ -152,6 +152,7 @@ type Round struct {
 	Validator       []byte             `json:"validator"`
 	TriagedAt       pgtype.Timestamptz `json:"triaged_at"`
 	TriageError     *string            `json:"triage_error"`
+	RecheckOf       pgtype.UUID        `json:"recheck_of"`
 }
 
 type RoundPersona struct {
@@ -160,6 +161,7 @@ type RoundPersona struct {
 	PersonaVersion int32              `json:"persona_version"`
 	ScoredAt       pgtype.Timestamptz `json:"scored_at"`
 	ScoreGen       int32              `json:"score_gen"`
+	Baseline       bool               `json:"baseline"`
 }
 
 type Run struct {

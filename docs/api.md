@@ -139,14 +139,20 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
   "repeats": 3, "max_turns": 16, "caller": {"family": "openai", "model": "gpt-4.1-mini"},
   "validator": {"family": "anthropic", "model": "claude-opus-5-5"},
   "counts": {"queued": 4, "running": 2, "done": 6, "failed": 0, "cancelled": 0}, "total": 12,
-  "created_at": "...", "started_at": null, "finished_at": null
+  "created_at": "...", "started_at": null, "finished_at": null,
+  "recheck_of": "uuid" | null, "recheck_of_label": "Round 2" | null, "baseline_persona_id": "uuid" | null
 }
 ```
+`recheck_of` is the round a recheck reruns; `baseline_persona_id` is the persona it runs as the baseline (null when no persona qualified, and for ordinary rounds).
+
 `RunSummary`: `{id, persona: {id, archetype, name, face}, repeat_index, status, turns, input_tokens, output_tokens, error, started_at, finished_at}` (`turns` is the transcript length; `repeat_index` counts from 1, so show it as is: "Repeat 1" is `repeat_index: 1`).
 
 `Run` and `RunView` are exactly `apps/web/src/lib/run-types.ts`: `Run` is `RunSummary` without `turns`, plus `transcript: Turn[]` and `cost_microusd`; `RunView` is `{run, scores}`, where `scores` holds that run's `Score`s plus the persona's `same_actions` score (see Scores).
 
 - `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller?: {family, model?}, validator?: {family, model?}}` → `201 Round`. Models come from the workspace plan's scheme (see Models): without `caller` or `validator`, the plan's defaults; with a family and no model, the plan's best model in that family. `400` with `fields.caller` or `fields.validator` when the plan doesn't offer the model ("the free plan's caller models are openai/gpt-4.1-mini, ..."), the workspace has no key for it, or the validator breaks the scheme's separation; `fields.personas` when no persona is enabled.
+  - `persona_ids?: uuid[]` limits the round to those enabled personas, at their current version (`400 fields.persona_ids` when one isn't an enabled persona of the project).
+  - `recheck_of?: uuid` makes it a recheck (plan.md section 7a) of a `done` round (`409` otherwise, `404` when there is no such round). It copies that round's caller, validator, repeats and max turns (other settings in the body are ignored, except `label`, which defaults to "Recheck of {label}") and the persona versions it ran, even if a persona was edited or turned off since. Its personas are `persona_ids` (each must have been in that round), else every persona with evidence for an `open` issue there that isn't a `test_artifact` (`400 fields.persona_ids` when there is none). One more persona runs as the baseline: one not being rechecked whose every run passed and whose actions stayed the same, with the fewest findings, a `cooperative` persona first on a tie. With none, the recheck has no baseline.
+- `POST /v1/projects/{slug}/rounds/{id}/recheck` `{label?, persona_ids?}` (body optional) → `201 Round`: the same as `POST /rounds` with `recheck_of: id`.
   - Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 and groq 1 at a time by default, for their free tiers), and an out-of-quota key gives a plain validator error instead of retries.
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
 - `GET /v1/projects/{slug}/rounds/{id}` → `Round` plus `runs: RunSummary[]` (persona order, then repeat)

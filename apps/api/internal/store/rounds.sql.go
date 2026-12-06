@@ -43,9 +43,9 @@ func (q *Queries) CountRounds(ctx context.Context, projectID pgtype.UUID) (int64
 }
 
 const createRound = `-- name: CreateRound :one
-INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns, validator, triaged_at, triage_error
+INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by, recheck_of)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns, validator, triaged_at, triage_error, recheck_of
 `
 
 type CreateRoundParams struct {
@@ -56,6 +56,7 @@ type CreateRoundParams struct {
 	Caller    []byte      `json:"caller"`
 	Validator []byte      `json:"validator"`
 	CreatedBy *string     `json:"created_by"`
+	RecheckOf pgtype.UUID `json:"recheck_of"`
 }
 
 func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round, error) {
@@ -67,6 +68,7 @@ func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round
 		arg.Caller,
 		arg.Validator,
 		arg.CreatedBy,
+		arg.RecheckOf,
 	)
 	var i Round
 	err := row.Scan(
@@ -88,6 +90,7 @@ func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round
 		&i.Validator,
 		&i.TriagedAt,
 		&i.TriageError,
+		&i.RecheckOf,
 	)
 	return i, err
 }
@@ -181,13 +184,15 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 }
 
 const getRound = `-- name: GetRound :one
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error, r.recheck_of,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
     count(ru.id) FILTER (WHERE ru.status = 'failed')::int    AS failed,
     count(ru.id) FILTER (WHERE ru.status = 'cancelled')::int AS cancelled,
-    count(ru.id)::int AS total
+    count(ru.id)::int AS total,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id,
+    coalesce((SELECT o.label FROM rounds o WHERE o.id = r.recheck_of), '')::text AS recheck_of_label
 FROM rounds r
 LEFT JOIN runs ru ON ru.round_id = r.id
 WHERE r.project_id = $1 AND r.id = $2
@@ -200,13 +205,15 @@ type GetRoundParams struct {
 }
 
 type GetRoundRow struct {
-	Round     Round `json:"round"`
-	Queued    int32 `json:"queued"`
-	Running   int32 `json:"running"`
-	Done      int32 `json:"done"`
-	Failed    int32 `json:"failed"`
-	Cancelled int32 `json:"cancelled"`
-	Total     int32 `json:"total"`
+	Round             Round       `json:"round"`
+	Queued            int32       `json:"queued"`
+	Running           int32       `json:"running"`
+	Done              int32       `json:"done"`
+	Failed            int32       `json:"failed"`
+	Cancelled         int32       `json:"cancelled"`
+	Total             int32       `json:"total"`
+	BaselinePersonaID pgtype.UUID `json:"baseline_persona_id"`
+	RecheckOfLabel    string      `json:"recheck_of_label"`
 }
 
 func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow, error) {
@@ -231,12 +238,15 @@ func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow
 		&i.Round.Validator,
 		&i.Round.TriagedAt,
 		&i.Round.TriageError,
+		&i.Round.RecheckOf,
 		&i.Queued,
 		&i.Running,
 		&i.Done,
 		&i.Failed,
 		&i.Cancelled,
 		&i.Total,
+		&i.BaselinePersonaID,
+		&i.RecheckOfLabel,
 	)
 	return i, err
 }
@@ -337,14 +347,45 @@ func (q *Queries) GetRunInProject(ctx context.Context, arg GetRunInProjectParams
 	return i, err
 }
 
+const listRecheckAffected = `-- name: ListRecheckAffected :many
+SELECT DISTINCT e.persona_id
+FROM issue_evidence e
+JOIN issues i ON i.id = e.issue_id
+WHERE e.round_id = $1 AND i.status = 'open' AND i.cause <> 'test_artifact'
+`
+
+// Personas of a round with evidence for an issue that is still open and
+// the bot's to fix (not a test artifact).
+func (q *Queries) ListRecheckAffected(ctx context.Context, roundID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listRecheckAffected, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var persona_id pgtype.UUID
+		if err := rows.Scan(&persona_id); err != nil {
+			return nil, err
+		}
+		items = append(items, persona_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRounds = `-- name: ListRounds :many
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error, r.recheck_of,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
     count(ru.id) FILTER (WHERE ru.status = 'failed')::int    AS failed,
     count(ru.id) FILTER (WHERE ru.status = 'cancelled')::int AS cancelled,
-    count(ru.id)::int AS total
+    count(ru.id)::int AS total,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id,
+    coalesce((SELECT o.label FROM rounds o WHERE o.id = r.recheck_of), '')::text AS recheck_of_label
 FROM rounds r
 LEFT JOIN runs ru ON ru.round_id = r.id
 WHERE r.project_id = $1
@@ -353,13 +394,15 @@ ORDER BY r.created_at DESC, r.id
 `
 
 type ListRoundsRow struct {
-	Round     Round `json:"round"`
-	Queued    int32 `json:"queued"`
-	Running   int32 `json:"running"`
-	Done      int32 `json:"done"`
-	Failed    int32 `json:"failed"`
-	Cancelled int32 `json:"cancelled"`
-	Total     int32 `json:"total"`
+	Round             Round       `json:"round"`
+	Queued            int32       `json:"queued"`
+	Running           int32       `json:"running"`
+	Done              int32       `json:"done"`
+	Failed            int32       `json:"failed"`
+	Cancelled         int32       `json:"cancelled"`
+	Total             int32       `json:"total"`
+	BaselinePersonaID pgtype.UUID `json:"baseline_persona_id"`
+	RecheckOfLabel    string      `json:"recheck_of_label"`
 }
 
 func (q *Queries) ListRounds(ctx context.Context, projectID pgtype.UUID) ([]ListRoundsRow, error) {
@@ -390,12 +433,15 @@ func (q *Queries) ListRounds(ctx context.Context, projectID pgtype.UUID) ([]List
 			&i.Round.Validator,
 			&i.Round.TriagedAt,
 			&i.Round.TriageError,
+			&i.Round.RecheckOf,
 			&i.Queued,
 			&i.Running,
 			&i.Done,
 			&i.Failed,
 			&i.Cancelled,
 			&i.Total,
+			&i.BaselinePersonaID,
+			&i.RecheckOfLabel,
 		); err != nil {
 			return nil, err
 		}
@@ -477,6 +523,83 @@ WHERE id = $1 AND status = 'pending'
 func (q *Queries) MarkRoundRunning(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markRoundRunning, id)
 	return err
+}
+
+const pinChosenPersonas = `-- name: PinChosenPersonas :many
+INSERT INTO round_personas (round_id, persona_id, persona_version)
+SELECT $1, id, current_version
+FROM personas
+WHERE project_id = $2 AND enabled AND id = ANY($3::uuid[])
+RETURNING persona_id
+`
+
+type PinChosenPersonasParams struct {
+	RoundID    pgtype.UUID   `json:"round_id"`
+	ProjectID  pgtype.UUID   `json:"project_id"`
+	PersonaIds []pgtype.UUID `json:"persona_ids"`
+}
+
+// Pins the current version of the chosen enabled personas.
+func (q *Queries) PinChosenPersonas(ctx context.Context, arg PinChosenPersonasParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pinChosenPersonas, arg.RoundID, arg.ProjectID, arg.PersonaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var persona_id pgtype.UUID
+		if err := rows.Scan(&persona_id); err != nil {
+			return nil, err
+		}
+		items = append(items, persona_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pinRecheckPersonas = `-- name: PinRecheckPersonas :many
+INSERT INTO round_personas (round_id, persona_id, persona_version, baseline)
+SELECT $1, rp.persona_id, rp.persona_version, rp.persona_id = $2::uuid
+FROM round_personas rp
+WHERE rp.round_id = $3 AND rp.persona_id = ANY($4::uuid[])
+RETURNING persona_id
+`
+
+type PinRecheckPersonasParams struct {
+	RoundID       pgtype.UUID   `json:"round_id"`
+	Baseline      pgtype.UUID   `json:"baseline"`
+	SourceRoundID pgtype.UUID   `json:"source_round_id"`
+	PersonaIds    []pgtype.UUID `json:"persona_ids"`
+}
+
+// Pins the chosen personas of the source round with the versions it ran;
+// the baseline persona is marked.
+func (q *Queries) PinRecheckPersonas(ctx context.Context, arg PinRecheckPersonasParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pinRecheckPersonas,
+		arg.RoundID,
+		arg.Baseline,
+		arg.SourceRoundID,
+		arg.PersonaIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []pgtype.UUID{}
+	for rows.Next() {
+		var persona_id pgtype.UUID
+		if err := rows.Scan(&persona_id); err != nil {
+			return nil, err
+		}
+		items = append(items, persona_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pinRoundPersonas = `-- name: PinRoundPersonas :many

@@ -2,8 +2,8 @@
 SELECT count(*) FROM rounds WHERE project_id = $1;
 
 -- name: CreateRound :one
-INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by, recheck_of)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 RETURNING *;
 
 -- name: PinRoundPersonas :many
@@ -13,6 +13,31 @@ SELECT sqlc.arg(round_id), id, current_version
 FROM personas
 WHERE project_id = sqlc.arg(project_id) AND enabled
 RETURNING persona_id;
+
+-- name: PinChosenPersonas :many
+-- Pins the current version of the chosen enabled personas.
+INSERT INTO round_personas (round_id, persona_id, persona_version)
+SELECT sqlc.arg(round_id), id, current_version
+FROM personas
+WHERE project_id = sqlc.arg(project_id) AND enabled AND id = ANY(sqlc.arg(persona_ids)::uuid[])
+RETURNING persona_id;
+
+-- name: PinRecheckPersonas :many
+-- Pins the chosen personas of the source round with the versions it ran;
+-- the baseline persona is marked.
+INSERT INTO round_personas (round_id, persona_id, persona_version, baseline)
+SELECT sqlc.arg(round_id), rp.persona_id, rp.persona_version, rp.persona_id = sqlc.narg(baseline)::uuid
+FROM round_personas rp
+WHERE rp.round_id = sqlc.arg(source_round_id) AND rp.persona_id = ANY(sqlc.arg(persona_ids)::uuid[])
+RETURNING persona_id;
+
+-- name: ListRecheckAffected :many
+-- Personas of a round with evidence for an issue that is still open and
+-- the bot's to fix (not a test artifact).
+SELECT DISTINCT e.persona_id
+FROM issue_evidence e
+JOIN issues i ON i.id = e.issue_id
+WHERE e.round_id = $1 AND i.status = 'open' AND i.cause <> 'test_artifact';
 
 -- name: CreateRuns :many
 -- One run per pinned persona and repeat.
@@ -30,7 +55,9 @@ SELECT sqlc.embed(r),
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
     count(ru.id) FILTER (WHERE ru.status = 'failed')::int    AS failed,
     count(ru.id) FILTER (WHERE ru.status = 'cancelled')::int AS cancelled,
-    count(ru.id)::int AS total
+    count(ru.id)::int AS total,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id,
+    coalesce((SELECT o.label FROM rounds o WHERE o.id = r.recheck_of), '')::text AS recheck_of_label
 FROM rounds r
 LEFT JOIN runs ru ON ru.round_id = r.id
 WHERE r.project_id = $1
@@ -44,7 +71,9 @@ SELECT sqlc.embed(r),
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
     count(ru.id) FILTER (WHERE ru.status = 'failed')::int    AS failed,
     count(ru.id) FILTER (WHERE ru.status = 'cancelled')::int AS cancelled,
-    count(ru.id)::int AS total
+    count(ru.id)::int AS total,
+    (SELECT b.persona_id FROM round_personas b WHERE b.round_id = r.id AND b.baseline LIMIT 1)::uuid AS baseline_persona_id,
+    coalesce((SELECT o.label FROM rounds o WHERE o.id = r.recheck_of), '')::text AS recheck_of_label
 FROM rounds r
 LEFT JOIN runs ru ON ru.round_id = r.id
 WHERE r.project_id = $1 AND r.id = $2

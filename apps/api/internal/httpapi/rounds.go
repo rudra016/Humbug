@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
 	"github.com/rudra016/humbug/apps/api/internal/models"
@@ -55,6 +57,10 @@ type roundJSON struct {
 	CreatedAt  time.Time   `json:"created_at"`
 	StartedAt  *time.Time  `json:"started_at"`
 	FinishedAt *time.Time  `json:"finished_at"`
+	// A recheck's source round, and the persona it reruns as the baseline.
+	RecheckOf         *string `json:"recheck_of"`
+	RecheckOfLabel    *string `json:"recheck_of_label"`
+	BaselinePersonaID *string `json:"baseline_persona_id"`
 }
 
 type runPersonaJSON struct {
@@ -120,11 +126,21 @@ func toRoundJSON(r store.Round, c roundCounts, total int32) roundJSON {
 }
 
 func roundFromList(row store.ListRoundsRow) roundJSON {
-	return toRoundJSON(row.Round, roundCounts{row.Queued, row.Running, row.Done, row.Failed, row.Cancelled}, row.Total)
+	out := toRoundJSON(row.Round, roundCounts{row.Queued, row.Running, row.Done, row.Failed, row.Cancelled}, row.Total)
+	return withRecheck(out, row.Round, row.RecheckOfLabel, row.BaselinePersonaID)
 }
 
 func roundFromGet(row store.GetRoundRow) roundJSON {
-	return toRoundJSON(row.Round, roundCounts{row.Queued, row.Running, row.Done, row.Failed, row.Cancelled}, row.Total)
+	out := toRoundJSON(row.Round, roundCounts{row.Queued, row.Running, row.Done, row.Failed, row.Cancelled}, row.Total)
+	return withRecheck(out, row.Round, row.RecheckOfLabel, row.BaselinePersonaID)
+}
+
+func withRecheck(out roundJSON, r store.Round, label string, baseline pgtype.UUID) roundJSON {
+	out.RecheckOf, out.BaselinePersonaID = uuidString(r.RecheckOf), uuidString(baseline)
+	if out.RecheckOf != nil && label != "" {
+		out.RecheckOfLabel = &label
+	}
+	return out
 }
 
 func summaryFromRun(row store.GetRunInProjectRow) runSummaryJSON {
@@ -145,6 +161,21 @@ type createRoundRequest struct {
 	MaxTurns  *int32      `json:"max_turns"`
 	Caller    callerJSON  `json:"caller"`
 	Validator *callerJSON `json:"validator"`
+	// PersonaIDs limits the round to these personas; empty means every
+	// enabled persona (or, for a recheck, the personas with open issues).
+	PersonaIDs []string `json:"persona_ids"`
+	// RecheckOf makes the round a recheck of a done round (plan.md 7a).
+	RecheckOf string `json:"recheck_of"`
+}
+
+// roundPlan is a validated round, ready to create.
+type roundPlan struct {
+	label             string
+	repeats, maxTurns int32
+	caller, validator callerJSON
+	personas          []pgtype.UUID // nil: every enabled persona
+	recheckOf         pgtype.UUID   // with personas and baseline from that round
+	baseline          pgtype.UUID
 }
 
 func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
@@ -156,36 +187,43 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req, 8<<10) {
 		return
 	}
-	req.Label = strings.TrimSpace(req.Label)
-	fields := map[string]string{}
-	if utf8.RuneCountInString(req.Label) > maxRoundLabel {
-		fields["label"] = fmt.Sprintf("at most %d characters", maxRoundLabel)
-	}
-	repeats := int32(3)
-	if req.Repeats != nil {
-		repeats = *req.Repeats
-	}
-	if repeats < 1 || repeats > 10 {
-		fields["repeats"] = "between 1 and 10"
-	}
-	maxTurns := botMaxTurns(project.BotConfig)
-	if req.MaxTurns != nil {
-		maxTurns = *req.MaxTurns
-	}
-	if maxTurns < 2 || maxTurns > 40 {
-		fields["max_turns"] = "between 2 and 40"
-	}
-	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, p.WorkspaceID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not check provider keys")
+	s.startRound(w, r, project, p, req)
+}
+
+// recheckRound is POST /rounds/{id}/recheck: createRound with recheck_of.
+func (s *server) recheckRound(w http.ResponseWriter, r *http.Request) {
+	project, p, ok := s.loadProject(w, r, true)
+	if !ok {
 		return
 	}
-	caller, problem := s.pickCaller(sources, allowance, req.Caller)
-	var validator callerJSON
-	if problem != "" {
-		fields["caller"] = problem
-	} else if validator, problem = s.pickValidator(sources, allowance, caller, req.Validator); problem != "" {
-		fields["validator"] = problem
+	var req createRoundRequest
+	if r.ContentLength != 0 && !decodeBody(w, r, &req, 8<<10) {
+		return
+	}
+	req.RecheckOf = chi.URLParam(r, "id")
+	s.startRound(w, r, project, p, req)
+}
+
+func (s *server) startRound(w http.ResponseWriter, r *http.Request, project store.Project, p auth.Principal, req createRoundRequest) {
+	var plan roundPlan
+	var fields map[string]string
+	var status int
+	if strings.TrimSpace(req.RecheckOf) != "" {
+		plan, fields, status = s.planRecheck(r, project, p, req)
+	} else {
+		plan, fields, status = s.planRound(r, project, p, req)
+	}
+	if status == http.StatusNotFound {
+		writeError(w, status, "round not found")
+		return
+	}
+	if status == http.StatusConflict {
+		writeError(w, status, fields["recheck_of"])
+		return
+	}
+	if status != 0 {
+		writeError(w, status, "could not plan the round")
+		return
 	}
 	if len(fields) > 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": fields})
@@ -193,32 +231,56 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 	}
 
 	errNoPersonas := errors.New("no enabled personas")
+	errUnknownPersonas := errors.New("unknown personas")
 	var out roundJSON
-	err = s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
-		if req.Label == "" {
+	err := s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+		if plan.label == "" {
 			n, err := q.CountRounds(r.Context(), project.ID)
 			if err != nil {
 				return err
 			}
-			req.Label = fmt.Sprintf("Round %d", n+1)
+			plan.label = fmt.Sprintf("Round %d", n+1)
 		}
-		callerRaw, _ := json.Marshal(caller)
-		validatorRaw, _ := json.Marshal(validator)
+		callerRaw, _ := json.Marshal(plan.caller)
+		validatorRaw := []byte("{}")
+		if plan.validator.Family != "" {
+			validatorRaw, _ = json.Marshal(plan.validator)
+		}
 		round, err := q.CreateRound(r.Context(), store.CreateRoundParams{
-			ProjectID: project.ID, Label: req.Label, Repeats: repeats, MaxTurns: maxTurns,
-			Caller: callerRaw, Validator: validatorRaw, CreatedBy: &p.UserID,
+			ProjectID: project.ID, Label: plan.label, Repeats: plan.repeats, MaxTurns: plan.maxTurns,
+			Caller: callerRaw, Validator: validatorRaw, CreatedBy: &p.UserID, RecheckOf: plan.recheckOf,
 		})
 		if err != nil {
 			return err
 		}
-		pinned, err := q.PinRoundPersonas(r.Context(), store.PinRoundPersonasParams{RoundID: round.ID, ProjectID: project.ID})
+		var pinned []pgtype.UUID
+		switch {
+		case plan.recheckOf.Valid:
+			ids := plan.personas
+			if plan.baseline.Valid {
+				ids = append(slices.Clone(ids), plan.baseline)
+			}
+			pinned, err = q.PinRecheckPersonas(r.Context(), store.PinRecheckPersonasParams{
+				RoundID: round.ID, SourceRoundID: plan.recheckOf, PersonaIds: ids, Baseline: plan.baseline,
+			})
+			if err == nil && len(pinned) != len(ids) {
+				err = errUnknownPersonas
+			}
+		case plan.personas != nil:
+			pinned, err = q.PinChosenPersonas(r.Context(), store.PinChosenPersonasParams{RoundID: round.ID, ProjectID: project.ID, PersonaIds: plan.personas})
+			if err == nil && len(pinned) != len(plan.personas) {
+				err = errUnknownPersonas
+			}
+		default:
+			pinned, err = q.PinRoundPersonas(r.Context(), store.PinRoundPersonasParams{RoundID: round.ID, ProjectID: project.ID})
+		}
 		if err != nil {
 			return err
 		}
 		if len(pinned) == 0 {
 			return errNoPersonas
 		}
-		runIDs, err := q.CreateRuns(r.Context(), store.CreateRunsParams{RoundID: round.ID, Repeats: repeats})
+		runIDs, err := q.CreateRuns(r.Context(), store.CreateRunsParams{RoundID: round.ID, Repeats: plan.repeats})
 		if err != nil {
 			return err
 		}
@@ -229,15 +291,193 @@ func (s *server) createRound(w http.ResponseWriter, r *http.Request) {
 		out = roundFromGet(row)
 		return err
 	})
-	if errors.Is(err, errNoPersonas) {
+	switch {
+	case errors.Is(err, errNoPersonas):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": map[string]string{"personas": "enable at least one persona"}})
-		return
+	case errors.Is(err, errUnknownPersonas):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid round", "fields": map[string]string{"persona_ids": "includes a persona that isn't in this project, is turned off, or wasn't in the round being rechecked"}})
+	case err != nil:
+		writeError(w, http.StatusInternalServerError, "could not create round")
+	default:
+		writeJSON(w, http.StatusCreated, out)
+	}
+}
+
+// planRound checks a new round's settings and picks its models.
+func (s *server) planRound(r *http.Request, project store.Project, p auth.Principal, req createRoundRequest) (roundPlan, map[string]string, int) {
+	plan := roundPlan{label: strings.TrimSpace(req.Label), repeats: 3, maxTurns: botMaxTurns(project.BotConfig)}
+	fields := map[string]string{}
+	if utf8.RuneCountInString(plan.label) > maxRoundLabel {
+		fields["label"] = fmt.Sprintf("at most %d characters", maxRoundLabel)
+	}
+	if req.Repeats != nil {
+		plan.repeats = *req.Repeats
+	}
+	if plan.repeats < 1 || plan.repeats > 10 {
+		fields["repeats"] = "between 1 and 10"
+	}
+	if req.MaxTurns != nil {
+		plan.maxTurns = *req.MaxTurns
+	}
+	if plan.maxTurns < 2 || plan.maxTurns > 40 {
+		fields["max_turns"] = "between 2 and 40"
+	}
+	if req.PersonaIDs != nil {
+		ids, ok := parseUUIDs(req.PersonaIDs)
+		switch {
+		case !ok:
+			fields["persona_ids"] = "persona ids must be uuids"
+		case len(ids) == 0:
+			fields["persona_ids"] = "choose at least one persona, or leave it out for all of them"
+		}
+		plan.personas = ids
+	}
+	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, p.WorkspaceID)
+	if err != nil {
+		return plan, nil, http.StatusInternalServerError
+	}
+	caller, problem := s.pickCaller(sources, allowance, req.Caller)
+	if problem != "" {
+		fields["caller"] = problem
+	} else if plan.validator, problem = s.pickValidator(sources, allowance, caller, req.Validator); problem != "" {
+		fields["validator"] = problem
+	}
+	plan.caller = caller
+	return plan, fields, 0
+}
+
+// planRecheck copies a done round's frozen settings and picks its personas:
+// the chosen ones, else those with open issues in that round, plus one
+// baseline persona that passed there (pickBaseline).
+func (s *server) planRecheck(r *http.Request, project store.Project, p auth.Principal, req createRoundRequest) (roundPlan, map[string]string, int) {
+	var plan roundPlan
+	fields := map[string]string{}
+	if err := plan.recheckOf.Scan(strings.TrimSpace(req.RecheckOf)); err != nil {
+		return plan, nil, http.StatusNotFound
+	}
+	src, err := s.q.GetRound(r.Context(), store.GetRoundParams{ProjectID: project.ID, ID: plan.recheckOf})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return plan, nil, http.StatusNotFound
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create round")
-		return
+		return plan, nil, http.StatusInternalServerError
 	}
-	writeJSON(w, http.StatusCreated, out)
+	if src.Round.Status != "done" {
+		return plan, map[string]string{"recheck_of": "only a done round can be rechecked"}, http.StatusConflict
+	}
+	plan.label = strings.TrimSpace(req.Label)
+	if plan.label == "" {
+		plan.label = clipRunes("Recheck of "+src.Round.Label, maxRoundLabel)
+	}
+	if utf8.RuneCountInString(plan.label) > maxRoundLabel {
+		fields["label"] = fmt.Sprintf("at most %d characters", maxRoundLabel)
+	}
+	plan.repeats, plan.maxTurns = src.Round.Repeats, src.Round.MaxTurns
+	var srcCaller, srcValidator callerJSON
+	_ = json.Unmarshal(src.Round.Caller, &srcCaller)
+	_ = json.Unmarshal(src.Round.Validator, &srcValidator)
+
+	// The same models, if the plan and keys still allow them.
+	sources, allowance, err := keys.Sources(r.Context(), s.q, s.cfg, p.WorkspaceID)
+	if err != nil {
+		return plan, nil, http.StatusInternalServerError
+	}
+	caller, problem := s.pickCaller(sources, allowance, srcCaller)
+	if problem != "" {
+		fields["caller"] = problem
+	} else if srcValidator.Family != "" {
+		if plan.validator, problem = s.pickValidator(sources, allowance, caller, &srcValidator); problem != "" {
+			fields["validator"] = problem
+		}
+	}
+	plan.caller = caller
+
+	if req.PersonaIDs != nil {
+		ids, ok := parseUUIDs(req.PersonaIDs)
+		if !ok || len(ids) == 0 {
+			fields["persona_ids"] = "choose at least one persona of the round, as uuids"
+		}
+		plan.personas = ids
+	} else {
+		plan.personas, err = s.q.ListRecheckAffected(r.Context(), plan.recheckOf)
+		if err != nil {
+			return plan, nil, http.StatusInternalServerError
+		}
+		if len(plan.personas) == 0 {
+			fields["persona_ids"] = "this round has no open issues to recheck; choose the personas to run"
+		}
+	}
+	if len(fields) > 0 {
+		return plan, fields, 0
+	}
+	reports, _, err := s.roundReport(r, plan.recheckOf.String())
+	if err != nil {
+		return plan, nil, http.StatusInternalServerError
+	}
+	plan.baseline = pickBaseline(reports, plan.personas)
+	return plan, fields, 0
+}
+
+// pickBaseline is the persona a recheck reruns to show nothing else broke:
+// one not being rechecked whose every run passed and whose actions stayed
+// the same, with the fewest findings, a cooperative persona first on a tie.
+// None when no persona qualifies.
+func pickBaseline(reports []personaReportJSON, rechecked []pgtype.UUID) pgtype.UUID {
+	skip := map[string]bool{}
+	for _, id := range rechecked {
+		skip[id.String()] = true
+	}
+	var best *personaReportJSON
+	for i := range reports {
+		rp := &reports[i]
+		if skip[rp.Persona.ID] || !passedAll(rp) {
+			continue
+		}
+		if best == nil || len(rp.Issues) < len(best.Issues) ||
+			(len(rp.Issues) == len(best.Issues) && rp.Persona.Archetype == "cooperative" && best.Persona.Archetype != "cooperative") {
+			best = rp
+		}
+	}
+	var id pgtype.UUID
+	if best != nil {
+		_ = id.Scan(best.Persona.ID)
+	}
+	return id
+}
+
+func passedAll(rp *personaReportJSON) bool {
+	if len(rp.RunResults) == 0 || (rp.SameActions != nil && *rp.SameActions == "DIFFERENT") {
+		return false
+	}
+	for _, rr := range rp.RunResults {
+		if rr.Result == nil || *rr.Result != "pass" {
+			return false
+		}
+	}
+	return true
+}
+
+func parseUUIDs(in []string) ([]pgtype.UUID, bool) {
+	out := make([]pgtype.UUID, 0, len(in))
+	seen := map[string]bool{}
+	for _, s := range in {
+		var id pgtype.UUID
+		if id.Scan(strings.TrimSpace(s)) != nil {
+			return nil, false
+		}
+		if !seen[id.String()] {
+			seen[id.String()] = true
+			out = append(out, id)
+		}
+	}
+	return out, true
+}
+
+func clipRunes(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n])
 }
 
 // pickCaller resolves the round's caller from the model scheme: the family
