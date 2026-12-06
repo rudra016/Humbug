@@ -2,11 +2,26 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { apiDelete, apiPatch, apiPost, type Project } from "@/lib/api";
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
+  type Project,
+} from "@/lib/api";
+import {
+  authDraftFromConfig,
+  buildAuthPatch,
+  mergeBotConfig,
+  type AuthDraft,
+  type AuthMode,
+  type LoginFieldDraft,
+} from "@/lib/bot-auth";
 
 export type ProjectFormState = {
   error?: string;
-  fields?: { name?: string; url?: string };
+  fields?: { name?: string; url?: string; auth?: string };
   values?: { name: string; url: string };
   done?: boolean;
 };
@@ -87,12 +102,55 @@ export async function updateProject(
     return { fields, values, error: "Fix the highlighted fields." };
   }
 
-  const bot_config =
-    adapter === "command"
-      ? { type: "command" as const, command: url }
-      : adapter === "chat_completions"
-        ? { type: "chat_completions" as const, url }
-        : { type: "http" as const, url };
+  const current = await apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`);
+  if (!current.ok) {
+    return {
+      error: current.error || "Could not load the project to update.",
+      values,
+    };
+  }
+
+  const existing =
+    current.data.bot_config && typeof current.data.bot_config === "object"
+      ? ({ ...current.data.bot_config } as Record<string, unknown>)
+      : {};
+
+  const draft = readAuthDraft(formData);
+  const knownSecrets = formData
+    .getAll("known_secret")
+    .map((v) => String(v).trim().toUpperCase())
+    .filter(Boolean);
+  const authPatch = buildAuthPatch(draft, knownSecrets);
+  if (authPatch.error) {
+    return {
+      error: authPatch.error,
+      fields: { auth: authPatch.error },
+      values,
+    };
+  }
+
+  for (const s of authPatch.secrets) {
+    const put = await apiPut(
+      `/v1/projects/${encodeURIComponent(slug)}/bot-secrets/${encodeURIComponent(s.name)}`,
+      { value: s.value },
+    );
+    if (!put.ok) {
+      return {
+        error: put.error || `Could not save secret ${s.name}.`,
+        fields: { auth: put.fields?.value || put.fields?.name || put.error },
+        values,
+      };
+    }
+  }
+
+  const bot_config = mergeBotConfig(existing, {
+    type: adapter,
+    url: adapter === "command" ? undefined : url,
+    command: adapter === "command" ? url : undefined,
+    headers: authPatch.headers,
+    auth: authPatch.auth,
+    clearAuth: authPatch.clearAuth,
+  });
 
   const res = await apiPatch<Project>(`/v1/projects/${encodeURIComponent(slug)}`, {
     name,
@@ -103,6 +161,7 @@ export async function updateProject(
     const mapped: ProjectFormState["fields"] = {};
     if (res.fields?.name) mapped.name = res.fields.name;
     if (res.fields?.bot_config) mapped.url = res.fields.bot_config;
+    if (res.fields?.bot_config) mapped.auth = res.fields.bot_config;
     return {
       error: res.error || "Could not update the project.",
       fields: Object.keys(mapped).length ? mapped : undefined,
@@ -114,6 +173,117 @@ export async function updateProject(
   revalidatePath(`/dashboard/projects/${slug}`);
   redirect(`/dashboard/projects/${res.data.slug}`);
 }
+
+function readAuthDraft(formData: FormData): AuthDraft {
+  const modeRaw = String(formData.get("auth_mode") ?? "none").trim();
+  const mode: AuthMode =
+    modeRaw === "header" || modeRaw === "login" ? modeRaw : "none";
+
+  const keys = formData.getAll("login_field_key").map(String);
+  const values = formData.getAll("login_field_value").map(String);
+  const secretFlags = formData.getAll("login_field_secret").map(String);
+  const secretNames = formData.getAll("login_field_secret_name").map(String);
+  const loginFields: LoginFieldDraft[] = keys.map((key, i) => ({
+    key,
+    value: values[i] ?? "",
+    secret: secretFlags[i] === "1",
+    secretName: secretNames[i] ?? "",
+  }));
+
+  return {
+    mode,
+    headerName: String(formData.get("auth_header_name") ?? ""),
+    headerSecretName: String(formData.get("auth_secret_name") ?? ""),
+    headerSecretValue: String(formData.get("auth_secret_value") ?? ""),
+    headerPrefix: String(formData.get("auth_header_prefix") ?? ""),
+    loginUrl: String(formData.get("login_url") ?? ""),
+    tokenPath: String(formData.get("login_token_path") ?? ""),
+    expiresInPath: String(formData.get("login_expires_in") ?? ""),
+    tokenHeaderName: String(formData.get("login_token_header") ?? ""),
+    tokenHeaderTemplate: String(formData.get("login_token_template") ?? ""),
+    loginFields,
+  };
+}
+
+export type BotSecretRow = {
+  name: string;
+  updated_by: string | null;
+  updated_at: string;
+};
+
+export type BotSecretList = {
+  secrets: BotSecretRow[];
+  used: string[];
+  missing: string[];
+};
+
+export type BotSecretResult =
+  | { ok: true; secret?: BotSecretRow; list?: BotSecretList }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function listBotSecrets(slug: string): Promise<BotSecretResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiGet<BotSecretList>(
+    `/v1/projects/${encodeURIComponent(s)}/bot-secrets`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not list bot secrets.",
+      status: res.status,
+    };
+  }
+  return { ok: true, list: res.data };
+}
+
+export async function putBotSecret(
+  slug: string,
+  name: string,
+  value: string,
+): Promise<BotSecretResult> {
+  const s = slug.trim();
+  const n = name.trim().toUpperCase();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiPut<BotSecretRow>(
+    `/v1/projects/${encodeURIComponent(s)}/bot-secrets/${encodeURIComponent(n)}`,
+    { value },
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not save the secret.",
+      status: res.status,
+      fields: res.fields,
+    };
+  }
+  revalidatePath(`/dashboard/projects/${s}`);
+  return { ok: true, secret: res.data };
+}
+
+export async function deleteBotSecret(
+  slug: string,
+  name: string,
+): Promise<BotSecretResult> {
+  const s = slug.trim();
+  const n = name.trim().toUpperCase();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiDelete(
+    `/v1/projects/${encodeURIComponent(s)}/bot-secrets/${encodeURIComponent(n)}`,
+  );
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.error || "Could not delete the secret.",
+      status: res.status,
+    };
+  }
+  revalidatePath(`/dashboard/projects/${s}`);
+  return { ok: true };
+}
+
+/** Re-export for the edit form's initial auth state. */
+export { authDraftFromConfig };
 
 export type DeleteProjectState = {
   error?: string;

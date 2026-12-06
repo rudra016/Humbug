@@ -39,8 +39,8 @@ export function TestConnection({
             Test connection
           </h2>
           <p className="mt-1 text-sm text-ink-2">
-            Sends a short probe to the bot (start if configured, one say, end) and shows what
-            came back.
+            Sends a short probe (login when the bot needs it, then start if configured, one say,
+            end) and shows what came back.
           </p>
         </>
       ) : (
@@ -127,7 +127,10 @@ function CheckResultView({ result }: { result: NonNullable<CheckConnectionState[
 
 function StepRow({ step }: { step: CheckStep }) {
   const [open, setOpen] = useState(false);
-  const label = step.event.charAt(0).toUpperCase() + step.event.slice(1);
+  const label =
+    step.event === "login"
+      ? "Login"
+      : step.event.charAt(0).toUpperCase() + step.event.slice(1);
 
   return (
     <li className="rounded-control bg-paper px-3 py-2.5">

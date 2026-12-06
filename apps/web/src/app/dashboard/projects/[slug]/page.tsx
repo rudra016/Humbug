@@ -117,6 +117,15 @@ async function ProjectBody({ params, searchParams }: PageProps) {
       ? tokensRes.error || "Couldn’t load API tokens."
       : undefined;
 
+  const secretsRes = await apiGet<{
+    secrets: { name: string }[];
+    used: string[];
+    missing: string[];
+  }>(`/v1/projects/${encodeURIComponent(slug)}/bot-secrets`);
+  const setSecrets = secretsRes.ok
+    ? (secretsRes.data.secrets ?? []).map((s) => s.name)
+    : [];
+
   const botTarget = cfg.type === "command" ? cfg.command : cfg.url;
   const progress: Progress = {
     target: Boolean(botTarget),
@@ -131,13 +140,21 @@ async function ProjectBody({ params, searchParams }: PageProps) {
   // A link to a section wins; otherwise open on the first unfinished step.
   const section = isSectionId(query.section) ? query.section : firstUnfinished(progress);
 
+  const authLabel = botAuthLabel(cfg);
   const botRows: BotRow[] = [
     { label: "Adapter", value: adapterLabel(cfg) },
     cfg.type === "command"
       ? { label: "Command", value: String(cfg.command || "Not set"), mono: Boolean(cfg.command) }
       : { label: "Endpoint", value: String(cfg.url || "Not set"), mono: Boolean(cfg.url) },
+    { label: "Auth", value: authLabel },
     { label: "Updated", value: formatDate(project.updated_at) },
   ];
+  if (secretsRes.ok && secretsRes.data.missing?.length) {
+    botRows.splice(botRows.length - 1, 0, {
+      label: "Secrets",
+      value: `Missing ${secretsRes.data.missing.join(", ")}`,
+    });
+  }
 
   return (
     <>
@@ -153,7 +170,14 @@ async function ProjectBody({ params, searchParams }: PageProps) {
         </div>
         {canWrite || canDelete ? (
           <div className="flex shrink-0 items-center gap-1">
-            {canWrite ? <EditProjectButton project={project} variant="text" /> : null}
+            {canWrite ? (
+              <EditProjectButton
+                project={project}
+                variant="text"
+                setSecrets={setSecrets}
+                canManageSecrets={canManageTokens}
+              />
+            ) : null}
             {canDelete ? <DeleteProjectButton project={project} variant="text" /> : null}
           </div>
         ) : null}
@@ -234,4 +258,20 @@ function formatDate(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function botAuthLabel(cfg: Project["bot_config"]): string {
+  const auth = cfg.auth;
+  if (auth && typeof auth === "object" && !Array.isArray(auth) && "login" in (auth as object)) {
+    return "Log in first";
+  }
+  const headers = cfg.headers;
+  if (headers && typeof headers === "object" && !Array.isArray(headers)) {
+    for (const v of Object.values(headers as Record<string, unknown>)) {
+      if (typeof v === "string" && /\$\{[A-Z][A-Z0-9_]{0,63}\}/.test(v)) {
+        return "API key or token";
+      }
+    }
+  }
+  return "None";
 }

@@ -9,6 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import { createProject, updateProject, type ProjectFormState } from "./actions";
+import {
+  authDraftFromConfig,
+  defaultAuthDraft,
+  type AuthDraft,
+  type AuthMode,
+} from "@/lib/bot-auth";
 
 const initial: ProjectFormState = {};
 
@@ -20,6 +26,10 @@ type Mode =
       name: string;
       url: string;
       adapter: "http" | "chat_completions" | "command";
+      botConfig: Record<string, unknown>;
+      /** Secret names already stored (values never shown). */
+      setSecrets: string[];
+      canManageSecrets: boolean;
     };
 
 export function ProjectFormModal({
@@ -41,6 +51,9 @@ export function ProjectFormModal({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const action = mode.kind === "create" ? createProject : updateProject;
   const [state, formAction, pending] = useActionState(action, initial);
+  const [auth, setAuth] = useState<AuthDraft>(() =>
+    mode.kind === "edit" ? authDraftFromConfig(mode.botConfig) : defaultAuthDraft(),
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -59,6 +72,15 @@ export function ProjectFormModal({
     return () => el.removeEventListener("close", onClose);
   }, []);
 
+  function openModal() {
+    if (mode.kind === "edit") {
+      setAuth(authDraftFromConfig(mode.botConfig));
+    } else {
+      setAuth(defaultAuthDraft());
+    }
+    setOpen(true);
+  }
+
   const defaults =
     mode.kind === "edit"
       ? {
@@ -76,14 +98,17 @@ export function ProjectFormModal({
       ? "python bot.py"
       : "https://example.com/chat";
   const idPrefix = mode.kind === "edit" ? `edit-${mode.slug}` : "create";
+  const showAuth = mode.kind === "edit" && mode.adapter !== "command";
+  const setSecrets = mode.kind === "edit" ? mode.setSecrets : [];
+  const canManageSecrets = mode.kind === "edit" ? mode.canManageSecrets : false;
 
   return (
     <>
-      {trigger(() => setOpen(true))}
+      {trigger(openModal)}
 
       <dialog
         ref={dialogRef}
-        className="fixed left-1/2 top-1/2 m-0 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
+        className="fixed left-1/2 top-1/2 m-0 max-h-[min(90vh,52rem)] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-card border border-line bg-card p-0 text-ink shadow-hairline backdrop:bg-ink/20"
         onClick={(e) => {
           if (e.target === dialogRef.current) setOpen(false);
         }}
@@ -119,9 +144,25 @@ export function ProjectFormModal({
               error={state.fields?.url}
               inputMode={mode.kind === "edit" && mode.adapter === "command" ? undefined : "url"}
             />
+
+            {showAuth ? (
+              <>
+                {setSecrets.map((n) => (
+                  <input key={n} type="hidden" name="known_secret" value={n} />
+                ))}
+                <AuthFields
+                  idPrefix={idPrefix}
+                  auth={auth}
+                  setAuth={setAuth}
+                  setSecrets={setSecrets}
+                  canManageSecrets={canManageSecrets}
+                  error={state.fields?.auth}
+                />
+              </>
+            ) : null}
           </div>
 
-          {state.error && !state.fields?.name && !state.fields?.url ? (
+          {state.error && !state.fields?.name && !state.fields?.url && !state.fields?.auth ? (
             <p className="mt-3 text-sm text-fail" role="alert">
               {state.error}
             </p>
@@ -149,18 +190,369 @@ export function ProjectFormModal({
   );
 }
 
+function AuthFields({
+  idPrefix,
+  auth,
+  setAuth,
+  setSecrets,
+  canManageSecrets,
+  error,
+}: {
+  idPrefix: string;
+  auth: AuthDraft;
+  setAuth: (next: AuthDraft) => void;
+  setSecrets: string[];
+  canManageSecrets: boolean;
+  error?: string;
+}) {
+  const modes: { id: AuthMode; label: string }[] = [
+    { id: "none", label: "None" },
+    { id: "header", label: "API key or token" },
+    { id: "login", label: "Log in first" },
+  ];
+
+  function patch(partial: Partial<AuthDraft>) {
+    setAuth({ ...auth, ...partial });
+  }
+
+  return (
+    <div className="space-y-3">
+      <input type="hidden" name="auth_mode" value={auth.mode} />
+      <div>
+        <p className="text-sm font-medium text-ink">Authentication</p>
+        <p className="mt-1 text-[13px] text-ink-2">
+          Secrets are stored encrypted and written as{" "}
+          <span className="font-mono text-[12px]">${"{NAME}"}</span> in the bot
+          config. Values are never shown again.
+        </p>
+        {!canManageSecrets && auth.mode !== "none" ? (
+          <p className="mt-1.5 text-[13px] text-ink-3">
+            Only owners and admins can change secret values. You can still edit
+            the non-secret fields.
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Authentication">
+        {modes.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            role="radio"
+            aria-checked={auth.mode === m.id}
+            onClick={() => patch({ mode: m.id })}
+            className={`rounded-control px-3 py-1.5 text-sm ${
+              auth.mode === m.id
+                ? "bg-accent font-medium text-accent-ink"
+                : "border border-line bg-paper text-ink-2 hover:bg-paper-sunk hover:text-ink"
+            }`}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      {auth.mode === "header" ? (
+        <div className="space-y-3 rounded-control border border-line bg-paper px-3 py-3">
+          <Field
+            idPrefix={idPrefix}
+            label="Header name"
+            name="auth_header_name"
+            value={auth.headerName}
+            onChange={(e) => patch({ headerName: e.target.value })}
+            placeholder="Authorization"
+          />
+          <div>
+            <label
+              htmlFor={`project-${idPrefix}-auth_header_prefix`}
+              className="block text-sm font-medium text-ink"
+            >
+              Value prefix
+            </label>
+            <select
+              id={`project-${idPrefix}-auth_header_prefix`}
+              name="auth_header_prefix"
+              value={auth.headerPrefix}
+              onChange={(e) => patch({ headerPrefix: e.target.value })}
+              className="mt-1.5 w-full rounded-control border border-line bg-card px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
+            >
+              <option value="Bearer ">Bearer (then the secret)</option>
+              <option value="">Secret only</option>
+            </select>
+          </div>
+          <Field
+            idPrefix={idPrefix}
+            label="Secret name"
+            name="auth_secret_name"
+            value={auth.headerSecretName}
+            onChange={(e) => patch({ headerSecretName: e.target.value.toUpperCase() })}
+            placeholder="API_TOKEN"
+            className="font-mono text-[13px]"
+          />
+          <SecretValueField
+            idPrefix={idPrefix}
+            name="auth_secret_value"
+            label="Secret value"
+            value={auth.headerSecretValue}
+            onChange={(v) => patch({ headerSecretValue: v })}
+            alreadySet={setSecrets.includes(auth.headerSecretName.trim().toUpperCase())}
+            canManage={canManageSecrets}
+          />
+        </div>
+      ) : null}
+
+      {auth.mode === "login" ? (
+        <div className="space-y-3 rounded-control border border-line bg-paper px-3 py-3">
+          <Field
+            idPrefix={idPrefix}
+            label="Login URL"
+            name="login_url"
+            value={auth.loginUrl}
+            onChange={(e) => patch({ loginUrl: e.target.value })}
+            placeholder="http://127.0.0.1:9999/auth/login"
+            inputMode="url"
+          />
+          <div>
+            <p className="text-sm font-medium text-ink">Login body</p>
+            <p className="mt-1 text-[13px] text-ink-2">
+              Mark a field as a secret to store its value encrypted.
+            </p>
+            <ul className="mt-2 space-y-3">
+              {auth.loginFields.map((field, i) => (
+                <li key={i} className="space-y-2 rounded-control border border-line bg-card px-3 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      name="login_field_key"
+                      value={field.key}
+                      onChange={(e) => {
+                        const loginFields = [...auth.loginFields];
+                        loginFields[i] = { ...field, key: e.target.value };
+                        patch({ loginFields });
+                      }}
+                      placeholder="client_id"
+                      aria-label={`Login field ${i + 1} key`}
+                      className="min-w-0 flex-1 rounded-control border border-line bg-paper px-2.5 py-1.5 font-mono text-[13px] text-ink outline-none focus:border-line-strong"
+                    />
+                    <label className="inline-flex items-center gap-1.5 text-[13px] text-ink-2">
+                      <input
+                        type="checkbox"
+                        checked={field.secret}
+                        onChange={(e) => {
+                          const loginFields = [...auth.loginFields];
+                          loginFields[i] = {
+                            ...field,
+                            secret: e.target.checked,
+                            secretName:
+                              field.secretName ||
+                              field.key.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_") ||
+                              "BOT_SECRET",
+                          };
+                          patch({ loginFields });
+                        }}
+                        className="rounded-sm border-line"
+                      />
+                      Secret
+                    </label>
+                    <input type="hidden" name="login_field_secret" value={field.secret ? "1" : "0"} />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        patch({
+                          loginFields: auth.loginFields.filter((_, j) => j !== i),
+                        })
+                      }
+                      className="text-[13px] text-ink-3 hover:text-fail"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  {field.secret ? (
+                    <>
+                      <input
+                        name="login_field_secret_name"
+                        value={field.secretName}
+                        onChange={(e) => {
+                          const loginFields = [...auth.loginFields];
+                          loginFields[i] = {
+                            ...field,
+                            secretName: e.target.value.toUpperCase(),
+                          };
+                          patch({ loginFields });
+                        }}
+                        placeholder="SHOP_CLIENT_SECRET"
+                        aria-label={`Secret name for ${field.key || "field"}`}
+                        className="w-full rounded-control border border-line bg-paper px-2.5 py-1.5 font-mono text-[13px] text-ink outline-none focus:border-line-strong"
+                      />
+                      <SecretValueField
+                        idPrefix={`${idPrefix}-lf-${i}`}
+                        name="login_field_value"
+                        label="Secret value"
+                        value={field.value}
+                        onChange={(v) => {
+                          const loginFields = [...auth.loginFields];
+                          loginFields[i] = { ...field, value: v };
+                          patch({ loginFields });
+                        }}
+                        alreadySet={setSecrets.includes(field.secretName.trim().toUpperCase())}
+                        canManage={canManageSecrets}
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <input type="hidden" name="login_field_secret_name" value="" />
+                      <input
+                        name="login_field_value"
+                        value={field.value}
+                        onChange={(e) => {
+                          const loginFields = [...auth.loginFields];
+                          loginFields[i] = { ...field, value: e.target.value };
+                          patch({ loginFields });
+                        }}
+                        placeholder="buybuybaby-humbug"
+                        aria-label={`Value for ${field.key || "field"}`}
+                        className="w-full rounded-control border border-line bg-paper px-2.5 py-1.5 text-sm text-ink outline-none focus:border-line-strong"
+                      />
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() =>
+                patch({
+                  loginFields: [
+                    ...auth.loginFields,
+                    { key: "", value: "", secret: false, secretName: "" },
+                  ],
+                })
+              }
+              className="mt-2 text-sm text-ink-2 hover:text-ink"
+            >
+              Add field
+            </button>
+          </div>
+          <Field
+            idPrefix={idPrefix}
+            label="Token path in login reply"
+            name="login_token_path"
+            value={auth.tokenPath}
+            onChange={(e) => patch({ tokenPath: e.target.value })}
+            placeholder="access_token (blank for cookie only)"
+          />
+          <Field
+            idPrefix={idPrefix}
+            label="Expires-in path"
+            name="login_expires_in"
+            value={auth.expiresInPath}
+            onChange={(e) => patch({ expiresInPath: e.target.value })}
+            placeholder="expires_in (optional)"
+          />
+          <Field
+            idPrefix={idPrefix}
+            label="Token header name"
+            name="login_token_header"
+            value={auth.tokenHeaderName}
+            onChange={(e) => patch({ tokenHeaderName: e.target.value })}
+            placeholder="Authorization"
+          />
+          <Field
+            idPrefix={idPrefix}
+            label="Token header value"
+            name="login_token_template"
+            value={auth.tokenHeaderTemplate}
+            onChange={(e) => patch({ tokenHeaderTemplate: e.target.value })}
+            placeholder="Bearer {{token}}"
+            className="font-mono text-[13px]"
+          />
+        </div>
+      ) : null}
+
+      {/* Keep hidden fields when mode is none so the server always sees auth_mode. */}
+      {auth.mode === "none" ? (
+        <>
+          <input type="hidden" name="auth_header_name" value="" />
+          <input type="hidden" name="auth_secret_name" value="" />
+          <input type="hidden" name="auth_secret_value" value="" />
+          <input type="hidden" name="auth_header_prefix" value="" />
+          <input type="hidden" name="login_url" value="" />
+          <input type="hidden" name="login_token_path" value="" />
+          <input type="hidden" name="login_expires_in" value="" />
+          <input type="hidden" name="login_token_header" value="" />
+          <input type="hidden" name="login_token_template" value="" />
+        </>
+      ) : null}
+
+      {error ? (
+        <p className="text-sm text-fail" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function SecretValueField({
+  idPrefix,
+  name,
+  label,
+  value,
+  onChange,
+  alreadySet,
+  canManage,
+}: {
+  idPrefix: string;
+  name: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  alreadySet: boolean;
+  canManage: boolean;
+}) {
+  const id = `project-${idPrefix}-${name}-${label.replace(/\s+/g, "-").toLowerCase()}`;
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-ink">
+        {label}
+        {alreadySet ? (
+          <span className="ml-2 rounded-control bg-paper-sunk px-1.5 py-0.5 text-[12px] font-medium text-pass">
+            Set
+          </span>
+        ) : (
+          <span className="ml-2 rounded-control bg-paper-sunk px-1.5 py-0.5 text-[12px] font-medium text-ink-3">
+            Not set
+          </span>
+        )}
+      </label>
+      <input
+        id={id}
+        name={name}
+        type="password"
+        autoComplete="new-password"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={!canManage}
+        placeholder={alreadySet ? "Leave blank to keep" : "Paste once"}
+        className="mt-1.5 w-full rounded-control border border-line bg-card px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong disabled:opacity-60"
+      />
+    </div>
+  );
+}
+
 function Field({
   idPrefix,
   label,
   name,
   error,
+  className,
   ...input
 }: {
   idPrefix: string;
   label: string;
   name: string;
   error?: string;
-} & Omit<ComponentProps<"input">, "id" | "name">) {
+  className?: string;
+} & Omit<ComponentProps<"input">, "id" | "name" | "className">) {
   const id = `project-${idPrefix}-${name}`;
   return (
     <div>
@@ -173,7 +565,7 @@ function Field({
         name={name}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong"
+        className={`mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong ${className ?? ""}`}
       />
       {error ? (
         <p id={`${id}-error`} className="mt-1.5 text-sm text-fail" role="alert">

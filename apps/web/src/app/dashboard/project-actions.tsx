@@ -25,9 +25,14 @@ function projectAdapter(
 export function EditProjectButton({
   project,
   variant = "icon",
+  setSecrets = [],
+  canManageSecrets = false,
 }: {
   project: Project;
   variant?: "icon" | "text";
+  /** Bot secret names already stored (values never shown). */
+  setSecrets?: string[];
+  canManageSecrets?: boolean;
 }) {
   return (
     <ProjectFormModal
@@ -37,9 +42,12 @@ export function EditProjectButton({
         name: project.name,
         url: projectUrl(project),
         adapter: projectAdapter(project),
+        botConfig: { ...(project.bot_config as Record<string, unknown>) },
+        setSecrets,
+        canManageSecrets,
       }}
-      title="Edit project"
-      description="Update the name or bot endpoint. The slug stays the same; the next round uses the new config."
+      title="Edit bot"
+      description="Update the name, endpoint and authentication. The slug stays the same; other bot config (templates, response paths) is kept. The next round uses the new config."
       submitLabel="Save changes"
       pendingLabel="Saving…"
       trigger={(open) =>
