@@ -98,9 +98,11 @@ export function ProjectFormModal({
       ? "python bot.py"
       : "https://example.com/chat";
   const idPrefix = mode.kind === "edit" ? `edit-${mode.slug}` : "create";
-  const showAuth = mode.kind === "edit" && mode.adapter !== "command";
+  // Create always uses http; edit skips auth for the local command adapter.
+  const showAuth = mode.kind === "create" || mode.adapter !== "command";
   const setSecrets = mode.kind === "edit" ? mode.setSecrets : [];
-  const canManageSecrets = mode.kind === "edit" ? mode.canManageSecrets : false;
+  // Creator is an owner/admin of the new project; edit respects canManageSecrets.
+  const canManageSecrets = mode.kind === "create" ? true : mode.canManageSecrets;
 
   return (
     <>
@@ -221,9 +223,10 @@ function AuthFields({
       <div>
         <p className="text-sm font-medium text-ink">Authentication</p>
         <p className="mt-1 text-[13px] text-ink-2">
-          Secrets are stored encrypted and written as{" "}
-          <span className="font-mono text-[12px]">${"{NAME}"}</span> in the bot
-          config. Values are never shown again.
+          Optional. Use Log in first for bots behind a sign-in (for example
+          BuyBuyBaby). Secrets are stored encrypted as{" "}
+          <span className="font-mono text-[12px]">${"{NAME}"}</span>; values are
+          never shown again.
         </p>
         {!canManageSecrets && auth.mode !== "none" ? (
           <p className="mt-1.5 text-[13px] text-ink-3">

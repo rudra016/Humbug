@@ -64,15 +64,39 @@ export async function createProject(
     return { fields, values, error: "Fix the highlighted fields." };
   }
 
+  const draft = readAuthDraft(formData);
+  const authPatch = buildAuthPatch(draft, []);
+  if (authPatch.error) {
+    return {
+      error: authPatch.error,
+      fields: { auth: authPatch.error },
+      values,
+    };
+  }
+
+  const bot_config = mergeBotConfig(
+    {},
+    {
+      type: "http",
+      url,
+      headers: authPatch.headers,
+      auth: authPatch.auth,
+      clearAuth: authPatch.clearAuth,
+    },
+  );
+
   const res = await apiPost<Project>("/v1/projects", {
     name,
-    bot_config: { type: "http", url },
+    bot_config,
   });
 
   if (!res.ok) {
     const mapped: ProjectFormState["fields"] = {};
     if (res.fields?.name) mapped.name = res.fields.name;
-    if (res.fields?.bot_config) mapped.url = res.fields.bot_config;
+    if (res.fields?.bot_config) {
+      mapped.url = res.fields.bot_config;
+      mapped.auth = res.fields.bot_config;
+    }
     return {
       error: res.error || "Could not create the project.",
       fields: Object.keys(mapped).length ? mapped : undefined,
@@ -80,7 +104,26 @@ export async function createProject(
     };
   }
 
-  redirect(`/dashboard/projects/${res.data.slug}`);
+  const slug = res.data.slug;
+  // Secrets must land before the first check (or analysis) can use ${NAME}.
+  for (const s of authPatch.secrets) {
+    const put = await apiPut(
+      `/v1/projects/${encodeURIComponent(slug)}/bot-secrets/${encodeURIComponent(s.name)}`,
+      { value: s.value },
+    );
+    if (!put.ok) {
+      return {
+        error:
+          put.error ||
+          `Project created, but secret ${s.name} could not be saved. Open Edit bot and set it.`,
+        fields: { auth: put.fields?.value || put.fields?.name || put.error },
+        values,
+      };
+    }
+  }
+
+  revalidatePath("/dashboard");
+  redirect(`/dashboard/projects/${slug}`);
 }
 
 export async function updateProject(
