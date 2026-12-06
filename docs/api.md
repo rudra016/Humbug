@@ -284,7 +284,7 @@ A problem in the bot that rounds found, tracked across rounds (plan.md section 7
 The fixed rule: when a recheck is triaged, an `open` issue (not `test_artifact`) of the round it rechecks becomes `fixed`, with `fixed_round_id` the recheck, when a rechecked (not baseline) persona showed it there, the recheck holds no evidence for it, every recheck run of those personas finished, and the baseline persona finished every run and passed them all with the same actions. A recheck without a baseline fixes nothing. Triaging the recheck again first reopens what it fixed, then applies the rule again.
 
 How triage works: when the last persona is scored, a `triage_round` job runs with the round's validator model. It reads every persona's verdicts and findings, the transcripts of runs that failed or had a medium or high finding (three per persona at most), the bot profile, the bot's system prompt (`bot_context`) and up to 30 known issues of the project. It writes at most 8 issues. An issue it matches to a known one adds evidence there and sets `last_round_id`; a `fixed` issue that comes back is `open` again; a `dismissed` one stays dismissed. Running triage again on a round (a rescore, or the endpoint above) replaces that round's evidence and the open issues only it found. A round where every run passed with no medium or high finding is marked triaged without a model call. Prompt version `triage@1`.
-- `GET /v1/projects/{slug}/brief[?round={id}]` → `text/markdown`: the fix brief for a coding agent. Without `round`, every open issue in the project; with it, the open issues that round found. Each issue has its severity, likely cause in words, summary, the personas it hit and up to three quoted turns (`message N` counts every message from 1), then a closing request to fix the bot (not the personas) and run a recheck. Open `test_artifact` issues are counted and left out. It never includes full transcripts, the bot's headers, its command or the URL's query string. The "Copy for your agent" button and the MCP `get_fix_brief` tool use this text.
+- `GET /v1/projects/{slug}/brief[?round={id}]` → `text/markdown`: the fix brief for a coding agent. Without `round`, every open issue in the project; with it, the open issues that round found. Each issue has its severity, likely cause in words, summary, the personas it hit and up to three quoted turns (`message N` counts every message from 1), then a closing request to fix the bot (not the personas) and run a recheck. Open `test_artifact` issues are counted and left out. It never includes full transcripts, the bot's headers, its command or the URL's query string. The "Copy for your agent" button and the MCP `get_fix_brief` tool (below) use this text.
 
 ## API tokens and the agent cap
 
@@ -301,6 +301,46 @@ An invalid or revoked token is `401`. Managing tokens and the cap needs a signed
 - `GET /v1/projects/{slug}/agent-cap` → `{cap: Cap}` (tokens too). `PUT` `{daily_usd: 0-1000}` → `{cap: Cap}`; `0` stops agent rechecks.
 
 `Cap`: `{daily_usd: 2, spent_today_usd: 0.43}`. The cap counts only rechecks started with a token, per project per UTC day (by when the recheck started), default $2; rounds people start never count and are never blocked. A recheck's cost is the usage recorded for its model calls at the scheme's prices; one still running counts as the larger of that and its estimate. Before a token's recheck starts, it is estimated as the rechecked round's recorded cost per finished run times the recheck's runs (personas, the baseline included, times repeats), or $0.05 a run for a round from before usage was tied to rounds. If today's spend plus the estimate would pass the cap: `429 {error: "this recheck would cost about $0.45, and agent rechecks have used $1.60 of this project's $2.00 daily cap; ...", cap: Cap & {estimate_usd}}`. Agent rechecks of one project are checked one at a time.
+
+## MCP server for coding agents
+
+`POST /mcp` is a remote MCP server (Streamable HTTP, stateless, JSON responses) for a project's coding agent. It takes the same project API token as the REST routes and serves only that token's project; without a valid token it is `401`. Its tools call the routes above as the token, so the same limits and the same cap apply.
+
+| Tool | Input | Does |
+|---|---|---|
+| `list_rounds` | none | The project's rounds, newest first: id, label, status, `recheck_of`, counts. |
+| `get_round_status` | `round_id` | Status, counts, triage state and the issues the round found or fixed. Poll it to wait for a recheck. |
+| `get_fix_brief` | `round_id` (optional) | The fix brief markdown (`GET /brief`). |
+| `get_issue` | `issue_id` | One issue with all its evidence. |
+| `get_transcript` | `run_id` | One run as `[message N] User/Bot: text` lines (N counts from 1, as in the brief; `get_issue` adds the same `message` to each piece of evidence), then the validators' verdicts and reasons. |
+| `compare_rounds` | `round_id`, `with` (optional) | `GET /rounds/{id}/compare`. |
+| `recheck` | `round_id`, `persona_ids` (optional) | Starts a recheck. Returns the round, `estimate_usd` and the cap; over the cap it is a tool error that says so. |
+
+Every tool but `recheck` is read-only and never spends. The server's instructions tell the agent the loop: read the brief, fix the bot (its prompt, data or tools, never the personas), `recheck`, poll `get_round_status` until it is `done` and triaged, then `compare_rounds`. A bot on `localhost` or behind a VPN can't be reached by the hosted workers; it needs the local runner (plan.md section 7a).
+
+Setup: create a token in the project's Settings, then add the server to the agent. Use the API's URL (`http://localhost:8080/mcp` locally).
+
+Claude Code (stored for you in this checkout only):
+
+```sh
+claude mcp add --transport http humbug http://localhost:8080/mcp \
+  --header "Authorization: Bearer hb_..."
+```
+
+Cursor, in `.cursor/mcp.json` (keep the token in your environment, not in git):
+
+```json
+{
+  "mcpServers": {
+    "humbug": {
+      "url": "http://localhost:8080/mcp",
+      "headers": { "Authorization": "Bearer ${env:HUMBUG_TOKEN}" }
+    }
+  }
+}
+```
+
+Then ask the agent something like "read the Humbug fix brief for the latest round, fix the bot, recheck and tell me what changed".
 
 ## Live round progress
 

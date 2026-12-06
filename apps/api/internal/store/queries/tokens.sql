@@ -60,3 +60,6 @@ SELECT count(*)::int FROM runs WHERE round_id = $1 AND status = 'done';
 
 -- name: SetRoundStartedByToken :exec
 UPDATE rounds SET started_by_token = $2, agent_estimate_microusd = $3 WHERE id = $1;
+
+-- name: GetRoundAgentEstimate :one
+SELECT agent_estimate_microusd FROM rounds WHERE id = $1;

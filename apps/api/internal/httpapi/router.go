@@ -61,6 +61,8 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
 		r.Use(authn.Require)
 		s.v1Routes(r)
 	})
+	// The MCP server for coding agents, with a project API token.
+	r.With(authn.Require).Handle("/mcp", s.mcpHandler())
 	return r, nil
 }
 

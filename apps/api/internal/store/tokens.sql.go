@@ -144,6 +144,17 @@ func (q *Queries) CreateProjectToken(ctx context.Context, arg CreateProjectToken
 	return i, err
 }
 
+const getRoundAgentEstimate = `-- name: GetRoundAgentEstimate :one
+SELECT agent_estimate_microusd FROM rounds WHERE id = $1
+`
+
+func (q *Queries) GetRoundAgentEstimate(ctx context.Context, id pgtype.UUID) (*int64, error) {
+	row := q.db.QueryRow(ctx, getRoundAgentEstimate, id)
+	var agent_estimate_microusd *int64
+	err := row.Scan(&agent_estimate_microusd)
+	return agent_estimate_microusd, err
+}
+
 const getTokenPrincipal = `-- name: GetTokenPrincipal :one
 SELECT t.id, t.project_id, t.created_by, p.slug, p.workspace_id
 FROM project_tokens t

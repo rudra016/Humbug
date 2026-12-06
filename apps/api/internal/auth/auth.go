@@ -34,8 +34,9 @@ type Principal struct {
 	Role        string // owner | admin | member | viewer | agent; empty without a workspace
 	// For a project API token: the token and the one project it may use.
 	// UserID is then the person who created the token (may be empty).
-	TokenID        string
-	TokenProjectID string
+	TokenID          string
+	TokenProjectID   string
+	TokenProjectSlug string
 }
 
 // IsToken reports whether the caller is a project API token.
@@ -245,7 +246,7 @@ func (a *Authenticator) serveToken(w http.ResponseWriter, r *http.Request, secre
 	if err := a.q.TouchProjectToken(r.Context(), row.ID); err != nil {
 		slog.WarnContext(r.Context(), "token last used not updated", "err", err)
 	}
-	p := Principal{WorkspaceID: row.WorkspaceID, Role: "agent", TokenID: row.ID.String(), TokenProjectID: row.ProjectID.String()}
+	p := Principal{WorkspaceID: row.WorkspaceID, Role: "agent", TokenID: row.ID.String(), TokenProjectID: row.ProjectID.String(), TokenProjectSlug: row.Slug}
 	if row.CreatedBy != nil {
 		p.UserID = *row.CreatedBy
 	}
