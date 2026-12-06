@@ -24,6 +24,13 @@ import {
 
 const POLL_MS = 1500;
 
+const PROVIDER_LABEL: Record<string, string> = {
+  anthropic: "Anthropic",
+  openai: "OpenAI",
+  gemini: "Gemini",
+  groq: "Groq",
+};
+
 function expandedStorageKey(slug: string): string {
   return `humbug:analysis-expanded:${slug}`;
 }
@@ -246,9 +253,9 @@ function FailedAnalysis({
 function DoneAnalysis({ slug, analysis }: { slug: string; analysis: Analysis }) {
   return (
     <div className="mt-5 space-y-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-2">
-        <span className="text-pass">Done</span>
-        <span className="tabular-nums text-ink-3">v{analysis.version}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <span className="font-medium text-pass">Done</span>
+        <span className="tabular-nums text-ink-3">Analysis v{analysis.version}</span>
         <ModelChip analysis={analysis} />
       </div>
       {analysis.profile ? (
@@ -371,11 +378,11 @@ function ModelChip({ analysis }: { analysis: Analysis }) {
   const family = analysis.model?.family;
   if (!family) return null;
   return (
-    <span className="inline-flex items-center gap-1 text-[12px] text-ink-3">
-      <ProviderIcon provider={family} className="size-3 shrink-0" />
-      <span>{family}</span>
+    <span className="inline-flex items-center gap-1.5">
+      <ProviderIcon provider={family} className="size-3.5 shrink-0 text-ink-2" />
+      <span>{PROVIDER_LABEL[family] ?? family}</span>
       {analysis.model.model ? (
-        <span className="font-mono">{analysis.model.model}</span>
+        <span className="font-mono text-[12px] text-ink-3">{analysis.model.model}</span>
       ) : null}
     </span>
   );

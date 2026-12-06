@@ -106,73 +106,70 @@ function SystemPrompt({
 
   return (
     <div className="mt-8 max-w-2xl">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-baseline gap-2 text-left"
-      >
-        <span className="text-[15px] font-medium text-ink">System prompt</span>
-        <span className="min-w-0 flex-1 truncate text-[13px] font-normal text-ink-3">
-          {open ? "Optional" : summary}
-        </span>
-        <ChevronDown
-          className={`size-4 shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden
-        />
-      </button>
-      {!open ? (
-        <p className="mt-1 text-sm text-ink-2">
-          Optional. Helps Humbug say where a problem probably lives; never sent to the bot.
-        </p>
-      ) : null}
+      <p className="text-[15px] font-medium text-ink">System prompt</p>
+      <p className="mt-1 text-sm text-ink-2">
+        Optional. Helps Humbug say where a problem probably lives; never sent to the bot
+        {open ? " or the caller" : ""}.
+      </p>
 
-      {open ? (
-        <div className="mt-3">
-          <p className="text-sm text-ink-2">
-            Helps Humbug say where a problem probably lives. Never sent to the bot or the
-            caller.
-          </p>
-          {canWrite ? (
-            <>
-              <textarea
-                id="bot-system-prompt"
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                rows={8}
-                disabled={pending}
-                placeholder="Paste the bot’s system prompt (optional)"
-                className="mt-3 w-full resize-y rounded-control border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink outline-none placeholder:text-ink-3 focus:border-line-strong disabled:opacity-60"
-                aria-label="System prompt"
-              />
-              <div className="mt-2.5 flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={save}
-                  disabled={pending || !dirty}
-                  className="rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
-                >
-                  {pending ? "Saving…" : "Save"}
-                </button>
-                {dirty && !pending ? (
-                  <span className="text-sm text-ink-3">Unsaved changes</span>
-                ) : null}
-                {!dirty && saved ? (
-                  <span className="text-sm text-ink-3">Saved</span>
-                ) : null}
-              </div>
-              {error ? (
-                <p className="mt-2 text-sm text-fail" role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </>
+      <div className="mt-3 overflow-hidden rounded-control border border-line bg-paper">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className={`flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-paper-sunk/40 ${
+            open ? "border-b border-line" : ""
+          }`}
+        >
+          <span className="min-w-0 flex-1 truncate text-[13px] text-ink-3">
+            {open ? "Hide" : summary}
+          </span>
+          <ChevronDown
+            className={`size-4 shrink-0 text-ink-2 transition-transform ${open ? "rotate-180" : ""}`}
+            aria-hidden
+          />
+        </button>
+
+        {open ? (
+          canWrite ? (
+            <textarea
+              id="bot-system-prompt"
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              rows={8}
+              disabled={pending}
+              placeholder="Paste the bot’s system prompt (optional)"
+              className="w-full resize-y border-0 bg-transparent px-3 py-2 text-sm leading-relaxed text-ink outline-none placeholder:text-ink-3 disabled:opacity-60"
+              aria-label="System prompt"
+            />
           ) : (
-            <p className="mt-3 whitespace-pre-wrap break-words rounded-control border border-line bg-paper px-3 py-2 text-sm leading-relaxed text-ink-2">
+            <p className="whitespace-pre-wrap break-words px-3 py-2 text-sm leading-relaxed text-ink-2">
               {saved}
             </p>
-          )}
+          )
+        ) : null}
+      </div>
+
+      {open && canWrite ? (
+        <div className="mt-2.5 flex items-center gap-3">
+          <button
+            type="button"
+            onClick={save}
+            disabled={pending || !dirty}
+            className="rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
+          >
+            {pending ? "Saving…" : "Save"}
+          </button>
+          {dirty && !pending ? (
+            <span className="text-sm text-ink-3">Unsaved changes</span>
+          ) : null}
+          {!dirty && saved ? <span className="text-sm text-ink-3">Saved</span> : null}
         </div>
+      ) : null}
+      {open && error ? (
+        <p className="mt-2 text-sm text-fail" role="alert">
+          {error}
+        </p>
       ) : null}
     </div>
   );
