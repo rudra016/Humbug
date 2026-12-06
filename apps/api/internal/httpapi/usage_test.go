@@ -23,12 +23,12 @@ func TestPlatformKeysByPlan(t *testing.T) {
 	cfg.PlanTokenCaps = map[string]int64{"free": 1000}
 	// A scheme whose free plan grades and analyses on Anthropic, so both
 	// platform keys are in play.
-	opus := models.Model{Family: "anthropic", Model: "claude-opus-5-5"}
+	sonnet := models.Model{Family: "anthropic", Model: "claude-sonnet-5-5"}
 	cfg.Models = models.Default(false)
 	cfg.Models.Plans["free"] = models.Plan{
 		Caller:    []models.Model{{Family: "openai", Model: "gpt-4.1-mini"}},
-		Validator: []models.Model{opus, {Family: "openai", Model: "gpt-4.1"}},
-		Analysis:  []models.Model{opus},
+		Validator: []models.Model{sonnet, {Family: "openai", Model: "gpt-4.1"}},
+		Analysis:  []models.Model{sonnet},
 	}
 	cfg.Models.Plans["pro"] = cfg.Models.Plans["free"]
 	cfg.Models.Separation = models.SeparateMaker

@@ -49,7 +49,7 @@ web: ## Run the Next.js app on :3000
 sqlc: ## Regenerate typed queries from internal/store/queries
 	cd apps/api && docker run --rm -v "$$PWD:/src" -w /src sqlc/sqlc:1.31.1 generate
 
-golden: ## Validators vs the hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=anthropic/claude-opus-5-5)
+golden: ## Validators vs the hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=anthropic/claude-sonnet-5-5)
 	go test -tags golden -count=1 -v -run TestGolden ./packages/core/validate/
 
 golden-triage: ## Triage vs its hand-labelled golden set on a real model (key in env; HUMBUG_GOLDEN_MODEL=openai/gpt-4.1-mini, HUMBUG_GOLDEN_RUNS=3)

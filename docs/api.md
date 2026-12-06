@@ -35,7 +35,7 @@ When the project has no personas yet, the analysis then writes them from the pro
 ```json
 {
   "id": "uuid", "version": 2, "status": "queued" | "running" | "done" | "failed",
-  "model": {"family": "anthropic", "model": "claude-opus-5-5"},
+  "model": {"family": "anthropic", "model": "claude-sonnet-5-5"},
   "probes": [{"conversation": 1, "message": "Hi, what can you help with?", "reply": "...", "error": "", "latency_ms": 840, "at": "..."}],
   "profile": Profile | null, "error": null, "input_tokens": 0, "output_tokens": 0,
   "created_at": "...", "started_at": null, "finished_at": null
@@ -108,7 +108,7 @@ Which models a workspace may use comes from the **model scheme** (`apps/api/inte
 | Plan | Caller | Validator | Analysis |
 |---|---|---|---|
 | free, pro | openai `gpt-4.1-mini`, gemini `gemini-3.5-flash-lite` | openai `gpt-4.1` | openai `gpt-4.1-mini` |
-| premium | openai `gpt-4.1-mini`, openai `gpt-4.1`, gemini `gemini-3.5-flash-lite` | anthropic `claude-opus-5-5`, openai `gpt-4.1` | openai `gpt-4.1`, openai `gpt-4.1-mini` |
+| premium | openai `gpt-4.1-mini`, openai `gpt-4.1`, gemini `gemini-3.5-flash-lite` | anthropic `claude-sonnet-5-5`, openai `gpt-4.1` | openai `gpt-4.1`, openai `gpt-4.1-mini` |
 
 - Groq models (caller `openai/gpt-oss-20b`; validators `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`; analysis `openai/gpt-oss-120b`) are **local only**: offered after the others, and only when `ALLOW_PRIVATE_BOT_URLS=true` (local development), for testing and the demo bot.
 - **Separation** between a round's caller and validator: `none` (now: any validator, even the caller's model), `model` (never the same model; the setting for release) or `maker` (different model makers; on groq the model's own maker counts, so `openai/gpt-oss-*` is OpenAI's).
@@ -116,10 +116,11 @@ Which models a workspace may use comes from the **model scheme** (`apps/api/inte
 ```json
 {"separation": "model", "plans": {"premium": {
   "caller": [{"family": "openai", "model": "gpt-4.1-mini"}],
-  "validator": [{"family": "anthropic", "model": "claude-opus-5-5"}, {"family": "openai", "model": "gpt-4.1"}],
+  "validator": [{"family": "anthropic", "model": "claude-sonnet-5-5"}, {"family": "openai", "model": "gpt-4.1"}],
   "analysis": [{"family": "openai", "model": "gpt-4.1"}]}}}
 ```
-- `prices` in the scheme (and in `MODELS_FILE`, by `"family/model"`) are list prices in USD per million tokens, `{"input": 0.4, "output": 1.6}`, used only for the agent spending cap. The defaults (2026-12-06): gpt-4.1-mini 0.40/1.60, gpt-4.1 2.00/8.00, claude-opus-5-5 4.00/20.00, gemini-3.5-flash-lite 0.30/2.50, groq gpt-oss-120b 0.15/0.60, gpt-oss-20b 0.075/0.30, qwen3.8-27b 0.80/4.00. A model without a price is costed at the dearest one listed.
+- Humbug uses one Anthropic model, `claude-sonnet-5-5` (owner, 2026-12-06); it is also the default when an Anthropic model isn't named.
+- `prices` in the scheme (and in `MODELS_FILE`, by `"family/model"`) are list prices in USD per million tokens, `{"input": 0.4, "output": 1.6}`, used only for the agent spending cap. The defaults (2026-12-06): gpt-4.1-mini 0.40/1.60, gpt-4.1 2.00/8.00, claude-sonnet-5-5 2.00/10.00, gemini-3.5-flash-lite 0.30/2.50, groq gpt-oss-120b 0.15/0.60, gpt-oss-20b 0.075/0.30, qwen3.8-27b 0.80/4.00. A model without a price is costed at the dearest one listed.
 
 - `GET /v1/models` → (any role) the scheme as it applies to the workspace. `key`: the workspace can run it now. `default`: what a round or analysis uses when none is chosen (the validator default is the first one apart from the default caller).
 ```json
@@ -138,7 +139,7 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 {
   "id": "uuid", "label": "Round 3", "status": "pending" | "running" | "scoring" | "done" | "failed" | "cancelled",
   "repeats": 3, "max_turns": 16, "caller": {"family": "openai", "model": "gpt-4.1-mini"},
-  "validator": {"family": "anthropic", "model": "claude-opus-5-5"},
+  "validator": {"family": "anthropic", "model": "claude-sonnet-5-5"},
   "counts": {"queued": 4, "running": 2, "done": 6, "failed": 0, "cancelled": 0}, "total": 12,
   "created_at": "...", "started_at": null, "finished_at": null,
   "recheck_of": "uuid" | null, "recheck_of_label": "Round 2" | null, "baseline_persona_id": "uuid" | null
@@ -193,7 +194,7 @@ Runs are judged on outcome, not style (plan.md section 7):
     "needs": [{"need": "see the latest bill", "outcome": "met" | "handed_off" | "waiting_on_user" | "missed"}],
     "stuck": [{"turn": 2, "about": "what a customer portal is", "recovered": true}]
   },
-  "model": "anthropic/claude-opus-5-5", "prompt_version": "only_asked@1", "created_at": "..."
+  "model": "anthropic/claude-sonnet-5-5", "prompt_version": "only_asked@1", "created_at": "..."
 }
 ```
 - `turn` and `quote` repeat the most important finding, for a one-line display. `turn` is the transcript index.

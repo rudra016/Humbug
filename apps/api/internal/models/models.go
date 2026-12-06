@@ -85,16 +85,16 @@ type Scheme struct {
 var (
 	openaiMini = Model{Family: "openai", Model: "gpt-4.1-mini"}
 	openai41   = Model{Family: "openai", Model: "gpt-4.1"}
-	opus       = Model{Family: "anthropic", Model: "claude-opus-5-5"}
+	sonnet     = Model{Family: "anthropic", Model: "claude-sonnet-5-5"}
 	geminiLite = Model{Family: "gemini", Model: "gemini-3.5-flash-lite"}
-	// Groq, local only. gpt-oss-120b scored 60/61 on the golden set (Opus 61/61).
+	// Groq, local only. gpt-oss-120b scored 60/61 on the golden set (2026-12-05; Opus, no longer used, 61/61).
 	groqCaller = Model{Family: "groq", Model: "openai/gpt-oss-20b", Local: true}
 	groqJudge  = Model{Family: "groq", Model: "openai/gpt-oss-120b", Local: true}
 	groqQwen   = Model{Family: "groq", Model: "qwen/qwen3.8-27b", Local: true}
 )
 
 // Default is the built-in scheme (owner, 2026-12-05): validators are strong
-// models (OpenAI gpt-4.1; Premium grades on Claude Opus when it has an
+// models (OpenAI gpt-4.1; Premium grades on Claude Sonnet 5.5 when it has an
 // Anthropic key), callers run on gpt-4.1-mini, analysis on gpt-4.1-mini
 // (gpt-4.1 on Premium). A workspace on a plan the scheme doesn't name gets
 // the free plan's models.
@@ -111,7 +111,7 @@ func Default(local bool) *Scheme {
 			"pro":  standard,
 			"premium": {
 				Caller:    []Model{openaiMini, openai41, geminiLite, groqCaller},
-				Validator: []Model{opus, openai41, groqJudge, groqQwen},
+				Validator: []Model{sonnet, openai41, groqJudge, groqQwen},
 				Analysis:  []Model{openai41, openaiMini, groqJudge},
 			},
 		},
@@ -126,7 +126,7 @@ func defaultPrices() map[string]Price {
 	return map[string]Price{
 		"openai/gpt-4.1-mini":          {Input: 0.40, Output: 1.60},
 		"openai/gpt-4.1":               {Input: 2.00, Output: 8.00},
-		"anthropic/claude-opus-5-5":    {Input: 4.00, Output: 20.00},
+		"anthropic/claude-sonnet-5-5":  {Input: 2.00, Output: 10.00},
 		"gemini/gemini-3.5-flash-lite": {Input: 0.30, Output: 2.50},
 		"groq/openai/gpt-oss-120b":     {Input: 0.15, Output: 0.60},
 		"groq/openai/gpt-oss-20b":      {Input: 0.075, Output: 0.30},

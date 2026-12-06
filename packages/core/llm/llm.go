@@ -29,7 +29,7 @@ const groqBaseURL = "https://api.groq.com/openai/v1"
 
 // DefaultAnthropicModel is used when Config.Model is empty for Anthropic.
 // OpenAI, Gemini and Groq have no default: name the model explicitly.
-const DefaultAnthropicModel = "claude-opus-5-5"
+const DefaultAnthropicModel = "claude-sonnet-5-5"
 
 const (
 	defaultTimeout    = 2 * time.Minute

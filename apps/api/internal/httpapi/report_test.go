@@ -43,7 +43,7 @@ func TestRoundReport(t *testing.T) {
 	e.exec(t, `UPDATE runs SET status = 'failed', error = 'bot down' WHERE id IN ($1, $2)`, runs[4]["id"], runs[5]["id"])
 	e.exec(t, `UPDATE rounds SET status = 'scoring' WHERE id = $1`, id)
 	ins := `INSERT INTO scores (round_id, persona_id, run_id, validator, verdict, value, reason, evidence, model, prompt_version)
-		VALUES ($1, $2, $3, $4, $5, $6, 'r', $7, 'anthropic/claude-opus-5-5', 'v@2')`
+		VALUES ($1, $2, $3, $4, $5, $6, 'r', $7, 'anthropic/claude-sonnet-5-5', 'v@2')`
 	e.exec(t, ins, id, walter, w1, "understanding", nil, 4, `{"findings":[]}`)
 	e.exec(t, ins, id, walter, w2, "understanding", nil, 2, `{"findings":[{"turn":5,"quote":"q","note":"Misread the bill.","severity":"medium"}]}`)
 	e.exec(t, ins, id, walter, w1, "only_asked", "PASS", nil, `{"findings":[],"actions":[]}`)

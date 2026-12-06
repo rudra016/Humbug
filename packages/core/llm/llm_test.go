@@ -118,7 +118,7 @@ func TestAnthropicText(t *testing.T) {
 	if want := "Hi, I ordered a kettle last week and it still hasn't shipped. Can you check order 4471?"; resp.Text != want {
 		t.Errorf("text = %q", resp.Text)
 	}
-	if resp.Stop != StopEnd || resp.Usage != (Usage{InputTokens: 412, OutputTokens: 96}) || resp.Model != "claude-opus-5-5" {
+	if resp.Stop != StopEnd || resp.Usage != (Usage{InputTokens: 412, OutputTokens: 96}) || resp.Model != "claude-sonnet-5-5" {
 		t.Errorf("resp = %+v", resp)
 	}
 
@@ -127,11 +127,11 @@ func TestAnthropicText(t *testing.T) {
 		t.Errorf("path %q, auth %q", req.path, req.header.Get("Authorization"))
 	}
 	b := req.body
-	if b["model"] != "claude-opus-5-5" || b["max_tokens"] != float64(2000) {
+	if b["model"] != "claude-sonnet-5-5" || b["max_tokens"] != float64(2000) {
 		t.Errorf("model/max_tokens = %v/%v", b["model"], b["max_tokens"])
 	}
 	if _, ok := b["thinking"]; ok {
-		t.Error("thinking must be left unset (always on for Opus 5.5)")
+		t.Error("thinking must be left unset (on by default for Sonnet 5.5)")
 	}
 	if _, ok := b["output_config"]; ok {
 		t.Error("output_config sent without a schema")
@@ -375,7 +375,7 @@ func TestCheckSeparation(t *testing.T) {
 		apart  bool
 		reason string
 	}{
-		{Anthropic, "claude-opus-5-5", Anthropic, "claude-opus-5-5", false, "same family"},
+		{Anthropic, "claude-sonnet-5-5", Anthropic, "claude-sonnet-5-5", false, "same family"},
 		{Anthropic, "", OpenAI, "gpt-4.1", true, "different families"},
 		{OpenAI, "gpt-4.1-mini", Groq, "openai/gpt-oss-120b", false, "gpt-oss on groq is openai's"},
 		{OpenAI, "gpt-4.1-mini", Groq, "qwen/qwen3.8-27b", true, "qwen on groq"},

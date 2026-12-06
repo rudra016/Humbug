@@ -30,7 +30,7 @@ func fakeAnthropic(t *testing.T, replies ...string) *httptest.Server {
 		}
 		i := min(int(n.Add(1))-1, len(replies)-1)
 		text, _ := json.Marshal(replies[i])
-		fmt.Fprintf(w, `{"id":"msg_test","type":"message","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":%s}],"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":200,"output_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`, text)
+		fmt.Fprintf(w, `{"id":"msg_test","type":"message","role":"assistant","model":"claude-sonnet-5-5","content":[{"type":"text","text":%s}],"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"usage":{"input_tokens":200,"output_tokens":20,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}`, text)
 	}))
 	t.Cleanup(srv.Close)
 	return srv
@@ -79,7 +79,7 @@ func TestConverseEndToEnd(t *testing.T) {
 
 	out := stdout.String()
 	for _, want := range []string{
-		"Dana, 34, cooperative baseline vs http bot · caller anthropic/claude-opus-5-5",
+		"Dana, 34, cooperative baseline vs http bot · caller anthropic/claude-sonnet-5-5",
 		"dana  Hi, my kettle never arrived.",
 		"bot   Sorry about that! I've reshipped order 4471.",
 		"dana  Great, thanks. Bye!",

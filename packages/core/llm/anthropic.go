@@ -10,8 +10,8 @@ import (
 )
 
 // anthropicModel uses the official SDK, which retries 408/409/429/5xx itself.
-// Thinking is left unset: on Claude Opus 5.5 it is always on (adaptive), and
-// disabling it is a 400.
+// Thinking is left unset: on Claude Sonnet 5.5 it is on by default (adaptive),
+// and disabling it is a 400 (Humbug never sends between_tools either).
 type anthropicModel struct {
 	client anthropic.Client
 	model  string

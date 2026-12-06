@@ -35,8 +35,8 @@ func TestListModels(t *testing.T) {
 		t.Errorf("gemini: %v %v auth %s", ids, err, gotAuth)
 	}
 
-	body = `{"data":[{"id":"claude-opus-5-5","type":"model","display_name":"Claude Opus 5.5","created_at":"2026-01-01T00:00:00Z"}],"has_more":false}`
-	if ids, err := ListModels(ctx, Anthropic, "sk-ant", srv.URL); err != nil || !slices.Equal(ids, []string{"claude-opus-5-5"}) || !strings.Contains(gotAuth, "sk-ant") {
+	body = `{"data":[{"id":"claude-sonnet-5-5","type":"model","display_name":"Claude Sonnet 5.5","created_at":"2026-01-01T00:00:00Z"}],"has_more":false}`
+	if ids, err := ListModels(ctx, Anthropic, "sk-ant", srv.URL); err != nil || !slices.Equal(ids, []string{"claude-sonnet-5-5"}) || !strings.Contains(gotAuth, "sk-ant") {
 		t.Errorf("anthropic: %v %v auth %s", ids, err, gotAuth)
 	}
 

@@ -167,12 +167,12 @@ func TestRoundModelChoice(t *testing.T) {
 		t.Errorf("anthropic caller on free: %d %v", code, r)
 	}
 
-	// Premium grades on Opus when it has an Anthropic key, and may ask for gpt-4.1.
+	// Premium grades on Sonnet 5.5 when it has an Anthropic key, and may ask for gpt-4.1.
 	if _, err := e.s.pool.Exec(context.Background(), `UPDATE workspaces SET plan = 'premium' WHERE id = $1`, e.wsA); err != nil {
 		t.Fatal(err)
 	}
 	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai"}})
-	if code != http.StatusCreated || model(r, "validator") != "anthropic/claude-opus-5-5" {
+	if code != http.StatusCreated || model(r, "validator") != "anthropic/claude-sonnet-5-5" {
 		t.Errorf("premium default validator: %d %v", code, r)
 	}
 	code, r = e.do(admin, "POST", base, map[string]any{"caller": map[string]any{"family": "openai", "model": "gpt-4.1"}, "validator": map[string]any{"family": "openai"}})
@@ -227,9 +227,9 @@ func TestRunScoresAndRetryAfterScoring(t *testing.T) {
 		{`UPDATE rounds SET status = 'done' WHERE id = $1`, []any{id}},
 		{`UPDATE round_personas SET scored_at = now() WHERE round_id = $1`, []any{id}},
 		{`INSERT INTO scores (round_id, persona_id, run_id, validator, value, reason, evidence, model, prompt_version)
-		 VALUES ($1, $3, $2, 'understanding', 4, 'Mostly understood.', '{"findings":[]}', 'anthropic/claude-opus-5-5', 'understanding@2')`, []any{id, runID, personaID}},
+		 VALUES ($1, $3, $2, 'understanding', 4, 'Mostly understood.', '{"findings":[]}', 'anthropic/claude-sonnet-5-5', 'understanding@2')`, []any{id, runID, personaID}},
 		{`INSERT INTO scores (round_id, persona_id, validator, verdict, reason, model, prompt_version)
-		 VALUES ($1, $2, 'same_actions', 'SAME', 'Same actions.', 'anthropic/claude-opus-5-5', 'same_actions@2')`, []any{id, personaID}},
+		 VALUES ($1, $2, 'same_actions', 'SAME', 'Same actions.', 'anthropic/claude-sonnet-5-5', 'same_actions@2')`, []any{id, personaID}},
 	} {
 		if _, err := e.s.pool.Exec(ctx, st.sql, st.args...); err != nil {
 			t.Fatal(err)
@@ -301,7 +301,7 @@ func TestModelsEndpoint(t *testing.T) {
 	if _, m = e.do(admin, "GET", "/models", nil); m["plan"] != "premium" {
 		t.Fatalf("premium: %v", m)
 	}
-	if def, _ := pick(m, "validator"); def != "anthropic/claude-opus-5-5 key=true" {
+	if def, _ := pick(m, "validator"); def != "anthropic/claude-sonnet-5-5 key=true" {
 		t.Errorf("premium validator: %s", def)
 	}
 }

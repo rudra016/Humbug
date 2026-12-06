@@ -15,7 +15,7 @@ func TestDefaultScheme(t *testing.T) {
 	if m, _ := s.Pick("free", Validator, func(string) bool { return true }, nil); m != openai41 {
 		t.Errorf("free validator = %v", m)
 	}
-	if m, _ := s.Pick("premium", Validator, func(string) bool { return true }, nil); m != opus {
+	if m, _ := s.Pick("premium", Validator, func(string) bool { return true }, nil); m != sonnet {
 		t.Errorf("premium validator = %v", m)
 	}
 	if m, _ := s.Pick("premium", Validator, func(f string) bool { return f == "openai" }, nil); m != openai41 {
@@ -54,7 +54,7 @@ func TestSeparation(t *testing.T) {
 			t.Errorf("%s: %v, want %v", sep, got, want)
 		}
 	}
-	if s.Apart(openaiMini, opus) != nil {
+	if s.Apart(openaiMini, sonnet) != nil {
 		t.Error("openai and anthropic are apart under maker")
 	}
 }
@@ -102,8 +102,8 @@ func TestCostMicroUSD(t *testing.T) {
 	if got := s.CostMicroUSD("openai", "gpt-4.1-mini", 1_000_000, 500_000); got != 1_200_000 {
 		t.Errorf("mini = %d", got)
 	}
-	// Unpriced: the dearest listed price (Opus).
-	if got := s.CostMicroUSD("gemini", "gemini-3.8-flash", 1000, 1000); got != 24_000 {
+	// Unpriced: the dearest listed price ($2 in, $10 out).
+	if got := s.CostMicroUSD("gemini", "gemini-3.8-flash", 1000, 1000); got != 12_000 {
 		t.Errorf("unpriced = %d", got)
 	}
 	if got := s.CostMicroUSD("openai", "gpt-4.1", 1, 0); got != 2 {
