@@ -15,6 +15,7 @@ import {
   type AuthDraft,
   type AuthMode,
 } from "@/lib/bot-auth";
+import { Select } from "@/components/select";
 
 const initial: ProjectFormState = {};
 
@@ -272,16 +273,19 @@ function AuthFields({
             >
               Value prefix
             </label>
-            <select
-              id={`project-${idPrefix}-auth_header_prefix`}
-              name="auth_header_prefix"
-              value={auth.headerPrefix}
-              onChange={(e) => patch({ headerPrefix: e.target.value })}
-              className="mt-1.5 w-full rounded-control border border-line bg-card px-3 py-2 text-sm text-ink outline-none focus:border-line-strong"
-            >
-              <option value="Bearer ">Bearer (then the secret)</option>
-              <option value="">Secret only</option>
-            </select>
+            <div className="mt-1.5">
+              <Select
+                id={`project-${idPrefix}-auth_header_prefix`}
+                name="auth_header_prefix"
+                value={auth.headerPrefix}
+                onChange={(v) => patch({ headerPrefix: v })}
+                className="bg-card"
+                options={[
+                  { value: "Bearer ", label: "Bearer (then the secret)" },
+                  { value: "", label: "Secret only" },
+                ]}
+              />
+            </div>
           </div>
           <Field
             idPrefix={idPrefix}

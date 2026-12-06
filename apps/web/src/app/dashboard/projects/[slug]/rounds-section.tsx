@@ -13,6 +13,7 @@ import {
 import { Plus } from "lucide-react";
 import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { ProviderIcon } from "@/components/provider-icon";
+import { Select } from "@/components/select";
 import { isAuthSetupProblem } from "@/lib/edit-bot-auth";
 import { StatusPill } from "@/components/status-pill";
 import {
@@ -413,21 +414,19 @@ function ModelSelect({
       <label htmlFor={id} className="block text-sm font-medium text-ink">
         {label}
       </label>
-      <select
-        id={id}
-        name={name}
-        defaultValue={usableDefault}
-        className="mt-1.5 w-full rounded-control border border-line bg-paper px-3 py-2 font-mono text-sm text-ink outline-none focus:border-line-strong"
-      >
-        {options.map((m) => {
-          const value = modelChoiceValue(m);
-          return (
-            <option key={value} value={value} disabled={!m.key}>
-              {modelChoiceLabel(m)}
-            </option>
-          );
-        })}
-      </select>
+      <div className="mt-1.5">
+        <Select
+          id={id}
+          name={name}
+          defaultValue={usableDefault}
+          className="font-mono text-[13px]"
+          options={options.map((m) => ({
+            value: modelChoiceValue(m),
+            label: modelChoiceLabel(m),
+            disabled: !m.key,
+          }))}
+        />
+      </div>
       {error ? (
         <p className="mt-1.5 text-sm text-fail" role="alert">
           {error}
