@@ -10,8 +10,8 @@ import {
 } from "./actions";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
-const MCP_URL = `${API_URL.replace(/\/$/, "")}/v1/mcp`;
-const TOKEN_PLACEHOLDER = "hb_…";
+/** docs/api.md: POST /mcp (not under /v1). */
+const MCP_URL = `${API_URL.replace(/\/$/, "")}/mcp`;
 
 /** Project API tokens, daily agent spend cap, and MCP setup lines. */
 export function AgentAccess({
@@ -20,6 +20,7 @@ export function AgentAccess({
   initialTokens,
   initialCap,
   loadError,
+  embedded = false,
 }: {
   slug: string;
   /** Owners and admins only (matches the tokens API). */
@@ -27,12 +28,16 @@ export function AgentAccess({
   initialTokens: ProjectToken[];
   initialCap: AgentCap | null;
   loadError?: string;
+  /** When true, skip the outer "Agent access" heading (parent section has one). */
+  embedded?: boolean;
 }) {
   if (!canManage) {
     return (
-      <div className="mt-10 max-w-2xl">
-        <p className="text-[15px] font-medium text-ink">Agent access</p>
-        <p className="mt-1 text-sm text-ink-2">
+      <div className={`${embedded ? "mt-6" : "mt-10"} max-w-2xl`}>
+        {!embedded ? (
+          <p className="text-[15px] font-medium text-ink">Agent access</p>
+        ) : null}
+        <p className={`${embedded ? "" : "mt-1"} text-sm text-ink-2`}>
           API tokens let Claude Code or Cursor read this project and start
           rechecks. Ask an owner or admin to create one.
         </p>
@@ -41,19 +46,25 @@ export function AgentAccess({
   }
 
   return (
-    <div className="mt-10 max-w-2xl space-y-10">
-      <div>
-        <p className="text-[15px] font-medium text-ink">Agent access</p>
-        <p className="mt-1 text-sm text-ink-2">
-          Tokens for coding agents. They can read rounds, issues and briefs, and
-          start rechecks under the daily cap.
-        </p>
-        {loadError ? (
-          <p className="mt-3 text-sm text-fail" role="alert">
-            {loadError}
+    <div className={`${embedded ? "mt-6" : "mt-10"} max-w-2xl space-y-10`}>
+      {!embedded ? (
+        <div>
+          <p className="text-[15px] font-medium text-ink">Agent access</p>
+          <p className="mt-1 text-sm text-ink-2">
+            Tokens for coding agents. They can read rounds, issues and briefs, and
+            start rechecks under the daily cap.
           </p>
-        ) : null}
-      </div>
+          {loadError ? (
+            <p className="mt-3 text-sm text-fail" role="alert">
+              {loadError}
+            </p>
+          ) : null}
+        </div>
+      ) : loadError ? (
+        <p className="text-sm text-fail" role="alert">
+          {loadError}
+        </p>
+      ) : null}
 
       {!loadError && initialCap ? (
         <SpendingCap slug={slug} initial={initialCap} />
@@ -303,14 +314,12 @@ function SecretOnce({ secret }: { secret: string }) {
 }
 
 function McpSetup() {
-  const claudeLine = `claude mcp add --transport http humbug ${MCP_URL} --header "Authorization: Bearer ${TOKEN_PLACEHOLDER}"`;
+  const claudeLine = `claude mcp add --transport http humbug ${MCP_URL} \\\n  --header "Authorization: Bearer hb_..."`;
   const cursorJson = `{
   "mcpServers": {
     "humbug": {
       "url": "${MCP_URL}",
-      "headers": {
-        "Authorization": "Bearer ${TOKEN_PLACEHOLDER}"
-      }
+      "headers": { "Authorization": "Bearer \${env:HUMBUG_TOKEN}" }
     }
   }
 }`;
@@ -319,8 +328,8 @@ function McpSetup() {
     <div>
       <p className="text-[15px] font-medium text-ink">MCP setup</p>
       <p className="mt-1 text-sm text-ink-2">
-        Replace the placeholder with a project token. Remote MCP is served at this
-        URL once enabled on the API.
+        Create a token above, then add the server to the agent. Keep the token out of
+        git. A bot on localhost needs the local runner; hosted workers can’t reach it.
       </p>
 
       <p className="mt-4 text-sm font-medium text-ink">Claude Code</p>
@@ -330,6 +339,9 @@ function McpSetup() {
       <p className="mt-1 text-[13px] text-ink-3">
         Add to{" "}
         <span className="font-mono text-[12px]">.cursor/mcp.json</span>
+        ; set{" "}
+        <span className="font-mono text-[12px]">HUMBUG_TOKEN</span> in the
+        environment.
       </p>
       <CopyableBlock text={cursorJson} />
     </div>

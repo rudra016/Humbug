@@ -14,6 +14,7 @@ import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
 import type { TokenList } from "@/lib/token-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
+import { AgentSection } from "./agent-section";
 import { BotSection, type BotRow } from "./bot-section";
 import { IssuesSection } from "./issues-section";
 import { ProjectInsights } from "./project-insights";
@@ -163,12 +164,8 @@ async function ProjectBody({ params, searchParams }: PageProps) {
           <BotSection
             slug={project.slug}
             canWrite={canWrite}
-            canManageTokens={canManageTokens}
             rows={botRows}
             botContext={project.bot_context}
-            tokens={tokens}
-            agentCap={agentCap}
-            tokensError={tokensError}
           />
         </Panel>
 
@@ -197,6 +194,16 @@ async function ProjectBody({ params, searchParams }: PageProps) {
             initial={issues}
             canWrite={canWrite}
             loadError={issuesError}
+          />
+        </Panel>
+
+        <Panel id="agent">
+          <AgentSection
+            slug={project.slug}
+            canManage={canManageTokens}
+            tokens={tokens}
+            agentCap={agentCap}
+            tokensError={tokensError}
           />
         </Panel>
       </ProjectShell>

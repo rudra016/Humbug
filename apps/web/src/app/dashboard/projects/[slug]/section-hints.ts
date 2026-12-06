@@ -4,7 +4,14 @@
  * Issues sits after Rounds (plan.md 7a); it is not part of firstUnfinished.
  */
 
-export const SECTIONS = ["bot", "analysis", "personas", "rounds", "issues"] as const;
+export const SECTIONS = [
+  "bot",
+  "analysis",
+  "personas",
+  "rounds",
+  "issues",
+  "agent",
+] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export type Hint = { text: string; warn?: boolean };
@@ -64,6 +71,8 @@ export function hintFor(id: SectionId, p: Progress): Hint {
         text: p.issuesOpen === 1 ? "1 open" : `${p.issuesOpen} open`,
         warn: p.issuesHigh,
       };
+    case "agent":
+      return { text: "Tokens" };
   }
 }
 

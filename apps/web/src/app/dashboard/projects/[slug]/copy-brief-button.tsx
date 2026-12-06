@@ -45,7 +45,7 @@ export function CopyBriefButton({
         type="button"
         onClick={copy}
         disabled={pending}
-        className="inline-flex items-center gap-1.5 rounded-control border border-line bg-card px-3 py-1.5 text-sm font-medium text-ink shadow-hairline hover:bg-paper-sunk disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-control border border-line bg-card px-3.5 py-2 text-sm font-medium text-ink shadow-hairline hover:bg-paper-sunk disabled:opacity-60"
       >
         {copied ? (
           <Check className="size-3.5 text-pass" aria-hidden />
