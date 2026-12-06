@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { BotFace, PersonaFace } from "@humbug/faces";
+import { ChatText } from "@/components/chat-text";
 import { StatusPill } from "@/components/status-pill";
 import type {
   FindingSeverity,
@@ -117,7 +118,9 @@ export function TranscriptViewer({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-[12px] font-medium text-ink-3">{run.persona.name}</p>
-                        <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
+                        <div className="mt-0.5">
+                          <ChatText text={turn.text} />
+                        </div>
                         <TurnMeta at={turn.at} />
                       </div>
                     </div>
@@ -128,7 +131,9 @@ export function TranscriptViewer({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-[12px] font-medium text-ink-3">Bot</p>
-                        <p className="mt-0.5 text-sm leading-relaxed text-ink">{turn.text}</p>
+                        <div className="mt-0.5">
+                          <ChatText text={turn.text} />
+                        </div>
                         <TurnMeta at={turn.at} latencyMs={turn.latency_ms} />
                       </div>
                     </div>
