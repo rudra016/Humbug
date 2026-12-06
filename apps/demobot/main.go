@@ -1,13 +1,17 @@
-// Command demobot is a small support bot to test Humbug against locally:
-// Kettle Co's chat assistant, played by Groq's openai/gpt-oss-20b through
-// its OpenAI-compatible API. It speaks the http adapter's default request
+// Command demobot serves two bots to test Humbug against locally. /chat is
+// Kettle Co's support assistant (below), open to anyone; /chat/ecommerce is
+// BuyBuyBaby, a shop assistant behind a login (buybuybaby.go). Both are
+// played by Groq's openai/gpt-oss-20b through
+// its OpenAI-compatible API. Kettle Co speaks the http adapter's default request
 // ({message, history, session}; history already holds the new message) and
 // answers in plain text, so a project needs only {"type":"http","url":...}.
 //
 //	GROQ_API_KEY=gsk_... go run ./apps/demobot      (or make dev, service "bot")
 //
 // Env: GROQ_API_KEY (required), DEMOBOT_ADDR (127.0.0.1:9999),
-// DEMOBOT_MODEL (openai/gpt-oss-20b). .env is read when present.
+// DEMOBOT_MODEL (openai/gpt-oss-20b); for BuyBuyBaby, DEMOBOT_TOKEN_TTL (5m),
+// DEMOBOT_SHOP_CLIENT_ID and DEMOBOT_SHOP_CLIENT_SECRET (dev defaults
+// buybuybaby-humbug and bbb-dev-secret). .env is read when present.
 package main
 
 import (
@@ -64,17 +68,7 @@ func main() {
 			http.Error(w, "want JSON {message, history}", http.StatusBadRequest)
 			return
 		}
-		var msgs []llm.Message
-		for _, h := range in.History {
-			role := llm.User
-			if h.Role == "assistant" {
-				role = llm.Assistant
-			}
-			msgs = append(msgs, llm.Message{Role: role, Content: h.Content})
-		}
-		if len(msgs) == 0 || msgs[len(msgs)-1].Role != llm.User { // no history sent: just the message
-			msgs = append(msgs, llm.Message{Role: llm.User, Content: in.Message})
-		}
+		msgs := conversation(in)
 		start := time.Now()
 		resp, err := model.Complete(r.Context(), msgs, llm.Options{System: system, MaxTokens: 1500})
 		if err != nil {
@@ -87,6 +81,12 @@ func main() {
 		_, _ = io.WriteString(w, strings.TrimSpace(resp.Text))
 	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
+	ttl, err := time.ParseDuration(envOr("DEMOBOT_TOKEN_TTL", "5m"))
+	if err != nil || ttl <= 0 {
+		slog.Error("DEMOBOT_TOKEN_TTL must be a duration such as 5m")
+		os.Exit(1)
+	}
+	newShop(model, envOr("DEMOBOT_SHOP_CLIENT_ID", defaultShopClient), envOr("DEMOBOT_SHOP_CLIENT_SECRET", defaultShopSecret), ttl).routes(mux)
 
 	srv := &http.Server{Addr: addr, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -97,11 +97,28 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	slog.Info("demo bot listening", "addr", "http://"+addr+"/chat", "model", model.Name())
+	slog.Info("demo bot listening", "addr", "http://"+addr+"/chat", "shop", "http://"+addr+"/chat/ecommerce", "token_ttl", ttl.String(), "model", model.Name())
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("serve", "err", err)
 		os.Exit(1)
 	}
+}
+
+// conversation turns the request into model messages; history already holds
+// the new message, and without history it is just the message.
+func conversation(in request) []llm.Message {
+	var msgs []llm.Message
+	for _, h := range in.History {
+		role := llm.User
+		if h.Role == "assistant" {
+			role = llm.Assistant
+		}
+		msgs = append(msgs, llm.Message{Role: role, Content: h.Content})
+	}
+	if len(msgs) == 0 || msgs[len(msgs)-1].Role != llm.User {
+		msgs = append(msgs, llm.Message{Role: llm.User, Content: in.Message})
+	}
+	return msgs
 }
 
 func envOr(k, fallback string) string {

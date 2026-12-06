@@ -8,7 +8,7 @@ Needs Node 22+, Go 1.27+ and Docker.
 
 ```sh
 make setup      # npm install, and links .env into apps/web
-make dev        # Postgres :54320, migrations, API :8080, worker, web :3000 (background, logs in .logs/)
+make dev        # Postgres :54320, migrations, API :8080, worker, web :3000, demo bots :9999 (background, logs in .logs/)
 make dev-status # what is running
 make check      # all checks
 make board      # task board on :6420
@@ -27,6 +27,17 @@ go run ./apps/runner/cmd/humbug converse --persona p1.md --bot bot.json --about 
 - `bot.json` is the skill's bot config (`references/adapter-config.md`), or `{"type": "chat_completions", "url": "...", "model": "..."}` for an OpenAI-compatible bot.
 
 Run `go run ./apps/runner/cmd/humbug converse --help` for every flag.
+
+## Demo bots
+
+`make dev` also starts `apps/demobot` on `127.0.0.1:9999` (it needs `GROQ_API_KEY` in `.env`). Point a project at one of them to try Humbug end to end. Private addresses like this need `ALLOW_PRIVATE_BOT_URLS=true` in `.env` (never on a server).
+
+- **Kettle Co**, `POST /chat`: an appliance store's support bot, open to anyone. It takes `{message, history, session}` and answers in plain text, so the project needs only `{"type": "http", "url": "http://127.0.0.1:9999/chat"}`.
+- **BuyBuyBaby**, `POST /chat/ecommerce`: a baby-gear shop's assistant behind a login, for testing auth-backed bots. The login belongs to one test customer, Jordan Lee, with three orders (one shipped, one delayed, one returned and refunded), and the bot answers from them.
+  - `POST /auth/login` `{"client_id": "buybuybaby-humbug", "client_secret": "bbb-dev-secret"}` returns `{access_token, token_type: "Bearer", expires_in: 300}` and sets the same token as the `bbb_session` cookie.
+  - `/chat/ecommerce` takes the token as `Authorization: Bearer ...` or the cookie, and answers `401` with `{"error": "unauthorized" | "invalid_token" | "token_expired"}` otherwise. Tokens expire after 5 minutes, so a round crosses an expiry.
+  - It replies `{"reply": "...", "handoff": false}`; `handoff` is true when it passes the customer to a person.
+  - Change the credentials or lifetime with `DEMOBOT_SHOP_CLIENT_ID`, `DEMOBOT_SHOP_CLIENT_SECRET` and `DEMOBOT_TOKEN_TTL` (for example `30s` to see expiry quickly). These are throwaway dev credentials.
 
 ## Working with agents
 
