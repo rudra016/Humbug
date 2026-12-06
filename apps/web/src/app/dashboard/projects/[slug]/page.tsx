@@ -132,7 +132,7 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     adapter: adapterLabel(cfg),
     connected: false,
     analysis: analysis?.status ?? null,
-    personas: personas.length,
+    personas: personas.filter((p) => p.enabled).length,
     generating: isActiveAnalysis(analysis?.status) && personas.length === 0,
     rounds: rounds.length,
     ...issuesProgress(issues),

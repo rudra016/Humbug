@@ -19,6 +19,7 @@ export function PersonaReviewGrid({
   persist,
   compact = false,
   whyByArchetype,
+  onChange,
 }: {
   initial: Persona[];
   readOnly?: boolean;
@@ -28,17 +29,17 @@ export function PersonaReviewGrid({
   compact?: boolean;
   /** Why the bot analysis recommended each archetype; shown in the drawer. */
   whyByArchetype?: Record<string, string>;
+  /** Fired after a local or persisted edit updates the list. */
+  onChange?: (personas: Persona[]) => void;
 }) {
   const [personas, setPersonas] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
 
-  function replace(next: Persona) {
-    setPersonas((list) => list.map((p) => (p.id === next.id ? next : p)));
-  }
-
-  function updateLocal(id: string, next: Persona) {
-    setPersonas((list) => list.map((p) => (p.id === id ? next : p)));
+  function apply(next: Persona) {
+    const updated = personas.map((p) => (p.id === next.id ? next : p));
+    setPersonas(updated);
+    onChange?.(updated);
   }
 
   const openPersona = openId ? personas.find((p) => p.id === openId) : undefined;
@@ -60,12 +61,12 @@ export function PersonaReviewGrid({
               <PersonaCompactCard
                 persona={p}
                 readOnly={readOnly}
-                onLocalChange={persist ? undefined : (next) => updateLocal(p.id, next)}
+                onLocalChange={persist ? undefined : apply}
                 persist={persist}
                 onError={setError}
                 onPersisted={(next) => {
                   setError(null);
-                  replace(next);
+                  apply(next);
                 }}
                 onOpen={() => setOpenId(p.id)}
               />
@@ -73,12 +74,12 @@ export function PersonaReviewGrid({
               <PersonaReviewCard
                 persona={p}
                 readOnly={readOnly}
-                onLocalChange={persist ? undefined : (next) => updateLocal(p.id, next)}
+                onLocalChange={persist ? undefined : apply}
                 persist={persist}
                 onError={setError}
                 onPersisted={(next) => {
                   setError(null);
-                  replace(next);
+                  apply(next);
                 }}
               />
             )}
@@ -97,11 +98,9 @@ export function PersonaReviewGrid({
           onError={setError}
           onPersisted={(next) => {
             setError(null);
-            replace(next);
+            apply(next);
           }}
-          onLocalChange={
-            persist ? undefined : (next) => updateLocal(openPersona.id, next)
-          }
+          onLocalChange={persist ? undefined : apply}
         />
       ) : null}
     </div>

@@ -36,7 +36,7 @@ export function ProjectInsights({
   function updatePersonas(next: Persona[]) {
     personasCount.current = next.length;
     setPersonas(next);
-    updateProgress({ personas: next.length });
+    updateProgress({ personas: next.filter((p) => p.enabled).length });
   }
 
   function updateGenerating(next: boolean) {

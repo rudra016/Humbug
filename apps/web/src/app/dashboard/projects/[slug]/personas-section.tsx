@@ -276,6 +276,7 @@ export function PersonasSection({
           readOnly={!canWrite}
           compact
           whyByArchetype={whyByArchetype}
+          onChange={replace}
           persist={
             canWrite
               ? {
