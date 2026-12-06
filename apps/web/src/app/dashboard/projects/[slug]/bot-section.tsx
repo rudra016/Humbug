@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import type { AgentCap, ProjectToken } from "@/lib/token-types";
+import { AgentAccess } from "./agent-access";
 import { updateBotContext } from "./actions";
 import { NextStep, useShell } from "./project-shell";
 import { TestConnection } from "./test-connection";
@@ -11,15 +13,24 @@ export type BotRow = { label: string; value: string; mono?: boolean };
 export function BotSection({
   slug,
   canWrite,
+  canManageTokens,
   rows,
   botContext,
+  tokens,
+  agentCap,
+  tokensError,
 }: {
   slug: string;
   canWrite: boolean;
+  /** Owners and admins manage API tokens and the agent cap. */
+  canManageTokens: boolean;
   /** Formatted on the server, so dates match between server and browser. */
   rows: BotRow[];
   /** Optional system prompt stored as project.bot_context. */
   botContext: string | null;
+  tokens: ProjectToken[];
+  agentCap: AgentCap | null;
+  tokensError?: string;
 }) {
   const { progress, updateProgress } = useShell();
   const ready = progress.connected || progress.analysis === "done";
@@ -55,6 +66,14 @@ export function BotSection({
       </div>
 
       <SystemPrompt slug={slug} canWrite={canWrite} initial={botContext} />
+
+      <AgentAccess
+        slug={slug}
+        canManage={canManageTokens}
+        initialTokens={tokens}
+        initialCap={agentCap}
+        loadError={tokensError}
+      />
 
       {ready && progress.analysis !== "done" ? (
         <NextStep to="analysis">Next: analyze the bot</NextStep>

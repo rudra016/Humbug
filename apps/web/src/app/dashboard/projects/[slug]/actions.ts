@@ -1,7 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { apiGet, apiGetText, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiGetText, apiPatch, apiPost, apiPut } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
 import { parseModelChoice, type CheckResult } from "@/lib/api-types";
 import {
@@ -18,6 +18,12 @@ import type {
   IssueList,
 } from "@/lib/issue-types";
 import type { Round, RunSummary } from "@/lib/round-types";
+import type {
+  AgentCap,
+  CreateTokenResponse,
+  ProjectToken,
+  TokenList,
+} from "@/lib/token-types";
 
 export type CheckConnectionState = {
   pending?: boolean;
@@ -762,5 +768,148 @@ export async function fetchFixBrief(
     };
   }
   return { ok: true, markdown: res.data };
+}
+
+export type ListTokensResult =
+  | { ok: true; tokens: ProjectToken[]; cap: AgentCap }
+  | { ok: false; error: string; status?: number };
+
+export async function listProjectTokens(slug: string): Promise<ListTokensResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiGet<TokenList>(
+    `/v1/projects/${encodeURIComponent(s)}/tokens`,
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "Only owners and admins can manage API tokens.",
+        status: 403,
+      };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not load tokens.",
+      status: res.status,
+    };
+  }
+  return {
+    ok: true,
+    tokens: res.data.tokens ?? [],
+    cap: res.data.cap,
+  };
+}
+
+export type CreateTokenResult =
+  | { ok: true; token: ProjectToken; secret: string }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function createProjectToken(
+  slug: string,
+  name: string,
+): Promise<CreateTokenResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiPost<CreateTokenResponse>(
+    `/v1/projects/${encodeURIComponent(s)}/tokens`,
+    { name },
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not create the token.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "Only owners and admins can create API tokens.",
+        status: 403,
+      };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not create the token.",
+      status: res.status,
+    };
+  }
+  return { ok: true, token: res.data.token, secret: res.data.secret };
+}
+
+export type RevokeTokenResult =
+  | { ok: true }
+  | { ok: false; error: string; status?: number };
+
+export async function revokeProjectToken(
+  slug: string,
+  tokenId: string,
+): Promise<RevokeTokenResult> {
+  const s = slug.trim();
+  const id = tokenId.trim();
+  if (!s || !id) return { ok: false, error: "Missing project or token." };
+  const res = await apiDelete(
+    `/v1/projects/${encodeURIComponent(s)}/tokens/${encodeURIComponent(id)}`,
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "Only owners and admins can revoke API tokens.",
+        status: 403,
+      };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Token not found.", status: 404 };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not revoke the token.",
+      status: res.status,
+    };
+  }
+  return { ok: true };
+}
+
+export type SetCapResult =
+  | { ok: true; cap: AgentCap }
+  | { ok: false; error: string; status?: number; fields?: Record<string, string> };
+
+export async function setAgentCap(
+  slug: string,
+  dailyUsd: number,
+): Promise<SetCapResult> {
+  const s = slug.trim();
+  if (!s) return { ok: false, error: "Missing project." };
+  const res = await apiPut<{ cap: AgentCap }>(
+    `/v1/projects/${encodeURIComponent(s)}/agent-cap`,
+    { daily_usd: dailyUsd },
+  );
+  if (!res.ok) {
+    if (res.status === 400) {
+      return {
+        ok: false,
+        error: res.error || "Could not set the cap.",
+        status: 400,
+        fields: res.fields,
+      };
+    }
+    if (res.status === 403) {
+      return {
+        ok: false,
+        error: "Only owners and admins can set the agent cap.",
+        status: 403,
+      };
+    }
+    return {
+      ok: false,
+      error: res.error || "Could not set the cap.",
+      status: res.status,
+    };
+  }
+  return { ok: true, cap: res.data.cap };
 }
 

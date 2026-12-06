@@ -12,6 +12,7 @@ import { isActiveAnalysis, type Analysis } from "@/lib/analysis-types";
 import type { IssueList } from "@/lib/issue-types";
 import { normalizePersona, type PersonaList } from "@/lib/persona-types";
 import type { RoundList } from "@/lib/round-types";
+import type { TokenList } from "@/lib/token-types";
 import { DeleteProjectButton, EditProjectButton } from "../../project-actions";
 import { BotSection, type BotRow } from "./bot-section";
 import { IssuesSection } from "./issues-section";
@@ -76,6 +77,7 @@ async function ProjectBody({ params, searchParams }: PageProps) {
   const role = meRes.ok ? meRes.data.workspace?.role : undefined;
   const canWrite = role === "owner" || role === "admin" || role === "member";
   const canDelete = role === "owner" || role === "admin";
+  const canManageTokens = canDelete;
   const personas = personasRes.ok
     ? personasRes.data.personas.map(normalizePersona)
     : [];
@@ -101,6 +103,19 @@ async function ProjectBody({ params, searchParams }: PageProps) {
   const issuesError = issuesRes.ok
     ? undefined
     : issuesRes.error || "Couldn’t load issues.";
+
+  const tokensRes = canManageTokens
+    ? await apiGet<TokenList>(
+        `/v1/projects/${encodeURIComponent(slug)}/tokens`,
+      )
+    : null;
+  const tokens = tokensRes?.ok ? (tokensRes.data.tokens ?? []) : [];
+  const agentCap = tokensRes?.ok ? tokensRes.data.cap : null;
+  const tokensError =
+    canManageTokens && tokensRes && !tokensRes.ok
+      ? tokensRes.error || "Couldn’t load API tokens."
+      : undefined;
+
   const botTarget = cfg.type === "command" ? cfg.command : cfg.url;
   const progress: Progress = {
     target: Boolean(botTarget),
@@ -148,8 +163,12 @@ async function ProjectBody({ params, searchParams }: PageProps) {
           <BotSection
             slug={project.slug}
             canWrite={canWrite}
+            canManageTokens={canManageTokens}
             rows={botRows}
             botContext={project.bot_context}
+            tokens={tokens}
+            agentCap={agentCap}
+            tokensError={tokensError}
           />
         </Panel>
 
