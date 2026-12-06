@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -211,7 +213,62 @@ func normalizeBotConfig(raw json.RawMessage) ([]byte, error) {
 	if _, err := bot.New(raw, bot.Options{Env: anySecret}); err != nil {
 		return nil, errors.New(strings.TrimPrefix(err.Error(), "bot: "))
 	}
+	if where := botPlainSecret(cfg); where != "" {
+		return nil, fmt.Errorf("%s looks like a secret written out in full; save it as a bot secret and write ${NAME} instead", where)
+	}
 	return json.Marshal(cfg)
+}
+
+// secretKey matches header and body field names that carry credentials.
+var secretKey = regexp.MustCompile(`(?i)(authorization|api[-_]?key|token|secret|password|passwd|cookie|credential)`)
+
+// botPlainSecret checks the parts of a bot config that are sent: headers and
+// the request bodies of start, say, end and auth.login.
+func botPlainSecret(cfg map[string]any) string {
+	parts := map[string]any{"headers": cfg["headers"]}
+	steps := map[string]any{"start": cfg["start"], "say": cfg["say"], "end": cfg["end"]}
+	if a, ok := cfg["auth"].(map[string]any); ok {
+		steps["auth.login"] = a["login"]
+	}
+	for name, step := range steps {
+		if m, ok := step.(map[string]any); ok {
+			parts[name+".headers"], parts[name+".body"] = m["headers"], m["body"]
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(parts)) {
+		if found := plainSecret(parts[name], name); found != "" {
+			return found
+		}
+	}
+	return ""
+}
+
+// plainSecret finds a credential-like field (a header, or a key in a request
+// body) whose value is written out instead of coming from ${NAME} or
+// {{token}}, and returns its path; "" when there is none.
+func plainSecret(v any, path string) string {
+	switch t := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			p := k
+			if path != "" {
+				p = path + "." + k
+			}
+			if str, ok := t[k].(string); ok && secretKey.MatchString(k) && !strings.Contains(str, "${") && !strings.Contains(str, "{{") && strings.TrimSpace(str) != "" {
+				return p
+			}
+			if found := plainSecret(t[k], p); found != "" {
+				return found
+			}
+		}
+	case []any:
+		for i, x := range t {
+			if found := plainSecret(x, fmt.Sprintf("%s[%d]", path, i)); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
 }
 
 // hasCommand accepts "node bot.js" or ["node", "bot.js"].

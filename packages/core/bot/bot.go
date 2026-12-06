@@ -10,6 +10,11 @@
 //   - "chat_completions": an OpenAI-compatible chat endpoint; a preset of
 //     the http adapter that sends the whole conversation each turn.
 //
+// Either type can sit behind a login (auth.login, hb-107): each conversation
+// logs in first, keeps its own cookies like a browser, sends the token it got
+// back as {{token}}, and logs in again when the token runs out or the bot
+// answers 401. Secret values and tokens are redacted from every reply.
+//
 // The "command" adapter (a local process per turn) is runner-only and not
 // implemented yet.
 package bot
@@ -25,6 +30,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"slices"
 	"strings"
@@ -37,6 +43,12 @@ const (
 	defaultMaxTurns  = 20
 	maxResponseBytes = 1 << 20
 	maxRawBytes      = 4 << 10
+	// renewBefore is how long before a token's expires_in runs out it is renewed.
+	renewBefore = 15 * time.Second
+	// minRedact is the shortest secret value redacted from replies; shorter
+	// ones would blank out ordinary words.
+	minRedact = 4
+	redacted  = "[redacted]"
 )
 
 // Step is one request: start (open a conversation), say (one persona turn)
@@ -65,13 +77,30 @@ type ResponseSpec struct {
 	Notes map[string]string `json:"notes,omitempty"`
 }
 
+// Auth logs in before each conversation.
+type Auth struct {
+	// Login is the login request, e.g. POST /auth/login with
+	// {"client_id": "${SHOP_ID}", "client_secret": "${SHOP_SECRET}"}. Its
+	// URL defaults to the config's url.
+	Login *Step `json:"login,omitempty"`
+	// Token is the path to the token in the login reply, such as
+	// "access_token"; it is sent as {{token}}, typically in headers:
+	// {"Authorization": "Bearer {{token}}"}. Leave it out for a cookie
+	// session: cookies the login sets are kept for the conversation either way.
+	Token string `json:"token,omitempty"`
+	// ExpiresIn is the path to the token's lifetime in seconds, such as
+	// "expires_in". When set, the conversation logs in again just before it
+	// runs out; a 401 always triggers one new login and a retry.
+	ExpiresIn string `json:"expires_in,omitempty"`
+}
+
 // Config is a project's bot_config. It is the reference skill's bot.json plus
 // a "type" and a top-level "url" (what the projects API stores).
 //
 // Placeholders, filled per request: {{message}}, {{history}} (the whole
 // conversation as [{"role": "user"|"assistant", "content": ...}]),
-// {{session}}, {{caller}}, {{run}}, {{turn}}. ${NAME} reads a secret through
-// Options.Env.
+// {{session}}, {{caller}}, {{run}}, {{turn}}, {{token}} (from auth.login).
+// ${NAME} reads a secret through Options.Env.
 type Config struct {
 	Type string `json:"type,omitempty"`
 	// Adapter is the skill's name for Type, accepted so its bot.json files load.
@@ -84,6 +113,7 @@ type Config struct {
 	Say      *Step             `json:"say,omitempty"`
 	End      *Step             `json:"end,omitempty"`
 	Response ResponseSpec      `json:"response,omitzero"`
+	Auth     *Auth             `json:"auth,omitempty"`
 
 	// chat_completions only.
 	Model  string         `json:"model,omitempty"`
@@ -107,6 +137,7 @@ var (
 	ErrOver           = errors.New("bot: the bot ended the conversation")
 	ErrTurnCap        = errors.New("bot: turn cap reached")
 	ErrClosed         = errors.New("bot: conversation already ended")
+	ErrLogin          = errors.New("bot: login failed")
 )
 
 // StatusError is a non-2xx response. The Reply returned with it still holds
@@ -127,6 +158,9 @@ type Bot struct {
 	maxTurns int
 	system   string
 	client   *http.Client
+	auth     *Auth
+	// secrets are the ${NAME} values the config used, redacted from replies.
+	secrets []string
 }
 
 // New parses a bot_config. Secrets are resolved here, once.
@@ -138,8 +172,8 @@ func New(raw json.RawMessage, opts Options) (*Bot, error) {
 	if _, ok := tree.(map[string]any); !ok {
 		return nil, errors.New("bot: config must be a JSON object")
 	}
-	missing := map[string]bool{}
-	tree = expandEnv(tree, opts.Env, missing)
+	missing, found := map[string]bool{}, map[string]string{}
+	tree = expandEnv(tree, opts.Env, missing, found)
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("bot: config uses %s, which isn't set", missingList(missing))
 	}
@@ -166,6 +200,11 @@ func New(raw json.RawMessage, opts Options) (*Bot, error) {
 		transport = guardedTransport()
 	}
 	b.client = &http.Client{Transport: transport}
+	for _, v := range found {
+		if len(v) >= minRedact {
+			b.secrets = append(b.secrets, v)
+		}
+	}
 
 	b.typ = cmpOr(cfg.Type, cfg.Adapter, "http")
 	switch b.typ {
@@ -181,6 +220,16 @@ func New(raw json.RawMessage, opts Options) (*Bot, error) {
 		return nil, ErrCommandAdapter
 	default:
 		return nil, fmt.Errorf(`bot: unknown type %q (http, chat_completions, command)`, b.typ)
+	}
+	if cfg.Auth != nil {
+		if cfg.Auth.Login == nil {
+			return nil, errors.New("bot: auth needs a login request")
+		}
+		b.auth = cfg.Auth
+		b.auth.Login.URL = cmpOr(b.auth.Login.URL, cfg.URL)
+		if err := checkURL(b.auth.Login.URL); err != nil {
+			return nil, fmt.Errorf("bot: auth.login: %w", err)
+		}
 	}
 	return b, nil
 }
@@ -276,6 +325,7 @@ type Reply struct {
 // concurrent use.
 type Conversation struct {
 	bot     *Bot
+	client  *http.Client // the bot's transport with this conversation's cookies
 	run     string
 	caller  string
 	session string
@@ -283,6 +333,11 @@ type Conversation struct {
 	history []Message
 	over    string
 	closed  bool
+
+	token    string
+	expires  time.Time // zero when the login gave no lifetime
+	login    *Reply    // the last login's reply
+	redacted []string  // secret values and tokens to hide
 }
 
 // Open starts a conversation. run names it (for {{run}}); caller is the
@@ -291,7 +346,15 @@ type Conversation struct {
 // random {{session}} is made up and the reply is nil. The conversation is
 // returned even when start fails, so it can still be ended.
 func (b *Bot) Open(ctx context.Context, run, caller string) (*Conversation, *Reply, error) {
-	c := &Conversation{bot: b, run: run, caller: cmpOr(caller, run)}
+	jar, _ := cookiejar.New(nil)
+	c := &Conversation{bot: b, run: run, caller: cmpOr(caller, run), redacted: b.secrets,
+		client: &http.Client{Transport: b.client.Transport, Jar: jar}}
+	if b.auth != nil {
+		if err := c.logIn(ctx); err != nil {
+			c.closed = true // nothing to end: we never got in
+			return c, nil, err
+		}
+	}
 	if b.start == nil {
 		c.session = randomID()
 		return c, nil, nil
@@ -346,10 +409,56 @@ func (c *Conversation) Over() string { return c.over }
 // Turns is how many persona turns have been sent.
 func (c *Conversation) Turns() int { return c.turns }
 
+// Login is the reply to the conversation's last login, nil without auth.
+func (c *Conversation) Login() *Reply { return c.login }
+
+// logIn sends auth.login and keeps the token it returns.
+func (c *Conversation) logIn(ctx context.Context) error {
+	a := c.bot.auth
+	start := time.Now()
+	body, raw, status, err := c.bot.do(ctx, c.client, a.Login, c.vars(""))
+	c.login = &Reply{Status: status, Latency: time.Since(start)}
+	if a.Token != "" && body != nil {
+		if found := getPath(body, a.Token); len(found) > 0 {
+			c.token = strings.TrimSpace(toText(found[0]))
+		}
+		if c.token != "" {
+			c.redacted = append(slices.Clone(c.redacted), c.token)
+		}
+	}
+	c.login.Raw = c.redact(raw)
+	if err != nil {
+		return fmt.Errorf("%w: %s", ErrLogin, strings.TrimPrefix(err.Error(), "bot: "))
+	}
+	if a.Token != "" && c.token == "" {
+		return fmt.Errorf("%w: it answered, but no token was found at %q", ErrLogin, a.Token)
+	}
+	c.expires = time.Time{}
+	if a.ExpiresIn != "" {
+		if found := getPath(body, a.ExpiresIn); len(found) > 0 {
+			if secs, ok := found[0].(float64); ok && secs > 0 {
+				c.expires = time.Now().Add(time.Duration(secs * float64(time.Second)))
+			}
+		}
+	}
+	return nil
+}
+
+// redact hides secret values and tokens.
+func (c *Conversation) redact(s string) string {
+	for _, v := range c.redacted {
+		if len(v) >= minRedact {
+			s = strings.ReplaceAll(s, v, redacted)
+		}
+	}
+	return s
+}
+
 func (c *Conversation) vars(message string) map[string]any {
 	v := map[string]any{
 		"run": c.run, "caller": c.caller, "session": c.session,
 		"message": message, "turn": c.turns, "history": c.history,
+		"token": c.token,
 	}
 	if c.bot.typ == "chat_completions" {
 		msgs := make([]Message, 0, len(c.history)+1)
@@ -362,14 +471,29 @@ func (c *Conversation) vars(message string) map[string]any {
 }
 
 func (c *Conversation) send(ctx context.Context, step *Step, message string) (*Reply, error) {
+	if c.bot.auth != nil && !c.expires.IsZero() && time.Now().After(c.expires.Add(-renewBefore)) {
+		if err := c.logIn(ctx); err != nil {
+			return &Reply{}, err
+		}
+	}
 	start := time.Now()
-	body, raw, status, err := c.bot.do(ctx, step, c.vars(message))
-	reply := &Reply{Status: status, Latency: time.Since(start), Raw: raw}
+	body, raw, status, err := c.bot.do(ctx, c.client, step, c.vars(message))
+	if se, ok := errors.AsType[*StatusError](err); ok && se.Status == http.StatusUnauthorized && c.bot.auth != nil {
+		// The session ran out: log in again and retry once.
+		if lerr := c.logIn(ctx); lerr != nil {
+			return &Reply{Status: status, Latency: time.Since(start), Raw: c.redact(raw)}, lerr
+		}
+		body, raw, status, err = c.bot.do(ctx, c.client, step, c.vars(message))
+	}
+	reply := &Reply{Status: status, Latency: time.Since(start), Raw: c.redact(raw)}
 	if body == nil && err != nil {
 		return reply, err
 	}
 	var session string
 	reply.Lines, session, reply.Ended, reply.Notes = c.bot.read(body)
+	for i, l := range reply.Lines {
+		reply.Lines[i] = c.redact(l)
+	}
 	reply.Text = strings.Join(reply.Lines, " ")
 	if session != "" {
 		c.session = session
@@ -385,7 +509,7 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 
 // do sends one filled-in request. body is the parsed response (JSON value or
 // plain string), or nil when nothing arrived.
-func (b *Bot) do(ctx context.Context, step *Step, vars map[string]any) (body any, raw string, status int, err error) {
+func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[string]any) (body any, raw string, status int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, b.timeout)
 	defer cancel()
 
@@ -412,7 +536,7 @@ func (b *Bot) do(ctx context.Context, step *Step, vars map[string]any) (body any
 		req.Header.Set(k, fillString(v, vars, nil))
 	}
 
-	resp, err := b.client.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		switch {
 		case errors.Is(err, ErrPrivateAddress):

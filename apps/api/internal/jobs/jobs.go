@@ -17,6 +17,7 @@ import (
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
 	"github.com/rudra016/humbug/apps/api/internal/keys"
+	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/bot"
 	"github.com/rudra016/humbug/packages/core/converse"
@@ -112,8 +113,11 @@ func (w *ConverseWorker) converse(ctx context.Context, q *store.Queries, runID p
 		return nil, err
 	}
 
-	noSecrets := func(string) (string, bool) { return "", false }
-	b, err := bot.New(info.BotConfig, bot.Options{Env: noSecrets, DenyPrivateNetworks: !w.Cfg.AllowPrivateBotURLs})
+	env, err := secrets.BotEnv(ctx, q, w.Cfg.EncryptionKey, info.ProjectID)
+	if err != nil {
+		return nil, fmt.Errorf("the project's bot secrets can't be read: %w", err)
+	}
+	b, err := bot.New(info.BotConfig, bot.Options{Env: env, DenyPrivateNetworks: !w.Cfg.AllowPrivateBotURLs})
 	if err != nil {
 		return nil, fmt.Errorf("the bot config can't be used for hosted runs: %w", err)
 	}

@@ -19,11 +19,43 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 `Project`: `{id, name, slug, bot_config, bot_context, bot_profile, created_by, created_at, updated_at}`
 
 - `GET /v1/projects` → `{projects: Project[]}`
-- `POST /v1/projects` `{name, bot_config, bot_context?}` → `201 Project`. `bot_config` follows `packages/core/bot` (the skill's bot.json, or `{"type": "http"|"chat_completions", "url": ...}`).
+- `POST /v1/projects` `{name, bot_config, bot_context?}` → `201 Project`. `bot_config` follows `packages/core/bot` (the skill's bot.json, or `{"type": "http"|"chat_completions", "url": ...}`; bots behind a login: Bot auth below). A credential written out in full in a header or a request body (a field named like authorization, api key, token, secret, password, cookie or credential, without `${NAME}` or `{{...}}`) is `400 fields.bot_config`: store it as a bot secret.
 - `GET /v1/projects/{slug}` → `Project`
 - `PATCH /v1/projects/{slug}` `{name?, bot_config?, bot_context?}` → `Project` (writers). Same validation as create; the slug never changes. Rounds already run keep the bot they ran against; the next round uses the new config.
 - `DELETE /v1/projects/{slug}` → `204` (workspace owners and admins). Deletes the project with its personas, rounds, runs and scores, and cancels its queued runs. `409` while a round is in progress (pending, running or scoring): cancel it first. `bot_context: ""` clears the context.
-- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`.
+- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "login"|"start"|"say"|"end", status, latency_ms, reply, ended?, notes?, error?, raw?}]}`. A failing bot is `ok: false` with `problem`, still `200`. A `${NAME}` with no bot secret is named in `problem`. Secret values and tokens are `[redacted]` in every step.
+
+### Bot auth and secrets
+
+Bots behind a key or a login (hb-107). A static key goes in a header that reads a secret: `"headers": {"X-Api-Key": "${SHOP_KEY}"}`. A bot that needs a login first gets `auth`:
+
+```json
+{
+  "type": "http",
+  "url": "https://shop.example.com/chat",
+  "headers": {"Authorization": "Bearer {{token}}"},
+  "auth": {
+    "login": {"url": "https://shop.example.com/auth/login", "body": {"client_id": "humbug", "client_secret": "${SHOP_CLIENT_SECRET}"}},
+    "token": "access_token",
+    "expires_in": "expires_in"
+  }
+}
+```
+
+- `auth.login` is a request like `start` (url, defaulting to the bot's; method; headers; body). Each conversation logs in once, before anything else, with its own cookie jar, so runs never share a session.
+- `auth.token` is the path to the token in the login reply; it is sent wherever the config says `{{token}}`. Leave it out for a cookie session: cookies the login sets are kept for the conversation either way (also without `auth`).
+- `auth.expires_in` (optional) is the path to the token's lifetime in seconds; the conversation logs in again 15 s before it runs out. Any `401` from the bot also triggers one new login and one retry of that request.
+- A failed login ends the conversation with `bot: login failed: ...`; the check reports it as its `login` step.
+- `${NAME}` reads the project's bot secret `NAME`, never the server's environment. The local runner reads its own environment instead.
+- Secret values and tokens are replaced with `[redacted]` in replies, raw responses, transcripts and check results, in case a bot echoes them.
+
+Bot secrets are stored encrypted (like provider keys) and never returned:
+
+- `GET /v1/projects/{slug}/bot-secrets` → `{secrets: [{name, updated_by, updated_at}], used: ["SHOP_CLIENT_SECRET"], missing: []}` (any member). `used` lists the `${NAME}`s in `bot_config`, `missing` those with no secret.
+- `PUT /v1/projects/{slug}/bot-secrets/{NAME}` `{value}` → `{name, updated_by, updated_at}` (owners and admins). `NAME` is capital letters, digits and `_`, starting with a letter, at most 64 characters; `value` at most 8 KB. At most 20 per project (`409`). `503` when the server has no `ENCRYPTION_KEY`.
+- `DELETE /v1/projects/{slug}/bot-secrets/{NAME}` → `204`, `404` when unset.
+
+API tokens can't reach these routes.
 
 ## Project analysis
 

@@ -2,7 +2,9 @@ package bot
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 )
 
 // DefaultCheckMessage is what Check says when no message is given.
@@ -10,7 +12,7 @@ const DefaultCheckMessage = "Hi, what can you help me with?"
 
 // CheckStep is one request of a connection check.
 type CheckStep struct {
-	Event     string   `json:"event"` // start, say or end
+	Event     string   `json:"event"` // login, start, say or end
 	Status    int      `json:"status"`
 	LatencyMS int64    `json:"latency_ms"`
 	Reply     string   `json:"reply"`
@@ -53,13 +55,24 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 		}
 		if err != nil {
 			step.Error = err.Error()
-			fail(fmt.Sprintf("The %s request failed: %s.", event, err))
+			if event == "login" {
+				fail(fmt.Sprintf("Humbug couldn't log in to the bot (%s). Check the login URL, its body and the secrets it uses.", strings.TrimPrefix(err.Error(), ErrLogin.Error()+": ")))
+			} else {
+				fail(fmt.Sprintf("The %s request failed: %s.", event, err))
+			}
 		}
 		res.Steps = append(res.Steps, step)
 	}
 
 	conv, reply, err := b.Open(ctx, "connection-check", "humbug-check")
-	if b.start != nil {
+	if b.auth != nil {
+		var loginErr error
+		if errors.Is(err, ErrLogin) {
+			loginErr = err
+		}
+		record("login", conv.Login(), loginErr)
+	}
+	if b.start != nil && !errors.Is(err, ErrLogin) {
 		record("start", reply, err)
 	}
 	if err == nil {

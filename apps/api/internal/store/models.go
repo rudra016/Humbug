@@ -124,6 +124,15 @@ type ProjectAnalysis struct {
 	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
 }
 
+type ProjectBotSecret struct {
+	ProjectID  pgtype.UUID        `json:"project_id"`
+	Name       string             `json:"name"`
+	Ciphertext []byte             `json:"ciphertext"`
+	WrappedDek []byte             `json:"wrapped_dek"`
+	UpdatedBy  *string            `json:"updated_by"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
 type ProjectToken struct {
 	ID         pgtype.UUID        `json:"id"`
 	ProjectID  pgtype.UUID        `json:"project_id"`

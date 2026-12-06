@@ -12,6 +12,8 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -74,6 +76,30 @@ func LoadProviderKey(ctx context.Context, q *store.Queries, master []byte, works
 		return "", fmt.Errorf("open %s key: %w", provider, err)
 	}
 	return string(key), nil
+}
+
+// BotSecretAAD is the associated data for a project's bot secret.
+func BotSecretAAD(projectID, name string) []byte {
+	return []byte("bot_secret:" + projectID + ":" + name)
+}
+
+// BotEnv decrypts a project's bot secrets for bot.Options.Env: ${NAME} in
+// the bot config resolves to the secret of that name, and nothing else (never
+// the server's own environment).
+func BotEnv(ctx context.Context, q *store.Queries, master []byte, projectID pgtype.UUID) (func(string) (string, bool), error) {
+	rows, err := q.ListBotSecrets(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("load bot secrets: %w", err)
+	}
+	vals := make(map[string]string, len(rows))
+	for _, row := range rows {
+		v, err := Open(master, row.Ciphertext, row.WrappedDek, BotSecretAAD(projectID.String(), row.Name))
+		if err != nil {
+			return nil, fmt.Errorf("open bot secret %s: %w", row.Name, err)
+		}
+		vals[row.Name] = string(v)
+	}
+	return func(name string) (string, bool) { v, ok := vals[name]; return v, ok }, nil
 }
 
 func seal(key, plaintext, aad []byte) ([]byte, error) {

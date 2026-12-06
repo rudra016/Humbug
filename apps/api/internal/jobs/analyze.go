@@ -14,6 +14,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/rudra016/humbug/apps/api/internal/config"
+	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/analyze"
 	"github.com/rudra016/humbug/packages/core/bot"
@@ -102,8 +103,11 @@ func (w *AnalyzeWorker) analyze(ctx context.Context, q *store.Queries, id pgtype
 	if err != nil {
 		return nil, nil, err
 	}
-	noSecrets := func(string) (string, bool) { return "", false }
-	b, err := bot.New(info.BotConfig, bot.Options{Env: noSecrets, DenyPrivateNetworks: !w.Cfg.AllowPrivateBotURLs})
+	env, err := secrets.BotEnv(ctx, q, w.Cfg.EncryptionKey, info.ProjectAnalysis.ProjectID)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the project's bot secrets can't be read: %w", err)
+	}
+	b, err := bot.New(info.BotConfig, bot.Options{Env: env, DenyPrivateNetworks: !w.Cfg.AllowPrivateBotURLs})
 	if err != nil {
 		return nil, nil, fmt.Errorf("the bot config can't be used for hosted runs: %w", err)
 	}

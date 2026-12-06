@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/rudra016/humbug/apps/api/internal/secrets"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 	"github.com/rudra016/humbug/packages/core/bot"
 )
@@ -65,13 +67,22 @@ func (s *server) checkProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Project secrets don't exist yet, so any ${NAME} is reported as missing.
-	var missing []string
-	noSecrets := func(name string) (string, bool) {
-		missing = append(missing, "${"+name+"}")
-		return "", false
+	// ${NAME} reads the project's bot secrets; a missing one is named.
+	secretEnv, err := secrets.BotEnv(r.Context(), s.q, s.cfg.EncryptionKey, project.ID)
+	if err != nil {
+		slog.ErrorContext(r.Context(), "load bot secrets", "project", project.Slug, "err", err)
+		writeJSON(w, http.StatusOK, checkProblem("The project's bot secrets can't be read right now. Try again, or set them again."))
+		return
 	}
-	b, err := bot.New(project.BotConfig, bot.Options{Env: noSecrets, DenyPrivateNetworks: !s.cfg.AllowPrivateBotURLs})
+	var missing []string
+	env := func(name string) (string, bool) {
+		v, ok := secretEnv(name)
+		if !ok {
+			missing = append(missing, "${"+name+"}")
+		}
+		return v, ok
+	}
+	b, err := bot.New(project.BotConfig, bot.Options{Env: env, DenyPrivateNetworks: !s.cfg.AllowPrivateBotURLs})
 	switch {
 	case errors.Is(err, bot.ErrCommandAdapter):
 		writeJSON(w, http.StatusOK, checkProblem("This bot runs as a local command, so only the humbug CLI on your machine can reach it."))
@@ -79,7 +90,7 @@ func (s *server) checkProject(w http.ResponseWriter, r *http.Request) {
 	case len(missing) > 0:
 		slices.Sort(missing)
 		writeJSON(w, http.StatusOK, checkProblem("The bot config uses "+strings.Join(slices.Compact(missing), ", ")+
-			", and project secrets aren't available yet. Test this bot with the humbug CLI for now."))
+			", which this project has no secret for. Add it under the bot's secrets."))
 		return
 	case err != nil:
 		writeJSON(w, http.StatusOK, checkProblem("The bot config isn't valid: "+strings.TrimPrefix(err.Error(), "bot: ")+"."))

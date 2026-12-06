@@ -73,30 +73,32 @@ func fillURL(s string, vars map[string]any) string {
 // expandEnv replaces ${NAME} in every string of a decoded JSON value. It runs
 // once, on the config, before any caller text is inserted, so a ${...} in a
 // persona's message is never expanded.
-func expandEnv(v any, env func(string) (string, bool), missing map[string]bool) any {
+// found collects the values it put in, so replies can be redacted.
+func expandEnv(v any, env func(string) (string, bool), missing map[string]bool, found map[string]string) any {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, x := range t {
-			t[k] = expandEnv(x, env, missing)
+			t[k] = expandEnv(x, env, missing, found)
 		}
 		return t
 	case []any:
 		for i, x := range t {
-			t[i] = expandEnv(x, env, missing)
+			t[i] = expandEnv(x, env, missing, found)
 		}
 		return t
 	case string:
-		return expandEnvString(t, env, missing)
+		return expandEnvString(t, env, missing, found)
 	default:
 		return v
 	}
 }
 
-func expandEnvString(s string, env func(string) (string, bool), missing map[string]bool) string {
+func expandEnvString(s string, env func(string) (string, bool), missing map[string]bool, found map[string]string) string {
 	return envVar.ReplaceAllStringFunc(s, func(m string) string {
 		name := m[2 : len(m)-1]
 		if env != nil {
 			if val, ok := env(name); ok {
+				found[name] = val
 				return val
 			}
 		}
@@ -195,4 +197,15 @@ func toText(v any) string {
 		}
 		return string(b)
 	}
+}
+
+// SecretNames lists the ${NAME} references in a bot config, sorted and
+// without duplicates.
+func SecretNames(raw []byte) []string {
+	var names []string
+	for _, m := range envVar.FindAllSubmatch(raw, -1) {
+		names = append(names, string(m[1]))
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }

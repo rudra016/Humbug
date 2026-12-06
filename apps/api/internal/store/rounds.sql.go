@@ -257,7 +257,7 @@ func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow
 
 const getRunForWork = `-- name: GetRunForWork :one
 SELECT ru.id, ru.round_id, ru.repeat_index, r.caller, r.max_turns,
-    pr.name AS project_name, pr.bot_config, pr.workspace_id,
+    pr.name AS project_name, pr.bot_config, pr.workspace_id, pr.id AS project_id,
     p.archetype, p.name AS persona_name, v.brief, v.expected, v.unknown_terms
 FROM runs ru
 JOIN rounds r ON r.id = ru.round_id
@@ -277,6 +277,7 @@ type GetRunForWorkRow struct {
 	ProjectName  string      `json:"project_name"`
 	BotConfig    []byte      `json:"bot_config"`
 	WorkspaceID  string      `json:"workspace_id"`
+	ProjectID    pgtype.UUID `json:"project_id"`
 	Archetype    string      `json:"archetype"`
 	PersonaName  string      `json:"persona_name"`
 	Brief        string      `json:"brief"`
@@ -296,6 +297,7 @@ func (q *Queries) GetRunForWork(ctx context.Context, id pgtype.UUID) (GetRunForW
 		&i.ProjectName,
 		&i.BotConfig,
 		&i.WorkspaceID,
+		&i.ProjectID,
 		&i.Archetype,
 		&i.PersonaName,
 		&i.Brief,

@@ -120,7 +120,7 @@ WHERE id = $1 AND status IN ('scoring', 'done', 'failed', 'cancelled');
 
 -- name: GetRunForWork :one
 SELECT ru.id, ru.round_id, ru.repeat_index, r.caller, r.max_turns,
-    pr.name AS project_name, pr.bot_config, pr.workspace_id,
+    pr.name AS project_name, pr.bot_config, pr.workspace_id, pr.id AS project_id,
     p.archetype, p.name AS persona_name, v.brief, v.expected, v.unknown_terms
 FROM runs ru
 JOIN rounds r ON r.id = ru.round_id

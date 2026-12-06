@@ -128,6 +128,8 @@ Same shapes as `bot.json` in the skill, plus agent support:
 3. **Command**: run a local command per turn, stdin/stdout (runner only).
 4. **Agent with tools**: the SDK wraps the bot's handler and records tool calls (name, args, result) per turn. These feed the action-consistency and unasked-action validators. Without the SDK, the platform only sees text.
 
+**Auth-backed bots** (decided 2026-12-06, hb-107): static key or token headers, login-then-token, and cookie sessions, for the HTTP and chat-completions adapters. Each run logs in once with its own cookie jar; a 401 mid-run means one new login and a retry. Credentials are project bot secrets (encrypted like provider keys, write-only, owners and admins) referenced as `${NAME}`; a credential written out in the config is refused. OAuth client credentials can come later as a preset of the login step. BuyBuyBaby in `apps/demobot` is the auth-backed mock.
+
 ## 5. Core domain model (Proposed)
 
 - `Workspace` (team) has `Member`s with roles: owner, admin, member, viewer.
