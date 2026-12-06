@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/rudra016/humbug/apps/api/internal/jobs"
 	"github.com/rudra016/humbug/apps/api/internal/store"
 )
 
@@ -201,7 +202,75 @@ func (s *server) listRoundIssues(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, j)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"issues": out})
+	t, err := s.q.GetRoundTriage(r.Context(), roundID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load the round's triage")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"issues": out, "triage": triageState(t)})
+}
+
+// triageJSON says where a round's triage is: waiting (still running or
+// scoring), pending (queued or running), done, or failed with the error.
+type triageJSON struct {
+	Status    string  `json:"status"`
+	Error     *string `json:"error"`
+	TriagedAt *string `json:"triaged_at"`
+}
+
+func triageState(t store.GetRoundTriageRow) triageJSON {
+	out := triageJSON{Status: "pending"}
+	switch {
+	case t.Status != "done":
+		out.Status = "waiting"
+	case t.TriagedAt.Valid:
+		out.Status = "done"
+		at := t.TriagedAt.Time.UTC().Format(time.RFC3339)
+		out.TriagedAt = &at
+	case t.TriageError != nil:
+		out.Status = "failed"
+		out.Error = t.TriageError
+	}
+	return out
+}
+
+// triageRound queues triage again for a done round: its issues are rebuilt
+// from the current scores (owners and admins; it costs one model call).
+func (s *server) triageRound(w http.ResponseWriter, r *http.Request) {
+	project, p, ok := s.loadProject(w, r, true)
+	if !ok {
+		return
+	}
+	if !canManageKeys(p) {
+		writeError(w, http.StatusForbidden, "only workspace owners and admins can triage a round again")
+		return
+	}
+	round, ok := s.roundOr404(w, r, project.ID)
+	if !ok {
+		return
+	}
+	if round.Status != "done" {
+		writeError(w, http.StatusConflict, "only done rounds can be triaged")
+		return
+	}
+	var id pgtype.UUID
+	_ = id.Scan(round.ID)
+	err := s.inTxTx(r.Context(), func(q *store.Queries, tx pgx.Tx) error {
+		if err := q.ResetRoundTriage(r.Context(), id); err != nil {
+			return err
+		}
+		return jobs.EnqueueTriage(r.Context(), tx, s.jobs, id, s.jobQueue)
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not queue triage")
+		return
+	}
+	t, err := s.q.GetRoundTriage(r.Context(), id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load the round's triage")
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"triage": triageState(t)})
 }
 
 // writeIssue writes {id}'s issue with its evidence, or a 404.

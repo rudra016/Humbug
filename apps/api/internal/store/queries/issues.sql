@@ -81,3 +81,69 @@ RETURNING id;
 -- name: InsertIssueEvidence :exec
 INSERT INTO issue_evidence (issue_id, round_id, run_id, persona_id, turn, quote, note, validator)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- Triage (jobs/triage.go).
+
+-- name: GetTriageRound :one
+SELECT r.status, r.validator, r.label, pr.id AS project_id, pr.name AS project_name,
+    pr.workspace_id, pr.bot_profile, pr.bot_context
+FROM rounds r
+JOIN projects pr ON pr.id = r.project_id
+WHERE r.id = $1;
+
+-- name: ListTriagePersonas :many
+SELECT p.id, p.name, p.archetype, v.brief, v.expected
+FROM round_personas rp
+JOIN personas p ON p.id = rp.persona_id
+JOIN persona_versions v ON v.persona_id = rp.persona_id AND v.version = rp.persona_version
+WHERE rp.round_id = $1
+ORDER BY p.created_at, p.id;
+
+-- name: ListTriageRuns :many
+SELECT id, persona_id, repeat_index, transcript FROM runs
+WHERE round_id = $1 AND status = 'done'
+ORDER BY persona_id, repeat_index;
+
+-- name: ListKnownIssues :many
+-- Issues a round's problems may match: any status, except ones only this
+-- round found (a retriage replaces those). Most recently seen first.
+SELECT i.id, i.title, i.summary, i.cause, i.status FROM issues i
+WHERE i.project_id = sqlc.arg(project_id)::uuid
+  AND (NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id)
+       OR EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id <> sqlc.arg(round_id)::uuid))
+ORDER BY i.updated_at DESC
+LIMIT 30;
+
+-- name: DeleteRoundEvidence :exec
+DELETE FROM issue_evidence WHERE round_id = $1;
+
+-- name: DeleteOrphanRoundIssues :exec
+-- Open issues a previous triage of this round created and nothing else backs.
+DELETE FROM issues i
+WHERE i.first_round_id = $1 AND i.status = 'open'
+  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id);
+
+-- name: TouchIssue :exec
+-- A round saw a known issue again: it was last seen here, and a fixed issue
+-- that came back is open again. Dismissed issues stay dismissed.
+UPDATE issues SET last_round_id = sqlc.arg(round_id)::uuid, updated_at = now(),
+    status = CASE WHEN status = 'fixed' THEN 'open' ELSE status END,
+    fixed_round_id = CASE WHEN status = 'fixed' THEN NULL ELSE fixed_round_id END
+WHERE id = sqlc.arg(id)::uuid;
+
+-- name: MarkRoundTriaged :exec
+UPDATE rounds SET triaged_at = now(), triage_error = NULL WHERE id = $1;
+
+-- name: SetRoundTriageError :exec
+UPDATE rounds SET triage_error = $2 WHERE id = $1;
+
+-- name: GetRoundTriage :one
+SELECT status, triaged_at, triage_error FROM rounds WHERE id = $1;
+
+-- name: LockRoundForTriage :one
+-- Serializes triage jobs for one round.
+SELECT id FROM rounds WHERE id = $1 FOR UPDATE;
+
+-- name: ResetRoundTriage :exec
+-- A rescore or a "triage again" makes the round's triage pending.
+UPDATE rounds SET triaged_at = NULL, triage_error = NULL WHERE id = $1;

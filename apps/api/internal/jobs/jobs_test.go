@@ -96,6 +96,7 @@ type workerEnv struct {
 	ws      string
 	runID   pgtype.UUID
 	round   pgtype.UUID
+	project pgtype.UUID
 	persona pgtype.UUID
 	caller  *fakeCaller
 	judge   *fakeJudge
@@ -172,7 +173,7 @@ func newWorkerEnv(t *testing.T, botURL string, lines ...string) *workerEnv {
 	must(err)
 	runs, err := q.CreateRuns(ctx, store.CreateRunsParams{RoundID: round.ID, Repeats: 1})
 	must(err)
-	e.runID, e.round, e.persona = runs[0], round.ID, persona.ID
+	e.runID, e.round, e.persona, e.project = runs[0], round.ID, persona.ID, project.ID
 	return e
 }
 
@@ -214,7 +215,7 @@ func (e *workerEnv) queuedScoreJobs() []ScoreArgs {
 
 func (e *workerEnv) score(args ScoreArgs) {
 	e.t.Helper()
-	w := &ScoreWorker{Pool: e.pool, Cfg: e.cfg, NewModel: func(c llm.Config) (llm.Model, error) {
+	w := &ScoreWorker{Pool: e.pool, Cfg: e.cfg, Jobs: e.client, NewModel: func(c llm.Config) (llm.Model, error) {
 		if c.APIKey != "sk-judge-key" || c.Model != "judge-test" || c.Family != llm.Anthropic {
 			return nil, fmt.Errorf("validator built with %s key %q model %q", c.Family, c.APIKey, c.Model)
 		}

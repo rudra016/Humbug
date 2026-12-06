@@ -75,8 +75,7 @@ func EnqueueScoring(ctx context.Context, tx pgx.Tx, ins Inserter, roundID pgtype
 		return err
 	}
 	if len(personas) == 0 {
-		_, err := q.FinishScoringIfDone(ctx, roundID)
-		return err
+		return finishScoring(ctx, tx, ins, roundID, queue)
 	}
 	params := make([]river.InsertManyParams, 0, len(personas))
 	for _, p := range personas {
@@ -91,6 +90,16 @@ func EnqueueScoring(ctx context.Context, tx pgx.Tx, ins Inserter, roundID pgtype
 	return err
 }
 
+// finishScoring marks a scoring round done once every persona is scored, and
+// queues its triage in the same transaction.
+func finishScoring(ctx context.Context, tx pgx.Tx, ins Inserter, roundID pgtype.UUID, queue string) error {
+	n, err := store.New(tx).FinishScoringIfDone(ctx, roundID)
+	if err != nil || n == 0 {
+		return err
+	}
+	return enqueueTriage(ctx, tx, ins, roundID, queue)
+}
+
 // ScoreWorker runs the validators for one persona and stores the scores.
 type ScoreWorker struct {
 	river.WorkerDefaults[ScoreArgs]
@@ -98,6 +107,8 @@ type ScoreWorker struct {
 	Cfg  *config.Config
 	// NewModel builds the validator model; tests swap it. Defaults to llm.New.
 	NewModel func(llm.Config) (llm.Model, error)
+	// Jobs queues triage when the River client isn't in the context (tests).
+	Jobs Inserter
 }
 
 // Timeout: up to 10 runs, each three validator calls of a minute or two.
@@ -167,8 +178,11 @@ func (w *ScoreWorker) Work(ctx context.Context, job *river.Job[ScoreArgs]) error
 		if n == 0 {
 			return stale
 		}
-		_, err = tq.FinishScoringIfDone(ctx, roundID)
-		return err
+		var ins Inserter = w.Jobs
+		if client, err := river.ClientFromContextSafely[pgx.Tx](ctx); err == nil {
+			ins = client
+		}
+		return finishScoring(ctx, tx, ins, roundID, queueOf(job.JobRow))
 	})
 	if errors.Is(err, stale) {
 		slog.InfoContext(ctx, "scores discarded: persona was reset", "round_id", job.Args.RoundID, "persona_id", job.Args.PersonaID)

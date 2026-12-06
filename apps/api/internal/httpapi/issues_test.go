@@ -148,6 +148,46 @@ func TestIssuesListGetDismissReopen(t *testing.T) {
 		t.Errorf("reopen fixed: %d %v", code, body)
 	}
 
+	// Triage state: round 1 is still running, so its triage waits; a done
+	// round can be triaged again by an admin, not a member.
+	_, body = e.do(admin, "GET", base+"/rounds/"+round1+"/issues", nil)
+	if tr := body["triage"].(map[string]any); tr["status"] != "waiting" {
+		t.Errorf("triage of a running round = %v", tr)
+	}
+	triageURL := base + "/rounds/" + round1 + "/triage"
+	if code, _ := e.do(admin, "POST", triageURL, nil); code != http.StatusConflict {
+		t.Errorf("triage of a running round: %d", code)
+	}
+	must2 := func(sql string) {
+		t.Helper()
+		if _, err := e.s.pool.Exec(ctx, sql, r1ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	must2(`UPDATE rounds SET status = 'done', triage_error = 'triage: model refused' WHERE id = $1`)
+	_, body = e.do(admin, "GET", base+"/rounds/"+round1+"/issues", nil)
+	if tr := body["triage"].(map[string]any); tr["status"] != "failed" || tr["error"] != "triage: model refused" {
+		t.Errorf("failed triage = %v", tr)
+	}
+	if code, _ := e.do(member, "POST", triageURL, nil); code != http.StatusForbidden {
+		t.Errorf("member triaged: %d", code)
+	}
+	code, body = e.do(admin, "POST", triageURL, nil)
+	if tr, _ := body["triage"].(map[string]any); code != http.StatusAccepted || tr["status"] != "pending" || tr["error"] != nil {
+		t.Errorf("triage again: %d %v", code, body)
+	}
+	var queued int
+	must(e.s.pool.QueryRow(ctx, `SELECT count(*) FROM river_job WHERE kind = 'triage_round' AND args->>'round_id' = $1`, round1).Scan(&queued))
+	if queued != 1 {
+		t.Errorf("triage jobs queued = %d", queued)
+	}
+	_, _ = e.s.pool.Exec(ctx, `DELETE FROM river_job WHERE kind = 'triage_round' AND args->>'round_id' = $1`, round1)
+	must2(`UPDATE rounds SET triaged_at = now() WHERE id = $1`)
+	_, body = e.do(admin, "GET", base+"/rounds/"+round1+"/issues", nil)
+	if tr := body["triage"].(map[string]any); tr["status"] != "done" || tr["triaged_at"] == nil {
+		t.Errorf("done triage = %v", tr)
+	}
+
 	// Another project can't reach these issues.
 	other := e.createProject(admin, "Other bot", httpBot)
 	if code, _ := e.do(admin, "GET", "/projects/"+other+"/issues/"+high.String(), nil); code != http.StatusNotFound {

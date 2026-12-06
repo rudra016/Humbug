@@ -86,9 +86,9 @@ Please fix these in the bot, starting with the highest severity. Change the bot,
 func TestBotLineHidesSecrets(t *testing.T) {
 	for cfg, want := range map[string]string{
 		`{"type":"chat_completions","url":"https://bot.example.com/v1/chat?key=sk-secret","headers":{"Authorization":"Bearer x"}}`: "Chat completions at https://bot.example.com/v1/chat",
-		`{"type":"http","url":"http://localhost:8090/say"}`:                                                                 "HTTP at http://localhost:8090/say",
-		`{"type":"command","command":"API_KEY=secret python bot.py"}`:                                                       "a local command",
-		`{"type":"http","url":"not a url"}`:                                                                                 "HTTP endpoint",
+		`{"type":"http","url":"http://localhost:8090/say"}`:                                                                        "HTTP at http://localhost:8090/say",
+		`{"type":"command","command":"API_KEY=secret python bot.py"}`:                                                              "a local command",
+		`{"type":"http","url":"not a url"}`:                                                                                        "HTTP endpoint",
 	} {
 		if got := botLine([]byte(cfg)); got != want {
 			t.Errorf("botLine(%s) = %q, want %q", cfg, got, want)

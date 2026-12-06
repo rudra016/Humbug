@@ -150,6 +150,8 @@ type Round struct {
 	Caller          []byte             `json:"caller"`
 	MaxTurns        int32              `json:"max_turns"`
 	Validator       []byte             `json:"validator"`
+	TriagedAt       pgtype.Timestamptz `json:"triaged_at"`
+	TriageError     *string            `json:"triage_error"`
 }
 
 type RoundPersona struct {

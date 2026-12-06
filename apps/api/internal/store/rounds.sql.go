@@ -45,7 +45,7 @@ func (q *Queries) CountRounds(ctx context.Context, projectID pgtype.UUID) (int64
 const createRound = `-- name: CreateRound :one
 INSERT INTO rounds (project_id, label, repeats, max_turns, caller, validator, created_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns, validator
+RETURNING id, project_id, label, status, baseline_round_id, bot_snapshot, repeats, runner, budget_cents, created_by, created_at, started_at, finished_at, caller, max_turns, validator, triaged_at, triage_error
 `
 
 type CreateRoundParams struct {
@@ -86,6 +86,8 @@ func (q *Queries) CreateRound(ctx context.Context, arg CreateRoundParams) (Round
 		&i.Caller,
 		&i.MaxTurns,
 		&i.Validator,
+		&i.TriagedAt,
+		&i.TriageError,
 	)
 	return i, err
 }
@@ -179,7 +181,7 @@ func (q *Queries) FinishRun(ctx context.Context, arg FinishRunParams) error {
 }
 
 const getRound = `-- name: GetRound :one
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
@@ -227,6 +229,8 @@ func (q *Queries) GetRound(ctx context.Context, arg GetRoundParams) (GetRoundRow
 		&i.Round.Caller,
 		&i.Round.MaxTurns,
 		&i.Round.Validator,
+		&i.Round.TriagedAt,
+		&i.Round.TriageError,
 		&i.Queued,
 		&i.Running,
 		&i.Done,
@@ -334,7 +338,7 @@ func (q *Queries) GetRunInProject(ctx context.Context, arg GetRunInProjectParams
 }
 
 const listRounds = `-- name: ListRounds :many
-SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator,
+SELECT r.id, r.project_id, r.label, r.status, r.baseline_round_id, r.bot_snapshot, r.repeats, r.runner, r.budget_cents, r.created_by, r.created_at, r.started_at, r.finished_at, r.caller, r.max_turns, r.validator, r.triaged_at, r.triage_error,
     count(ru.id) FILTER (WHERE ru.status = 'queued')::int    AS queued,
     count(ru.id) FILTER (WHERE ru.status = 'running')::int   AS running,
     count(ru.id) FILTER (WHERE ru.status = 'done')::int      AS done,
@@ -384,6 +388,8 @@ func (q *Queries) ListRounds(ctx context.Context, projectID pgtype.UUID) ([]List
 			&i.Round.Caller,
 			&i.Round.MaxTurns,
 			&i.Round.Validator,
+			&i.Round.TriagedAt,
+			&i.Round.TriageError,
 			&i.Queued,
 			&i.Running,
 			&i.Done,

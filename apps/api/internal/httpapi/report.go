@@ -335,6 +335,7 @@ func (s *server) rescoreRound(w http.ResponseWriter, r *http.Request) {
 			func() error { return q.DeleteRoundScores(r.Context(), id) },
 			func() error { return q.DeleteRoundScoreErrors(r.Context(), id) },
 			func() error { return q.ResetRoundScoring(r.Context(), id) },
+			func() error { return q.ResetRoundTriage(r.Context(), id) },
 			func() error { return jobs.EnqueueScoring(r.Context(), tx, s.jobs, id, s.jobQueue) },
 		} {
 			if err := step(); err != nil {

@@ -195,5 +195,6 @@ func Workers(pool *pgxpool.Pool, cfg *config.Config) *river.Workers {
 	river.AddWorker(w, &ScoreWorker{Pool: pool, Cfg: cfg})
 	river.AddWorker(w, &AnalyzeWorker{Pool: pool, Cfg: cfg})
 	river.AddWorker(w, &PersonasWorker{Pool: pool, Cfg: cfg})
+	river.AddWorker(w, &TriageWorker{Pool: pool, Cfg: cfg})
 	return w
 }

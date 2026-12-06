@@ -11,6 +11,27 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteOrphanRoundIssues = `-- name: DeleteOrphanRoundIssues :exec
+DELETE FROM issues i
+WHERE i.first_round_id = $1 AND i.status = 'open'
+  AND NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id)
+`
+
+// Open issues a previous triage of this round created and nothing else backs.
+func (q *Queries) DeleteOrphanRoundIssues(ctx context.Context, firstRoundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOrphanRoundIssues, firstRoundID)
+	return err
+}
+
+const deleteRoundEvidence = `-- name: DeleteRoundEvidence :exec
+DELETE FROM issue_evidence WHERE round_id = $1
+`
+
+func (q *Queries) DeleteRoundEvidence(ctx context.Context, roundID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteRoundEvidence, roundID)
+	return err
+}
+
 const dismissIssue = `-- name: DismissIssue :execrows
 UPDATE issues SET status = 'dismissed', dismissed_reason = $3, status_by = $4, updated_at = now()
 WHERE project_id = $1 AND id = $2
@@ -86,6 +107,60 @@ func (q *Queries) GetIssue(ctx context.Context, arg GetIssueParams) (GetIssueRow
 		&i.EvidenceCount,
 		&i.Personas,
 		&i.LastRoundLabel,
+	)
+	return i, err
+}
+
+const getRoundTriage = `-- name: GetRoundTriage :one
+SELECT status, triaged_at, triage_error FROM rounds WHERE id = $1
+`
+
+type GetRoundTriageRow struct {
+	Status      string             `json:"status"`
+	TriagedAt   pgtype.Timestamptz `json:"triaged_at"`
+	TriageError *string            `json:"triage_error"`
+}
+
+func (q *Queries) GetRoundTriage(ctx context.Context, id pgtype.UUID) (GetRoundTriageRow, error) {
+	row := q.db.QueryRow(ctx, getRoundTriage, id)
+	var i GetRoundTriageRow
+	err := row.Scan(&i.Status, &i.TriagedAt, &i.TriageError)
+	return i, err
+}
+
+const getTriageRound = `-- name: GetTriageRound :one
+
+SELECT r.status, r.validator, r.label, pr.id AS project_id, pr.name AS project_name,
+    pr.workspace_id, pr.bot_profile, pr.bot_context
+FROM rounds r
+JOIN projects pr ON pr.id = r.project_id
+WHERE r.id = $1
+`
+
+type GetTriageRoundRow struct {
+	Status      string      `json:"status"`
+	Validator   []byte      `json:"validator"`
+	Label       string      `json:"label"`
+	ProjectID   pgtype.UUID `json:"project_id"`
+	ProjectName string      `json:"project_name"`
+	WorkspaceID string      `json:"workspace_id"`
+	BotProfile  []byte      `json:"bot_profile"`
+	BotContext  *string     `json:"bot_context"`
+}
+
+// Triage (jobs/triage.go).
+func (q *Queries) GetTriageRound(ctx context.Context, id pgtype.UUID) (GetTriageRoundRow, error) {
+	row := q.db.QueryRow(ctx, getTriageRound, id)
+	var i GetTriageRoundRow
+	err := row.Scan(
+		&i.Status,
+		&i.Validator,
+		&i.Label,
+		&i.ProjectID,
+		&i.ProjectName,
+		&i.WorkspaceID,
+		&i.BotProfile,
+		&i.BotContext,
 	)
 	return i, err
 }
@@ -291,6 +366,56 @@ func (q *Queries) ListIssues(ctx context.Context, arg ListIssuesParams) ([]ListI
 	return items, nil
 }
 
+const listKnownIssues = `-- name: ListKnownIssues :many
+SELECT i.id, i.title, i.summary, i.cause, i.status FROM issues i
+WHERE i.project_id = $1::uuid
+  AND (NOT EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id)
+       OR EXISTS (SELECT 1 FROM issue_evidence e WHERE e.issue_id = i.id AND e.round_id <> $2::uuid))
+ORDER BY i.updated_at DESC
+LIMIT 30
+`
+
+type ListKnownIssuesParams struct {
+	ProjectID pgtype.UUID `json:"project_id"`
+	RoundID   pgtype.UUID `json:"round_id"`
+}
+
+type ListKnownIssuesRow struct {
+	ID      pgtype.UUID `json:"id"`
+	Title   string      `json:"title"`
+	Summary string      `json:"summary"`
+	Cause   string      `json:"cause"`
+	Status  string      `json:"status"`
+}
+
+// Issues a round's problems may match: any status, except ones only this
+// round found (a retriage replaces those). Most recently seen first.
+func (q *Queries) ListKnownIssues(ctx context.Context, arg ListKnownIssuesParams) ([]ListKnownIssuesRow, error) {
+	rows, err := q.db.Query(ctx, listKnownIssues, arg.ProjectID, arg.RoundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListKnownIssuesRow{}
+	for rows.Next() {
+		var i ListKnownIssuesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Summary,
+			&i.Cause,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRoundIssues = `-- name: ListRoundIssues :many
 SELECT i.id, i.project_id, i.title, i.summary, i.severity, i.cause, i.status, i.dismissed_reason, i.first_round_id, i.last_round_id, i.fixed_round_id, i.status_by, i.model, i.prompt_version, i.created_at, i.updated_at,
     (SELECT count(*) FROM issue_evidence e WHERE e.issue_id = i.id)::int AS evidence_count,
@@ -365,6 +490,108 @@ func (q *Queries) ListRoundIssues(ctx context.Context, arg ListRoundIssuesParams
 	return items, nil
 }
 
+const listTriagePersonas = `-- name: ListTriagePersonas :many
+SELECT p.id, p.name, p.archetype, v.brief, v.expected
+FROM round_personas rp
+JOIN personas p ON p.id = rp.persona_id
+JOIN persona_versions v ON v.persona_id = rp.persona_id AND v.version = rp.persona_version
+WHERE rp.round_id = $1
+ORDER BY p.created_at, p.id
+`
+
+type ListTriagePersonasRow struct {
+	ID        pgtype.UUID `json:"id"`
+	Name      string      `json:"name"`
+	Archetype string      `json:"archetype"`
+	Brief     string      `json:"brief"`
+	Expected  string      `json:"expected"`
+}
+
+func (q *Queries) ListTriagePersonas(ctx context.Context, roundID pgtype.UUID) ([]ListTriagePersonasRow, error) {
+	rows, err := q.db.Query(ctx, listTriagePersonas, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTriagePersonasRow{}
+	for rows.Next() {
+		var i ListTriagePersonasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Archetype,
+			&i.Brief,
+			&i.Expected,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTriageRuns = `-- name: ListTriageRuns :many
+SELECT id, persona_id, repeat_index, transcript FROM runs
+WHERE round_id = $1 AND status = 'done'
+ORDER BY persona_id, repeat_index
+`
+
+type ListTriageRunsRow struct {
+	ID          pgtype.UUID `json:"id"`
+	PersonaID   pgtype.UUID `json:"persona_id"`
+	RepeatIndex int32       `json:"repeat_index"`
+	Transcript  []byte      `json:"transcript"`
+}
+
+func (q *Queries) ListTriageRuns(ctx context.Context, roundID pgtype.UUID) ([]ListTriageRunsRow, error) {
+	rows, err := q.db.Query(ctx, listTriageRuns, roundID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListTriageRunsRow{}
+	for rows.Next() {
+		var i ListTriageRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PersonaID,
+			&i.RepeatIndex,
+			&i.Transcript,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockRoundForTriage = `-- name: LockRoundForTriage :one
+SELECT id FROM rounds WHERE id = $1 FOR UPDATE
+`
+
+// Serializes triage jobs for one round.
+func (q *Queries) LockRoundForTriage(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, lockRoundForTriage, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const markRoundTriaged = `-- name: MarkRoundTriaged :exec
+UPDATE rounds SET triaged_at = now(), triage_error = NULL WHERE id = $1
+`
+
+func (q *Queries) MarkRoundTriaged(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, markRoundTriaged, id)
+	return err
+}
+
 const reopenIssue = `-- name: ReopenIssue :execrows
 UPDATE issues SET status = 'open', dismissed_reason = NULL, fixed_round_id = NULL, status_by = $3, updated_at = now()
 WHERE project_id = $1 AND id = $2
@@ -382,4 +609,47 @@ func (q *Queries) ReopenIssue(ctx context.Context, arg ReopenIssueParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const resetRoundTriage = `-- name: ResetRoundTriage :exec
+UPDATE rounds SET triaged_at = NULL, triage_error = NULL WHERE id = $1
+`
+
+// A rescore or a "triage again" makes the round's triage pending.
+func (q *Queries) ResetRoundTriage(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, resetRoundTriage, id)
+	return err
+}
+
+const setRoundTriageError = `-- name: SetRoundTriageError :exec
+UPDATE rounds SET triage_error = $2 WHERE id = $1
+`
+
+type SetRoundTriageErrorParams struct {
+	ID          pgtype.UUID `json:"id"`
+	TriageError *string     `json:"triage_error"`
+}
+
+func (q *Queries) SetRoundTriageError(ctx context.Context, arg SetRoundTriageErrorParams) error {
+	_, err := q.db.Exec(ctx, setRoundTriageError, arg.ID, arg.TriageError)
+	return err
+}
+
+const touchIssue = `-- name: TouchIssue :exec
+UPDATE issues SET last_round_id = $1::uuid, updated_at = now(),
+    status = CASE WHEN status = 'fixed' THEN 'open' ELSE status END,
+    fixed_round_id = CASE WHEN status = 'fixed' THEN NULL ELSE fixed_round_id END
+WHERE id = $2::uuid
+`
+
+type TouchIssueParams struct {
+	RoundID pgtype.UUID `json:"round_id"`
+	ID      pgtype.UUID `json:"id"`
+}
+
+// A round saw a known issue again: it was last seen here, and a fixed issue
+// that came back is open again. Dismissed issues stay dismissed.
+func (q *Queries) TouchIssue(ctx context.Context, arg TouchIssueParams) error {
+	_, err := q.db.Exec(ctx, touchIssue, arg.RoundID, arg.ID)
+	return err
 }
