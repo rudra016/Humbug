@@ -168,15 +168,15 @@ const BOTS: { name: string; reply: string; passed: boolean; why: string }[] = [
   {
     name: "Bot A",
     reply:
-      "Sorry, that’s the page on our website where your bills are kept. Or call us on 0800 555 0199 and we’ll read your bill out to you.",
+      "Sorry, I misread you. The driver’s photo shows a green front door. Is that yours? If not, I’ll send a new kettle out today.",
     passed: true,
-    why: "Got him unstuck in the very next reply. Wally rang the number.",
+    why: "Heard him in the very next reply. Wally’s new kettle arrives Thursday.",
   },
   {
     name: "Bot B",
-    reply: "Just sign in to the customer portal and open Billing.",
+    reply: "Our records show your order was delivered at 2:14pm.",
     passed: false,
-    why: "Repeated the word he didn’t know. Wally gave up without his bill.",
+    why: "Said the same thing again. Wally gave up without his kettle.",
   },
 ];
 
@@ -204,7 +204,7 @@ function Checks() {
             </div>
             <div>
               <p className="text-[12px] font-medium text-ink-3">Both bots</p>
-              <p className="mt-0.5 text-sm text-ink">You can find your bill in the customer portal.</p>
+              <p className="mt-0.5 text-sm text-ink">Good news! Your order was delivered at 2:14pm today.</p>
             </div>
           </div>
           <div className="flex gap-3">
@@ -213,7 +213,7 @@ function Checks() {
             </div>
             <div>
               <p className="text-[12px] font-medium text-ink-3">Wally, 78</p>
-              <p className="mt-0.5 text-sm text-ink">Um, what’s a customer portal?</p>
+              <p className="mt-0.5 text-sm text-ink">Yes, but it isn’t here. I’ve looked on the step.</p>
             </div>
           </div>
         </div>
@@ -276,8 +276,8 @@ reply   data.reply`}
         </Step>
         <Step n={2} title="Humbug gets to know it" line="It talks to your bot for about half a minute, writes a short profile of what it does and can’t do, then picks personas that fit.">
           <div className="space-y-3 rounded-control bg-paper p-4 text-[13px]">
-            <p className="text-ink">Answers billing, returns and account questions.</p>
-            <p className="text-ink">Can’t look up orders; sends people to phone support.</p>
+            <p className="text-ink">Tracks orders and deliveries, handles returns and refunds.</p>
+            <p className="text-ink">Can’t change an address once it has shipped; sends people to phone support.</p>
             <div className="flex gap-1.5 pt-1">
               {[14, 6, 8, 9, 25].map((f) => (
                 <PersonaFace key={f} persona={f} size={40} />

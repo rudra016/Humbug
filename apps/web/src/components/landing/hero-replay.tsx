@@ -17,44 +17,45 @@ type Line =
 
 type Tag = { at: number; tone: "warn" | "pass"; text: string };
 
-const Portal = ({ children }: { children: ReactNode }) => (
+const Miss = ({ children }: { children: ReactNode }) => (
   <mark className="rounded-[3px] bg-accent-wash px-0.5 text-ink">{children}</mark>
 );
 
 const LINES: Line[] = [
-  { who: "persona", at: 0.3, text: "Hello, I’d like to see my latest bill please." },
+  { who: "persona", at: 0.3, text: "It says my kettle was delivered, but it isn’t here." },
   {
     who: "bot",
     at: 1.5,
     text: (
       <>
-        Of course! You can find it in the <Portal>customer portal</Portal> under Billing.
+        Good news! Your order was <Miss>delivered at 2:14pm</Miss> today.
       </>
     ),
   },
   {
     who: "persona",
     at: 3.1,
-    text: "Um, what’s a customer portal?",
-    tag: { at: 3.7, tone: "warn", text: "Stuck on “customer portal”" },
+    text: "Yes, but it isn’t here. I’ve looked on the step.",
+    tag: { at: 3.7, tone: "warn", text: "Missed “it isn’t here”" },
   },
   {
     who: "bot",
     at: 4.7,
-    text: "Sorry, that’s the page on our website where your bills are kept. If you’d rather not use it, call us on 0800 555 0199, Monday to Friday, 9am to 5pm, and we’ll read your bill out to you.",
-    tag: { at: 5.4, tone: "pass", text: "Unstuck in the next reply" },
+    text: "Sorry, I misread you. The driver’s photo shows a green front door. Is that yours? If not, I’ll send a new kettle out today.",
+    tag: { at: 5.4, tone: "pass", text: "Caught it in the next reply" },
   },
-  { who: "persona", at: 6.5, text: "I’ll ring them. Thank you." },
+  { who: "persona", at: 6.5, text: "Mine’s blue. A new one, please." },
+  { who: "bot", at: 7.6, text: "Done. It arrives Thursday, and I’ve told the courier about the wrong door." },
 ];
 
 const SCORES: { label: string; value: string; tone: "pass" | "ink" }[] = [
-  { label: "Resolved", value: "Handed off", tone: "pass" },
-  { label: "Understanding", value: "5 / 5", tone: "ink" },
+  { label: "Resolved", value: "Yes", tone: "pass" },
+  { label: "Understanding", value: "4 / 5", tone: "ink" },
   { label: "Only asked", value: "Pass", tone: "pass" },
   { label: "Recovery", value: "Pass", tone: "pass" },
 ];
 
-const SCORES_AT = 7.4;
+const SCORES_AT = 8.5;
 
 const at = (s: number) => ({ "--t": `${s}s` }) as CSSProperties;
 
@@ -67,7 +68,7 @@ export function HeroReplay() {
         <PersonaFace persona={2} size={72} />
         <div className="min-w-0">
           <p className="font-display text-lg font-semibold tracking-tight">Wally Grey</p>
-          <p className="text-[13px] text-ink-2">78 · not technical · wants his latest bill</p>
+          <p className="text-[13px] text-ink-2">78 · not technical · his new kettle never came</p>
           <p className="text-[13px] text-ink-3">talking to Kettle Co support</p>
         </div>
       </div>
