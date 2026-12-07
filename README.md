@@ -62,8 +62,11 @@ All configuration lives in the repo-root `.env` (template: `.env.example`).
 
 ## Deploy
 
-- **Web**: Vercel, root directory `apps/web`. Set the Clerk keys and `NEXT_PUBLIC_API_URL`.
-- **API and worker**: Railway, or Azure Container Apps. Both use one image (`docker build -f apps/api/Dockerfile .` from the repo root). API start command `/app/api`, worker `/app/worker`, pre-deploy `/app/migrate`. The worker must use `DATABASE_URL_UNPOOLED`.
+- **Web**: Vercel, root directory `apps/web`. Set the Clerk keys and `NEXT_PUBLIC_API_URL` (the API's public URL; it is built into the pages, so set it before the first build).
+- **API and worker**: Render, from one image (`apps/api/Dockerfile`, build context the repo root; leave Render's root directory empty).
+  - One web service runs everything: Docker command `/app/all` applies migrations, then serves the API and runs the worker in one process. Health check path `/healthz`. A free instance sleeps after about 15 minutes without requests, and the worker sleeps with it.
+  - To split them later: a web service with `/app/api` and pre-deploy `/app/migrate`, and a background worker with `/app/worker`.
+  - Env: `DATABASE_URL` (Neon pooled), `DATABASE_URL_UNPOOLED` (Neon direct; migrations and the worker need it), `CLERK_SECRET_KEY`, `ENCRYPTION_KEY` (new for production, the same on every service), `WEB_ORIGIN` (the Vercel URL), `ALLOW_PRIVATE_BOT_URLS=false`, provider keys if the server should have its own. Render sets `PORT`; leave `API_ADDR` unset.
 
 ## Layout
 

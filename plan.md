@@ -35,7 +35,7 @@ Competitors for context: Coval, Hamming, Cekura, Evalion, Bluejay, LangWatch Sce
 | UI direction | Warm paper, light mode first. The faces are the only illustration. See section 3a. |
 | Auth | **Clerk** for people (sign-in, GitHub login, organizations as workspaces, invites, roles). Our own hashed tokens for the CLI, runner and GitHub Action. |
 | Database | **Neon** Postgres. Transcripts stored as JSONB in Postgres for v1 (no object storage). |
-| Hosting | Web on **Vercel**. Go API and workers on **Railway**, with **Azure** as the alternative if we move to cloud hosting. |
+| Hosting | Web on **Vercel**. Go API and worker on **Render** (decided 2026-12-07, replacing Railway): one free web service runs `/app/all` (migrations, API and worker in one process) until the worker needs its own machine. Cloudflare was considered and dropped: the Go processes would need Containers and the Next.js 16 adapters don't cover Cache Components and `proxy.ts`. |
 
 ## 3. Visual identity (locked)
 
@@ -288,7 +288,7 @@ Cut order if time runs out: teams, then agent tool tracing, then CI thresholds b
 1. ~~Product name~~: decided, Humbug (section 14). Domain not chosen yet; the owner chose not to check availability for now.
 2. Open-source license for the SDK, CLI and runner (MIT or Apache-2.0?). The hosted app stays closed in open-core.
 3. ~~Auth provider~~: decided, Clerk.
-4. ~~Hosting~~: decided, Vercel plus Railway (Azure as the alternative).
+4. ~~Hosting~~: decided, Vercel plus Render (2026-12-07; was Railway).
 5. Should rounds be able to test the bot's multi-turn memory, such as a persona that comes back the next day? (not in this plan)
 6. How much of the skill's text (briefs, validator prompts) can be reused verbatim, since it is the owner's own work? Assumed yes.
 
