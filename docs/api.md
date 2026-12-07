@@ -23,7 +23,9 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - `GET /v1/projects/{slug}` → `Project`
 - `PATCH /v1/projects/{slug}` `{name?, bot_config?, bot_context?}` → `Project` (writers). Same validation as create; the slug never changes. Rounds already run keep the bot they ran against; the next round uses the new config.
 - `DELETE /v1/projects/{slug}` → `204` (workspace owners and admins). Deletes the project with its personas, rounds, runs and scores, and cancels its queued runs. `409` while a round is in progress (pending, running or scoring): cancel it first. `bot_context: ""` clears the context.
-- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "login"|"start"|"say"|"end", status, latency_ms, first_word_ms?, events?, reply, ended?, notes?, error?, raw?}]}`. `first_word_ms` and `events` are set when the reply was streamed (Streaming replies below). A failing bot is `ok: false` with `problem`, still `200`. A `${NAME}` with no bot secret is named in `problem`. Secret values and tokens are `[redacted]` in every step.
+- `POST /v1/projects/{slug}/check` `{message?}` → `200 CheckResult` (writers). `CheckResult`: `{ok, problem?, steps: [{event: "login"|"start"|"say"|"end", status, latency_ms, first_word_ms?, events?, reply, ended?, notes?, error?, raw?}]}`. `first_word_ms` and `events` are set when the reply was streamed (Streaming replies below). `reply_path` is set when the config has no `response.reply` and Humbug found the reply in a JSON answer itself.
+
+With no `response.reply`, a JSON object answer's reply is the first non-empty string at `reply`, `response`, `answer`, `output`, `text`, `message`, `content`, `choices[0].message.content`, `data.reply`, `data.response`, `data.answer`, `data.text` or `data.message`; with none of those, the whole body (hb-127). A plain-text answer is the reply as is. Setting `response.reply` turns the guess off. A failing bot is `ok: false` with `problem`, still `200`. A `${NAME}` with no bot secret is named in `problem`. Secret values and tokens are `[redacted]` in every step.
 
 ### Streaming replies
 

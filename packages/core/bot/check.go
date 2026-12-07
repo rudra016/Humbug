@@ -15,13 +15,15 @@ type CheckStep struct {
 	Status    int    `json:"status"`
 	LatencyMS int64  `json:"latency_ms"`
 	// Streamed replies: when the first word came, and how many events.
-	FirstWordMS *int64   `json:"first_word_ms,omitempty"`
-	Events      int      `json:"events,omitempty"`
-	Reply       string   `json:"reply"`
-	Ended       string   `json:"ended,omitempty"`
-	Notes       []string `json:"notes,omitempty"`
-	Error       string   `json:"error,omitempty"`
-	Raw         string   `json:"raw,omitempty"`
+	FirstWordMS *int64 `json:"first_word_ms,omitempty"`
+	Events      int    `json:"events,omitempty"`
+	// ReplyPath is where Humbug found the reply when the config sets none.
+	ReplyPath string   `json:"reply_path,omitempty"`
+	Reply     string   `json:"reply"`
+	Ended     string   `json:"ended,omitempty"`
+	Notes     []string `json:"notes,omitempty"`
+	Error     string   `json:"error,omitempty"`
+	Raw       string   `json:"raw,omitempty"`
 }
 
 // CheckResult is what the project settings page shows after "Test connection".
@@ -52,6 +54,7 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 			step.LatencyMS = reply.Latency.Milliseconds()
 			step.FirstWordMS = reply.FirstWordMS()
 			step.Events = reply.Events
+			step.ReplyPath = reply.ReplyPath
 			step.Reply = reply.Text
 			step.Ended = reply.Ended
 			step.Notes = reply.Notes

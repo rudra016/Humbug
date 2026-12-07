@@ -326,6 +326,9 @@ type Reply struct {
 	Status  int      // HTTP status, 0 if no response arrived
 	Latency time.Duration
 	Raw     string // response body, cut to 4 KB, for debugging paths
+	// ReplyPath is where the reply was found when the config set no path
+	// and Humbug picked one (e.g. "reply"); "" otherwise.
+	ReplyPath string
 	// Streamed replies only: the events read, and when the first text came.
 	Events       int
 	FirstLatency time.Duration
@@ -515,7 +518,10 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 		reply.Events = len(s.events)
 		reply.FirstLatency = min(reply.FirstLatency, reply.Latency)
 	} else {
-		reply.Lines, session, reply.Ended, reply.Notes = c.bot.read(body)
+		reply.Lines, session, reply.Ended, reply.Notes, reply.ReplyPath = c.bot.read(body)
+		if c.bot.resp.Reply != "" {
+			reply.ReplyPath = ""
+		}
 	}
 	for i, l := range reply.Lines {
 		reply.Lines[i] = c.redact(l)
@@ -632,14 +638,18 @@ func parse(data []byte) any {
 }
 
 // read maps a response to reply lines, a session id, an end label and notes.
-func (b *Bot) read(body any) (lines []string, session, ended string, notes []string) {
+func (b *Bot) read(body any) (lines []string, session, ended string, notes []string, replyPath string) {
 	if s, ok := body.(string); ok {
 		if s = strings.TrimSpace(s); s != "" {
 			lines = []string{s}
 		}
-		return lines, "", "", nil
+		return lines, "", "", nil, ""
 	}
-	for _, v := range getPath(body, b.resp.Reply) {
+	replyPath = b.resp.Reply
+	if replyPath == "" {
+		replyPath = guessReplyPath(body)
+	}
+	for _, v := range getPath(body, replyPath) {
 		if text := toText(v); strings.TrimSpace(text) != "" {
 			lines = append(lines, text)
 		}
@@ -660,7 +670,29 @@ func (b *Bot) read(body any) (lines []string, session, ended string, notes []str
 			notes = append(notes, strings.ReplaceAll(b.resp.Notes[path], "{value}", toText(found[0])))
 		}
 	}
-	return lines, session, ended, notes
+	return lines, session, ended, notes, replyPath
+}
+
+// replyPaths are where JSON bots commonly put their answer, tried in order
+// when the config sets no reply path.
+var replyPaths = []string{
+	"reply", "response", "answer", "output", "text", "message", "content",
+	"choices[0].message.content",
+	"data.reply", "data.response", "data.answer", "data.text", "data.message",
+}
+
+// guessReplyPath is the first of replyPaths holding a non-empty string in a
+// JSON object, or "" (the whole body) when none does.
+func guessReplyPath(body any) string {
+	if _, ok := body.(map[string]any); !ok {
+		return ""
+	}
+	for _, p := range replyPaths {
+		if strings.TrimSpace(stringAt(body, p)) != "" {
+			return p
+		}
+	}
+	return ""
 }
 
 func randomID() string {
