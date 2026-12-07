@@ -10,7 +10,7 @@ export default function SignInPage() {
         <Logo size={44} className="gap-3 text-3xl" />
       </Link>
       <Suspense fallback={<div className="h-80 w-full max-w-sm rounded-card bg-card" aria-hidden />}>
-        <SignIn />
+        <SignIn fallbackRedirectUrl="/dashboard" />
       </Suspense>
     </main>
   );

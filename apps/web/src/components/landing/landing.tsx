@@ -70,7 +70,7 @@ function SiteHeader() {
               href="/dashboard"
               className="rounded-control bg-ink px-3 py-1.5 font-medium text-paper hover:bg-ink/90"
             >
-              Open dashboard
+              Dashboard
             </Link>
           </Show>
         </Suspense>
@@ -105,9 +105,7 @@ function Hero() {
           {SUBLINE}
         </p>
         <div className="rise mt-8 flex flex-wrap items-center gap-x-5 gap-y-3" style={rise(2)}>
-          <Link href="/sign-up" className={buttonPrimary}>
-            Test a bot
-          </Link>
+          <TestABot className={buttonPrimary} />
           <span className="text-sm text-ink-3">Free while in early access</span>
         </div>
       </div>
@@ -365,9 +363,7 @@ function Pricing() {
                 </li>
               ))}
             </ul>
-            <Link href="/sign-up" className={`mt-8 ${buttonPrimary}`}>
-              Test a bot
-            </Link>
+            <TestABot className={`mt-8 ${buttonPrimary}`} />
           </div>
           <div id="keys" className="min-w-0 rounded-control bg-paper p-5 sm:p-6">
             <p className="font-medium text-ink">Your keys, or ours</p>
@@ -458,10 +454,32 @@ function Closing() {
         Let them talk to your bot first.
       </h2>
       <p className="mt-3 text-lg text-ink-2">Your first round takes a few minutes to set up.</p>
-      <Link href="/sign-up" className={`mt-8 ${buttonPrimary}`}>
-        Test a bot
-      </Link>
+      <TestABot className={`mt-8 ${buttonPrimary}`} />
     </section>
+  );
+}
+
+/** Signed-out: /sign-up. Signed-in: /dashboard (same label). */
+function TestABot({ className }: { className: string }) {
+  return (
+    <Suspense
+      fallback={
+        <Link href="/sign-up" className={className}>
+          Test a bot
+        </Link>
+      }
+    >
+      <Show when="signed-out">
+        <Link href="/sign-up" className={className}>
+          Test a bot
+        </Link>
+      </Show>
+      <Show when="signed-in">
+        <Link href="/dashboard" className={className}>
+          Test a bot
+        </Link>
+      </Show>
+    </Suspense>
   );
 }
 
