@@ -113,7 +113,8 @@ func (a *Authenticator) requireSession(next http.Handler) http.Handler {
 		}
 		if err := a.sync(r.Context(), p); err != nil {
 			slog.ErrorContext(r.Context(), "identity sync failed", "user", p.UserID, "err", err)
-			writeErr(w, http.StatusBadGateway, "could not load your account from the auth provider")
+			status, msg := syncFailure(err)
+			writeErr(w, status, msg)
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(WithPrincipal(r.Context(), p)))
@@ -139,7 +140,7 @@ func (a *Authenticator) sync(ctx context.Context, p Principal) error {
 	if !st.UserOk {
 		u, err := user.Get(ctx, p.UserID)
 		if err != nil {
-			return err
+			return providerError{err}
 		}
 		if err := a.q.UpsertUser(ctx, UserParams(u)); err != nil {
 			return err
@@ -148,7 +149,7 @@ func (a *Authenticator) sync(ctx context.Context, p Principal) error {
 	if p.WorkspaceID != "" && (st.MemberOk == nil || !*st.MemberOk) {
 		org, err := organization.Get(ctx, p.WorkspaceID)
 		if err != nil {
-			return err
+			return providerError{err}
 		}
 		if err := a.q.UpsertWorkspace(ctx, WorkspaceParams(org)); err != nil {
 			return err
@@ -160,6 +161,23 @@ func (a *Authenticator) sync(ctx context.Context, p Principal) error {
 		}
 	}
 	return nil
+}
+
+// providerError is a failed call to Clerk during sync; any other sync error
+// comes from our database.
+type providerError struct{ err error }
+
+func (e providerError) Error() string { return "clerk: " + e.err.Error() }
+func (e providerError) Unwrap() error { return e.err }
+
+// syncFailure is the answer for a failed identity sync: Clerk being
+// unreachable is a 502 about the auth provider; anything else is our
+// database (down, or migrations not run), a 503 that says so.
+func syncFailure(err error) (int, string) {
+	if errors.As(err, new(providerError)) {
+		return http.StatusBadGateway, "could not load your account from the auth provider"
+	}
+	return http.StatusServiceUnavailable, "the database isn't ready: check that it's reachable and migrations have run"
 }
 
 // MapRole turns a Clerk organization role key into our role. Clerk ships

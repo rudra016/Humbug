@@ -8,6 +8,7 @@ The contract between the Go API (`apps/api`) and the web app (`apps/web`). The A
 - Everything is scoped to the caller's **active workspace** (Clerk organization). No active workspace → `409 {"error": "no active workspace: ..."}`.
 - Roles: `owner`, `admin`, `member` can write; `viewer` gets `403` on writes. Provider keys need `owner` or `admin`.
 - Errors: `{"error": "sentence"}`, and for validation `400 {"error": "...", "fields": {"field": "problem"}}`.
+- On the first request of a session the API copies the user and workspace from Clerk. If Clerk can't be reached that is `502` "could not load your account from the auth provider"; if our database fails (down, or migrations not run) it is `503` "the database isn't ready: check that it's reachable and migrations have run" (hb-124).
 - Times are RFC 3339 UTC strings. Ids are UUIDs except users and workspaces (Clerk ids).
 
 ## Me
