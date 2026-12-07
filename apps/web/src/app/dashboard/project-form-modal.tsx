@@ -8,6 +8,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
+import { ChevronDown } from "lucide-react";
 import { createProject, updateProject, type ProjectFormState } from "./actions";
 import {
   authDraftFromConfig,
@@ -15,6 +16,12 @@ import {
   type AuthDraft,
   type AuthMode,
 } from "@/lib/bot-auth";
+import {
+  defaultResponseDraft,
+  responseDraftFromConfig,
+  type PathLabelRow,
+  type ResponseDraft,
+} from "@/lib/bot-response";
 import { Select } from "@/components/select";
 
 const initial: ProjectFormState = {};
@@ -55,6 +62,11 @@ export function ProjectFormModal({
   const [auth, setAuth] = useState<AuthDraft>(() =>
     mode.kind === "edit" ? authDraftFromConfig(mode.botConfig) : defaultAuthDraft(),
   );
+  const [response, setResponse] = useState<ResponseDraft>(() =>
+    mode.kind === "edit"
+      ? responseDraftFromConfig(mode.botConfig)
+      : defaultResponseDraft(),
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -76,8 +88,10 @@ export function ProjectFormModal({
   function openModal() {
     if (mode.kind === "edit") {
       setAuth(authDraftFromConfig(mode.botConfig));
+      setResponse(responseDraftFromConfig(mode.botConfig));
     } else {
       setAuth(defaultAuthDraft());
+      setResponse(defaultResponseDraft());
     }
     setOpen(true);
   }
@@ -160,6 +174,11 @@ export function ProjectFormModal({
                   setSecrets={setSecrets}
                   canManageSecrets={canManageSecrets}
                   error={state.fields?.auth}
+                />
+                <ResponseFields
+                  idPrefix={idPrefix}
+                  response={response}
+                  setResponse={setResponse}
                 />
               </>
             ) : null}
@@ -495,6 +514,206 @@ function AuthFields({
           {error}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function ResponseFields({
+  idPrefix,
+  response,
+  setResponse,
+}: {
+  idPrefix: string;
+  response: ResponseDraft;
+  setResponse: (next: ResponseDraft) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  function patch(partial: Partial<ResponseDraft>) {
+    setResponse({ ...response, ...partial });
+  }
+
+  function updateRow(
+    key: "ends" | "notes",
+    index: number,
+    partial: Partial<PathLabelRow>,
+  ) {
+    patch({
+      [key]: response[key].map((row, i) =>
+        i === index ? { ...row, ...partial } : row,
+      ),
+    });
+  }
+
+  function addRow(key: "ends" | "notes") {
+    patch({ [key]: [...response[key], { path: "", label: "" }] });
+  }
+
+  function removeRow(key: "ends" | "notes", index: number) {
+    patch({ [key]: response[key].filter((_, i) => i !== index) });
+  }
+
+  return (
+    <div id="edit-bot-response" className="space-y-3 scroll-mt-4">
+      <input type="hidden" name="response_section" value="1" />
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 text-left"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-ink">Response</p>
+          <p className="mt-1 text-[13px] text-ink-2">
+            Optional. Where the reply, session and end signals live in the bot&apos;s
+            JSON. Leave blank to let Humbug guess.
+          </p>
+        </div>
+        <ChevronDown
+          aria-hidden
+          className={`size-4 shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.75}
+        />
+      </button>
+
+      {open ? (
+        <div className="space-y-3 rounded-control border border-line bg-paper px-3 py-3">
+          <Field
+            idPrefix={idPrefix}
+            label="Reply path"
+            name="response_reply"
+            value={response.reply}
+            onChange={(e) => patch({ reply: e.target.value })}
+            placeholder="reply"
+            className="font-mono text-[13px]"
+          />
+          <Field
+            idPrefix={idPrefix}
+            label="Session path"
+            name="response_session"
+            value={response.session}
+            onChange={(e) => patch({ session: e.target.value })}
+            placeholder="session"
+            className="font-mono text-[13px]"
+          />
+
+          <PathLabelList
+            title="End signals"
+            hint="When a path is true, the conversation ends with that label."
+            pathName="response_end_path"
+            labelName="response_end_label"
+            pathPlaceholder="handoff"
+            labelPlaceholder="handed off"
+            rows={response.ends}
+            onChange={(i, partial) => updateRow("ends", i, partial)}
+            onAdd={() => addRow("ends")}
+            onRemove={(i) => removeRow("ends", i)}
+          />
+
+          <PathLabelList
+            title="Notes"
+            hint="Reported without ending. Use {value} in the label to include the field."
+            pathName="response_note_path"
+            labelName="response_note_label"
+            pathPlaceholder="status"
+            labelPlaceholder="status {value}"
+            rows={response.notes}
+            onChange={(i, partial) => updateRow("notes", i, partial)}
+            onAdd={() => addRow("notes")}
+            onRemove={(i) => removeRow("notes", i)}
+          />
+        </div>
+      ) : (
+        <>
+          {/* Keep values in the form while the section is collapsed. */}
+          <input type="hidden" name="response_reply" value={response.reply} />
+          <input type="hidden" name="response_session" value={response.session} />
+          {response.ends.map((row, i) => (
+            <span key={`end-h-${i}`}>
+              <input type="hidden" name="response_end_path" value={row.path} />
+              <input type="hidden" name="response_end_label" value={row.label} />
+            </span>
+          ))}
+          {response.notes.map((row, i) => (
+            <span key={`note-h-${i}`}>
+              <input type="hidden" name="response_note_path" value={row.path} />
+              <input type="hidden" name="response_note_label" value={row.label} />
+            </span>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+function PathLabelList({
+  title,
+  hint,
+  pathName,
+  labelName,
+  pathPlaceholder,
+  labelPlaceholder,
+  rows,
+  onChange,
+  onAdd,
+  onRemove,
+}: {
+  title: string;
+  hint: string;
+  pathName: string;
+  labelName: string;
+  pathPlaceholder: string;
+  labelPlaceholder: string;
+  rows: PathLabelRow[];
+  onChange: (index: number, partial: Partial<PathLabelRow>) => void;
+  onAdd: () => void;
+  onRemove: (index: number) => void;
+}) {
+  return (
+    <div>
+      <p className="text-sm font-medium text-ink">{title}</p>
+      <p className="mt-1 text-[13px] text-ink-2">{hint}</p>
+      {rows.length > 0 ? (
+        <ul className="mt-2 space-y-2">
+          {rows.map((row, i) => (
+            <li
+              key={`${pathName}-${i}`}
+              className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-card px-2.5 py-2"
+            >
+              <input
+                name={pathName}
+                value={row.path}
+                onChange={(e) => onChange(i, { path: e.target.value })}
+                placeholder={pathPlaceholder}
+                aria-label={`${title} path`}
+                className="min-w-0 flex-1 rounded-control border border-line bg-paper px-2.5 py-1.5 font-mono text-[13px] text-ink outline-none focus:border-line-strong"
+              />
+              <input
+                name={labelName}
+                value={row.label}
+                onChange={(e) => onChange(i, { label: e.target.value })}
+                placeholder={labelPlaceholder}
+                aria-label={`${title} label`}
+                className="min-w-0 flex-1 rounded-control border border-line bg-paper px-2.5 py-1.5 text-sm text-ink outline-none focus:border-line-strong"
+              />
+              <button
+                type="button"
+                onClick={() => onRemove(i)}
+                className="rounded-control px-2 py-1.5 text-[13px] text-ink-2 hover:bg-paper-sunk hover:text-ink"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <button
+        type="button"
+        onClick={onAdd}
+        className="mt-2 text-[13px] text-ink-2 underline-offset-2 hover:text-ink hover:underline"
+      >
+        Add {title.toLowerCase().replace(/s$/, "")}
+      </button>
     </div>
   );
 }

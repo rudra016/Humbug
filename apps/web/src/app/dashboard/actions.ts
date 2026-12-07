@@ -18,6 +18,11 @@ import {
   type AuthMode,
   type LoginFieldDraft,
 } from "@/lib/bot-auth";
+import {
+  applyResponseDraft,
+  type PathLabelRow,
+  type ResponseDraft,
+} from "@/lib/bot-response";
 
 export type ProjectFormState = {
   error?: string;
@@ -74,7 +79,7 @@ export async function createProject(
     };
   }
 
-  const bot_config = mergeBotConfig(
+  let bot_config = mergeBotConfig(
     {},
     {
       type: "http",
@@ -84,6 +89,9 @@ export async function createProject(
       clearAuth: authPatch.clearAuth,
     },
   );
+  if (formData.get("response_section") === "1") {
+    bot_config = applyResponseDraft(bot_config, readResponseDraft(formData));
+  }
 
   const res = await apiPost<Project>("/v1/projects", {
     name,
@@ -186,7 +194,7 @@ export async function updateProject(
     }
   }
 
-  const bot_config = mergeBotConfig(existing, {
+  let bot_config = mergeBotConfig(existing, {
     type: adapter,
     url: adapter === "command" ? undefined : url,
     command: adapter === "command" ? url : undefined,
@@ -194,6 +202,9 @@ export async function updateProject(
     auth: authPatch.auth,
     clearAuth: authPatch.clearAuth,
   });
+  if (formData.get("response_section") === "1") {
+    bot_config = applyResponseDraft(bot_config, readResponseDraft(formData));
+  }
 
   const res = await apiPatch<Project>(`/v1/projects/${encodeURIComponent(slug)}`, {
     name,
@@ -245,6 +256,25 @@ function readAuthDraft(formData: FormData): AuthDraft {
     tokenHeaderName: String(formData.get("login_token_header") ?? ""),
     tokenHeaderTemplate: String(formData.get("login_token_template") ?? ""),
     loginFields,
+  };
+}
+
+function readPathLabelRows(
+  formData: FormData,
+  pathName: string,
+  labelName: string,
+): PathLabelRow[] {
+  const paths = formData.getAll(pathName).map(String);
+  const labels = formData.getAll(labelName).map(String);
+  return paths.map((path, i) => ({ path, label: labels[i] ?? "" }));
+}
+
+function readResponseDraft(formData: FormData): ResponseDraft {
+  return {
+    reply: String(formData.get("response_reply") ?? ""),
+    session: String(formData.get("response_session") ?? ""),
+    ends: readPathLabelRows(formData, "response_end_path", "response_end_label"),
+    notes: readPathLabelRows(formData, "response_note_path", "response_note_label"),
   };
 }
 

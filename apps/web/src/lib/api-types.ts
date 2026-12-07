@@ -28,9 +28,15 @@ export type ProjectList = { projects: Project[] };
 
 /** POST /v1/projects/{slug}/check — from packages/core/bot.CheckResult. */
 export type CheckStep = {
-  event: "start" | "say" | "end" | string;
+  event: "login" | "start" | "say" | "end" | string;
   status: number;
   latency_ms: number;
+  /** When the first word arrived (streamed replies). */
+  first_word_ms?: number;
+  /** Stream event count when the reply was streamed. */
+  events?: number;
+  /** Where Humbug found the reply when response.reply is unset. */
+  reply_path?: string;
   reply: string;
   ended?: string;
   notes?: string[];

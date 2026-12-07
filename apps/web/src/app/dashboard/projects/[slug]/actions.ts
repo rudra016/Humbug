@@ -1,7 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { apiDelete, apiGet, apiGetText, apiPatch, apiPost, apiPut } from "@/lib/api";
+import { revalidatePath } from "next/cache";
+import { apiDelete, apiGet, apiGetText, apiPatch, apiPost, apiPut, type Project } from "@/lib/api";
 import type { Analysis } from "@/lib/analysis-types";
 import { parseModelChoice, type CheckResult } from "@/lib/api-types";
 import {
@@ -76,6 +77,48 @@ export async function checkConnection(
   }
 
   return { result: res.data, message };
+}
+
+/** Save a reply path found by Test connection as response.reply. */
+export async function setReplyPath(
+  slug: string,
+  replyPath: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const path = replyPath.trim();
+  if (!slug || !path) {
+    return { ok: false, error: "Missing project or reply path." };
+  }
+
+  const current = await apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`);
+  if (!current.ok) {
+    return { ok: false, error: current.error || "Could not load the project." };
+  }
+
+  const existing =
+    current.data.bot_config && typeof current.data.bot_config === "object"
+      ? ({ ...current.data.bot_config } as Record<string, unknown>)
+      : {};
+  const prev =
+    existing.response &&
+    typeof existing.response === "object" &&
+    !Array.isArray(existing.response)
+      ? { ...(existing.response as Record<string, unknown>) }
+      : {};
+  prev.reply = path;
+  existing.response = prev;
+
+  const res = await apiPatch<Project>(`/v1/projects/${encodeURIComponent(slug)}`, {
+    bot_config: existing,
+  });
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: res.fields?.bot_config || res.error || "Could not save the reply path.",
+    };
+  }
+
+  revalidatePath(`/dashboard/projects/${slug}`);
+  return { ok: true };
 }
 
 export type PersonaActionResult =

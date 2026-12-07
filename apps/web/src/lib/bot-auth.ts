@@ -307,11 +307,6 @@ export function mergeBotConfig(
     next.auth = patch.auth;
   }
 
-  // Login bots usually return JSON with a reply field; keep an existing response,
-  // otherwise set a sensible default so Test connection can find the text.
-  if (patch.auth && !next.response) {
-    next.response = { reply: "reply" };
-  }
-
+  // Reply path lives in the Response section (and Humbug can guess without one).
   return next;
 }

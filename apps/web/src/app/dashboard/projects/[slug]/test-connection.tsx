@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { PlugZap } from "lucide-react";
 import { AuthProblemHint } from "@/components/auth-problem-hint";
-import { checkConnection, type CheckConnectionState } from "./actions";
+import { checkConnection, setReplyPath, type CheckConnectionState } from "./actions";
 import type { CheckStep } from "@/lib/api-types";
 
 const initial: CheckConnectionState = {};
@@ -85,7 +85,9 @@ export function TestConnection({
         </p>
       ) : null}
 
-      {!pending && state.result ? <CheckResultView result={state.result} /> : null}
+      {!pending && state.result ? (
+        <CheckResultView slug={slug} result={state.result} />
+      ) : null}
     </>
   );
 
@@ -98,7 +100,13 @@ export function TestConnection({
   );
 }
 
-function CheckResultView({ result }: { result: NonNullable<CheckConnectionState["result"]> }) {
+function CheckResultView({
+  slug,
+  result,
+}: {
+  slug: string;
+  result: NonNullable<CheckConnectionState["result"]>;
+}) {
   return (
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -123,7 +131,7 @@ function CheckResultView({ result }: { result: NonNullable<CheckConnectionState[
       {result.steps.length > 0 ? (
         <ul className="space-y-2" aria-label="Check steps">
           {result.steps.map((step, i) => (
-            <StepRow key={`${step.event}-${i}`} step={step} />
+            <StepRow key={`${step.event}-${i}`} slug={slug} step={step} />
           ))}
         </ul>
       ) : null}
@@ -131,12 +139,30 @@ function CheckResultView({ result }: { result: NonNullable<CheckConnectionState[
   );
 }
 
-function StepRow({ step }: { step: CheckStep }) {
+function StepRow({ slug, step }: { slug: string; step: CheckStep }) {
   const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   const label =
     step.event === "login"
       ? "Login"
       : step.event.charAt(0).toUpperCase() + step.event.slice(1);
+
+  const replyPath = step.reply_path?.trim() || "";
+
+  function useReplyPath() {
+    if (!replyPath || pending) return;
+    setSaveError(null);
+    startTransition(async () => {
+      const res = await setReplyPath(slug, replyPath);
+      if (!res.ok) {
+        setSaveError(res.error);
+        return;
+      }
+      setSaved(true);
+    });
+  }
 
   return (
     <li className="rounded-control bg-paper px-3 py-2.5">
@@ -154,6 +180,32 @@ function StepRow({ step }: { step: CheckStep }) {
       ) : (
         <p className="mt-1.5 text-sm text-ink-3">No reply text.</p>
       )}
+
+      {replyPath ? (
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="text-[13px] text-ink-2">
+            Found the reply at{" "}
+            <span className="font-mono text-[12px] text-ink">{replyPath}</span>
+          </p>
+          {saved ? (
+            <span className="text-[12px] font-medium text-pass">Saved as reply path</span>
+          ) : (
+            <button
+              type="button"
+              onClick={useReplyPath}
+              disabled={pending}
+              className="text-[12px] font-medium text-ink underline-offset-2 hover:underline disabled:opacity-60"
+            >
+              {pending ? "Saving…" : "Use this"}
+            </button>
+          )}
+          {saveError ? (
+            <p className="w-full text-[12px] text-fail" role="alert">
+              {saveError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {step.raw ? (
         <div className="mt-2">
