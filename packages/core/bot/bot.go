@@ -658,12 +658,17 @@ func (b *Bot) read(body any) (lines []string, session, ended string, notes []str
 		if found := getPath(body, b.resp.Session); len(found) > 0 {
 			session = toText(found[0])
 		}
+	} else {
+		session = guessSession(body)
 	}
 	for _, path := range slices.Sorted(maps.Keys(b.resp.Ends)) {
 		if anyTruthy(getPath(body, path)) {
 			ended = b.resp.Ends[path]
 			break
 		}
+	}
+	if len(b.resp.Ends) == 0 {
+		ended = guessEnded(body)
 	}
 	for _, path := range slices.Sorted(maps.Keys(b.resp.Notes)) {
 		if found := getPath(body, path); anyTruthy(found) {

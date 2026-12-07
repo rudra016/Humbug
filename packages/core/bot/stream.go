@@ -164,10 +164,15 @@ func (b *Bot) readStream(s *stream) (lines []string, session, ended string, note
 			}
 			text.WriteString(t)
 		}
-		if b.resp.Session != "" && session == "" {
-			if found := getPath(ev.data, b.resp.Session); len(found) > 0 {
+		if session == "" {
+			if b.resp.Session == "" {
+				session = guessSession(ev.data)
+			} else if found := getPath(ev.data, b.resp.Session); len(found) > 0 {
 				session = toText(found[0])
 			}
+		}
+		if ended == "" && len(b.resp.Ends) == 0 {
+			ended = guessEnded(ev.data)
 		}
 		for _, path := range slices.Sorted(maps.Keys(b.resp.Ends)) {
 			if ended == "" && anyTruthy(getPath(ev.data, path)) {
