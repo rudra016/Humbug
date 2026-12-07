@@ -146,7 +146,12 @@ var (
 
 // StatusError is a non-2xx response. The Reply returned with it still holds
 // whatever the body said.
-type StatusError struct{ Status int }
+type StatusError struct {
+	Status int
+	// Method and Path of the request that failed (no host or query), for
+	// explaining a 404 or 405.
+	Method, Path string
+}
 
 func (e *StatusError) Error() string { return fmt.Sprintf("bot: HTTP %d", e.Status) }
 
@@ -605,7 +610,7 @@ func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[
 			return s, raw, resp.StatusCode, err
 		}
 		if resp.StatusCode/100 != 2 {
-			return s, raw, resp.StatusCode, &StatusError{Status: resp.StatusCode}
+			return s, raw, resp.StatusCode, &StatusError{Status: resp.StatusCode, Method: req.Method, Path: req.URL.Path}
 		}
 		return s, raw, resp.StatusCode, nil
 	}
@@ -619,7 +624,7 @@ func (b *Bot) do(ctx context.Context, client *http.Client, step *Step, vars map[
 	}
 	body = parse(data)
 	if resp.StatusCode/100 != 2 {
-		return body, raw, resp.StatusCode, &StatusError{Status: resp.StatusCode}
+		return body, raw, resp.StatusCode, &StatusError{Status: resp.StatusCode, Method: req.Method, Path: req.URL.Path}
 	}
 	return body, raw, resp.StatusCode, nil
 }

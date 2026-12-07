@@ -62,7 +62,7 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 		}
 		if err != nil {
 			step.Error = err.Error()
-			if p := b.SignInProblem(err); p != "" {
+			if p := b.Problem(err); p != "" {
 				fail(p)
 			} else {
 				fail(fmt.Sprintf("The %s request failed: %s.", event, err))

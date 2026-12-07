@@ -113,7 +113,7 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		res.FinishedAt = time.Now().UTC()
 	}()
 	if err != nil {
-		if p := b.SignInProblem(err); p != "" {
+		if p := b.Problem(err); p != "" {
 			return res, res.fail("%w", signInError{p, err})
 		}
 		return res, res.fail("the bot's start request failed: %w", withBody(err, greeting))
@@ -165,7 +165,7 @@ func Run(ctx context.Context, caller llm.Model, b *bot.Bot, p Persona, s Setup, 
 		reply, err := conv.Say(ctx, msg)
 		addBot(reply)
 		if err != nil {
-			if p := b.SignInProblem(err); p != "" {
+			if p := b.Problem(err); p != "" {
 				return res, res.fail("%w", signInError{p, err})
 			}
 			return res, res.fail("the bot's reply failed: %w", withBody(err, reply))
@@ -197,7 +197,8 @@ func (r *Result) fail(format string, err error) error {
 	return err
 }
 
-// signInError is a sign-in failure told as the connection check tells it,
+// signInError is a sign-in or URL path failure told as the connection check
+// tells it,
 // keeping the cause for errors.Is.
 type signInError struct {
 	msg string
