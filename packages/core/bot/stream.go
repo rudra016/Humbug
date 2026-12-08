@@ -35,6 +35,9 @@ type StreamSpec struct {
 	// IdleMS is how long the stream may go without a line before it counts
 	// as stalled (default 30000), within the bot's overall timeout.
 	IdleMS int `json:"idle_ms,omitempty"`
+	// QuietMS (WebSocket bots) is how long the bot may pause, once it has
+	// said something, before its turn counts as over (default 2000).
+	QuietMS int `json:"quiet_ms,omitempty"`
 }
 
 // streamTextPaths are tried in order when no path is set. The first that
@@ -99,8 +102,7 @@ func readSSE(r io.Reader, spec *StreamSpec, sent time.Time, touch func(), raw *b
 			ev.data = v
 		}
 		s.events = append(s.events, ev)
-		return spec != nil && spec.Done != "" &&
-			(text == spec.Done || name == spec.Done || anyTruthy(getPath(ev.data, spec.Done)))
+		return spec != nil && spec.Done != "" && matchDone(spec.Done, text, name, ev.data)
 	}
 	for sc.Scan() {
 		touch()
@@ -131,19 +133,38 @@ func readSSE(r io.Reader, spec *StreamSpec, sent time.Time, touch func(), raw *b
 // readStream turns a stream into a reply: the joined text, and session, ends
 // and notes from any event. first is when the first text arrived.
 func (b *Bot) readStream(s *stream) (lines []string, session, ended string, notes []string, first time.Duration) {
+	return b.readEvents(s, false)
+}
+
+// readFrames is readStream for WebSocket frames: each frame's text is a line
+// of its own, unless the frames carry deltas (a token at a time), which are
+// joined as a stream's are.
+func (b *Bot) readFrames(s *stream) (lines []string, session, ended string, notes []string, first time.Duration) {
+	return b.readEvents(s, true)
+}
+
+// deltaPaths hold a piece of a reply rather than a whole line.
+var deltaPaths = []string{"choices[0].delta.content", "delta.text", "delta", "token"}
+
+// textPaths are where an event's text is looked for, in order.
+func (b *Bot) textPaths() []string {
+	switch {
+	case b.resp.Stream != nil && b.resp.Stream.Text != "":
+		return []string{b.resp.Stream.Text}
+	case b.resp.Reply != "":
+		return append([]string{b.resp.Reply}, streamTextPaths...)
+	}
+	return streamTextPaths
+}
+
+func (b *Bot) readEvents(s *stream, frames bool) (lines []string, session, ended string, notes []string, first time.Duration) {
 	var spec StreamSpec
 	if b.resp.Stream != nil {
 		spec = *b.resp.Stream
 	}
-	paths := streamTextPaths
-	switch {
-	case spec.Text != "":
-		paths = []string{spec.Text}
-	case b.resp.Reply != "":
-		paths = append([]string{b.resp.Reply}, streamTextPaths...)
-	}
+	paths := b.textPaths()
 	locked := ""
-	var text strings.Builder
+	var parts []string
 	for _, ev := range s.events {
 		if spec.Event == "" || ev.name == spec.Event || (ev.name == "" && spec.Event == "message") {
 			t := ""
@@ -162,7 +183,9 @@ func (b *Bot) readStream(s *stream) (lines []string, session, ended string, note
 			if first == 0 && strings.TrimSpace(t) != "" {
 				first = max(ev.at, 1) // nonzero: zero means no text came
 			}
-			text.WriteString(t)
+			if t != "" {
+				parts = append(parts, t)
+			}
 		}
 		if session == "" {
 			if b.resp.Session == "" {
@@ -188,7 +211,15 @@ func (b *Bot) readStream(s *stream) (lines []string, session, ended string, note
 			}
 		}
 	}
-	if t := strings.TrimSpace(text.String()); t != "" {
+	if frames && !slices.Contains(deltaPaths, locked) {
+		for _, p := range parts {
+			if p = strings.TrimSpace(p); p != "" {
+				lines = append(lines, p)
+			}
+		}
+		return lines, session, ended, notes, first
+	}
+	if t := strings.TrimSpace(strings.Join(parts, "")); t != "" {
 		lines = []string{t}
 	}
 	return lines, session, ended, notes, first

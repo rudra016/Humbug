@@ -37,11 +37,32 @@ A bot that answers as server-sent events is read as a stream with no extra confi
 - Each `data:` line is one event, JSON when it parses. `[DONE]` or the end of the body ends the reply.
 - An event's text is found at `response.stream.text` if set, else `response.reply`, else the first of `choices[0].delta.content` (OpenAI), `delta.text` (Anthropic), `delta` (OpenAI Responses, Vercel AI SDK, custom), `text`, `content`, `token`, `message`. The first path that yields text is kept for the rest of the stream, so a closing event that repeats the answer isn't added twice. The texts are joined into one reply.
 - `session`, `ends` and `notes` are read from every event, so a closing `{"handoff": true}` still ends the conversation.
-- Overrides in `response.stream`: `text` (path per event), `event` (only events with this `event:` name give text), `done` (a `data:` value, an event name or a path that ends the reply early), `idle_ms` (default 30000: a stream with no line for that long fails with "the bot's stream went quiet for 30s").
+- Overrides in `response.stream`: `text` (path per event), `event` (only events with this `event:` name give text), `done` (a `data:` value, an event name, `path=value` or a path that ends the reply early), `idle_ms` (default 30000: a stream with no line for that long fails with "the bot's stream went quiet for 30s").
 - `chat_completions` bots are sent `"stream": true`; `params: {"stream": false}` turns it off, and a server that answers in one piece is read as before.
 - Run transcripts' bot turns, analysis probes and check steps carry `first_word_ms` (when the first text arrived) beside `latency_ms` (the whole reply) for streamed replies.
 
 The demo bot's `http://127.0.0.1:9999/chat/stream` is Kettle Co streamed: `{"type": "http", "url": "http://127.0.0.1:9999/chat/stream"}` is the whole config.
+
+### WebSocket bots
+
+`"type": "websocket"` with a `ws://` or `wss://` `url` (hb-119). Library: `github.com/coder/websocket`.
+
+```json
+{"type": "websocket", "url": "wss://bot.example.com/chat/ws",
+ "headers": {"Authorization": "Bearer ${BOT_KEY}"},
+ "say": {"body": {"type": "user_message", "text": "{{message}}"}},
+ "response": {"stream": {"done": "type=turn_end", "quiet_ms": 2000}}}
+```
+
+- One connection per conversation, opened when it starts and closed when it ends. `headers` (with `${NAME}` and `{{token}}`) go on the handshake, which passes the private-network guard. `auth.login` runs first and needs its own `http(s)` `url`; a `401` handshake means one new login and one more try. Without `auth`, a `401` is the usual sign-in problem; a `404` is the wrong-path problem; a plain HTTP answer says the URL isn't a WebSocket.
+- `start.body` (optional) is sent right after connecting; `say.body` is the frame sent each persona turn (default `{"message": "{{message}}", "session": "{{session}}"}`); `end.body` (optional) is sent before closing. A body that fills to a string is sent as a text frame, anything else as JSON.
+- Frames that come back are read like streamed events: the same text paths, and `session`, `ends` and `notes` from every frame. A frame with no text (a typing indicator) adds nothing. Each frame's text is a line of its own (lines are joined with spaces), except delta frames (`delta`, `delta.text`, `token`, `choices[0].delta.content`), which are joined like a stream.
+- A turn ends on a done frame: `response.stream.done` (the frame's text, `path=value` such as `type=done`, or a path to a truthy value), else, with none set, `[DONE]`, a `type` or `event` of `done`, `end`, `complete`, `completed`, `message_end`, `turn_end`, `response.completed` or `response.done`, or `done`/`final`/`is_final: true`. Without a done frame, the turn ends once the bot has said something and then sent nothing for `response.stream.quiet_ms` (default 2000); a typing frame alone doesn't start that clock. The bot's `timeout_s` still caps the turn.
+- Frames before the first persona message are the greeting (timed from opening the connection); with no frame for `quiet_ms` there is none. Frames that come after a turn has ended are read only for `session` and `ends`.
+- A connection that is closed, or drops before the bot answers, is re-dialled once and the frame sent again; if it drops again the run fails with "the bot's WebSocket closed (code N)".
+- `latency_ms` runs to the turn's last frame (not the quiet gap after it); `first_word_ms` to the first frame with text. Check steps show the greeting as `start`.
+
+The demo bot's `ws://127.0.0.1:9999/chat/ws` is Kettle Co over a WebSocket: it greets, then answers each frame with `{"type":"typing"}`, the answer in one or two `{"type":"message","text":...}` frames and `{"type":"done","handoff":false}`. `{"type": "websocket", "url": "ws://127.0.0.1:9999/chat/ws"}` is the whole config.
 
 ### Bot auth and secrets
 

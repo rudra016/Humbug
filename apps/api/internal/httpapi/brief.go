@@ -128,11 +128,8 @@ func botLine(config []byte) string {
 	switch cfg.Type {
 	case "command":
 		return "a local command"
-	case "http", "chat_completions":
-		label := "HTTP"
-		if cfg.Type == "chat_completions" {
-			label = "Chat completions"
-		}
+	case "http", "chat_completions", "websocket":
+		label := map[string]string{"http": "HTTP", "chat_completions": "Chat completions", "websocket": "WebSocket"}[cfg.Type]
 		u, err := url.Parse(cfg.URL)
 		if err != nil || u.Host == "" {
 			return label + " endpoint"

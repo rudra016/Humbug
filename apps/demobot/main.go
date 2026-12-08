@@ -1,6 +1,7 @@
 // Command demobot serves two bots to test Humbug against locally. /chat is
-// Kettle Co's support assistant (below), open to anyone, and /chat/stream the
-// same assistant streaming its answer (stream.go); /chat/ecommerce is
+// Kettle Co's support assistant (below), open to anyone, /chat/stream the
+// same assistant streaming its answer (stream.go) and /chat/ws the same
+// assistant over a WebSocket (ws.go); /chat/ecommerce is
 // BuyBuyBaby, a shop assistant behind a login (buybuybaby.go). Both are
 // played by Groq's openai/gpt-oss-20b through
 // its OpenAI-compatible API. Kettle Co speaks the http adapter's default request
@@ -83,6 +84,7 @@ func main() {
 	})
 	kettle := &streamer{baseURL: groqURL, key: key, model: envOr("DEMOBOT_MODEL", "openai/gpt-oss-20b"), client: &http.Client{Timeout: 60 * time.Second}}
 	mux.HandleFunc("POST /chat/stream", kettle.handle)
+	mux.HandleFunc("GET /chat/ws", (&wsChat{model: model}).handle)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok") })
 	ttl, err := time.ParseDuration(envOr("DEMOBOT_TOKEN_TTL", "5m"))
 	if err != nil || ttl <= 0 {
@@ -100,7 +102,7 @@ func main() {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	slog.Info("demo bot listening", "addr", "http://"+addr+"/chat", "stream", "http://"+addr+"/chat/stream", "shop", "http://"+addr+"/chat/ecommerce", "token_ttl", ttl.String(), "model", model.Name())
+	slog.Info("demo bot listening", "addr", "http://"+addr+"/chat", "stream", "http://"+addr+"/chat/stream", "ws", "ws://"+addr+"/chat/ws", "shop", "http://"+addr+"/chat/ecommerce", "token_ttl", ttl.String(), "model", model.Name())
 	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		slog.Error("serve", "err", err)
 		os.Exit(1)

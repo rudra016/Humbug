@@ -9,6 +9,8 @@
 //     response paths that pull out the reply, a session id and end signals.
 //   - "chat_completions": an OpenAI-compatible chat endpoint; a preset of
 //     the http adapter that sends the whole conversation each turn.
+//   - "websocket": one connection per conversation; each turn is a frame
+//     sent and the frames that come back (websocket.go).
 //
 // Either type can sit behind a login (auth.login, hb-107): each conversation
 // logs in first, keeps its own cookies like a browser, sends the token it got
@@ -170,6 +172,8 @@ type Bot struct {
 	auth     *Auth
 	// secrets are the ${NAME} values the config used, redacted from replies.
 	secrets []string
+	// websocket only: the URL to dial.
+	wsURL string
 }
 
 // New parses a bot_config. Secrets are resolved here, once.
@@ -225,17 +229,23 @@ func New(raw json.RawMessage, opts Options) (*Bot, error) {
 		if err := b.setupChat(cfg); err != nil {
 			return nil, err
 		}
+	case "websocket":
+		if err := b.setupWS(cfg); err != nil {
+			return nil, err
+		}
 	case "command":
 		return nil, ErrCommandAdapter
 	default:
-		return nil, fmt.Errorf(`bot: unknown type %q (http, chat_completions, command)`, b.typ)
+		return nil, fmt.Errorf(`bot: unknown type %q (http, chat_completions, websocket, command)`, b.typ)
 	}
 	if cfg.Auth != nil {
 		if cfg.Auth.Login == nil {
 			return nil, errors.New("bot: auth needs a login request")
 		}
 		b.auth = cfg.Auth
-		b.auth.Login.URL = cmpOr(b.auth.Login.URL, cfg.URL)
+		if b.typ != "websocket" { // a WebSocket URL can't take a login request
+			b.auth.Login.URL = cmpOr(b.auth.Login.URL, cfg.URL)
+		}
 		if err := checkURL(b.auth.Login.URL); err != nil {
 			return nil, fmt.Errorf("bot: auth.login: %w", err)
 		}
@@ -309,7 +319,7 @@ func cmpOr(vals ...string) string {
 	return ""
 }
 
-// Type is "http" or "chat_completions".
+// Type is "http", "chat_completions" or "websocket".
 func (b *Bot) Type() string { return b.typ }
 
 // MaxTurns caps persona turns per conversation (max_turns, default 20).
@@ -366,6 +376,8 @@ type Conversation struct {
 	expires  time.Time // zero when the login gave no lifetime
 	login    *Reply    // the last login's reply
 	redacted []string  // secret values and tokens to hide
+
+	ws *wsConn // websocket only: the open connection
 }
 
 // Open starts a conversation. run names it (for {{run}}); caller is the
@@ -383,6 +395,10 @@ func (b *Bot) Open(ctx context.Context, run, caller string) (*Conversation, *Rep
 			return c, nil, err
 		}
 	}
+	if b.typ == "websocket" {
+		reply, err := c.openWS(ctx)
+		return c, reply, err
+	}
 	if b.start == nil {
 		c.session = randomID()
 		return c, nil, nil
@@ -394,6 +410,9 @@ func (b *Bot) Open(ctx context.Context, run, caller string) (*Conversation, *Rep
 // Say sends one persona turn and returns the bot's reply. A *StatusError
 // comes with a non-nil Reply.
 func (c *Conversation) Say(ctx context.Context, message string) (*Reply, error) {
+	if c.bot.typ == "websocket" && !c.closed {
+		c.drainWS()
+	}
 	switch {
 	case c.closed:
 		return nil, ErrClosed
@@ -406,6 +425,9 @@ func (c *Conversation) Say(ctx context.Context, message string) (*Reply, error) 
 	}
 	c.turns++
 	c.history = append(c.history, Message{Role: "user", Content: message})
+	if c.bot.typ == "websocket" {
+		return c.sendWS(ctx, c.bot.say, message)
+	}
 	return c.send(ctx, c.bot.say, message)
 }
 
@@ -422,6 +444,9 @@ func (c *Conversation) close(ctx context.Context) (*Reply, error) {
 		return nil, nil
 	}
 	c.closed = true
+	if c.bot.typ == "websocket" {
+		return nil, c.closeWS(ctx)
+	}
 	if c.bot.end == nil || c.session == "" {
 		return nil, nil
 	}
@@ -528,6 +553,12 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 			reply.ReplyPath = ""
 		}
 	}
+	c.apply(reply, session)
+	return reply, err
+}
+
+// apply redacts a reply, sets its Text and records it on the conversation.
+func (c *Conversation) apply(reply *Reply, session string) {
 	for i, l := range reply.Lines {
 		reply.Lines[i] = c.redact(l)
 	}
@@ -541,7 +572,6 @@ func (c *Conversation) send(ctx context.Context, step *Step, message string) (*R
 	if reply.Ended != "" {
 		c.over = reply.Ended
 	}
-	return reply, err
 }
 
 // do sends one filled-in request. body is the parsed response (JSON value or

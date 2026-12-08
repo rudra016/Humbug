@@ -79,7 +79,14 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 		}
 		record("login", conv.Login(), loginErr)
 	}
-	if b.start != nil && !errors.Is(err, ErrLogin) {
+	switch {
+	case errors.Is(err, ErrLogin):
+	case b.typ == "websocket":
+		// Opening the connection, and the greeting if the bot sent one.
+		if reply != nil || err != nil {
+			record("start", reply, err)
+		}
+	case b.start != nil:
 		record("start", reply, err)
 	}
 	if err == nil {
