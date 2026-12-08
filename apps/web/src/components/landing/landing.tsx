@@ -41,7 +41,7 @@ export function Landing() {
 const buttonPrimary =
   "inline-flex rounded-control bg-accent px-4 py-2.5 text-sm font-medium text-accent-ink hover:bg-accent-hover";
 
-function SiteHeader() {
+export function SiteHeader() {
   return (
     <header className="mx-auto flex h-16 w-full max-w-6xl items-center justify-between px-6">
       <Link href="/" aria-label="Humbug home" className="flex items-center">
@@ -49,7 +49,7 @@ function SiteHeader() {
       </Link>
       <nav className="hidden items-center gap-6 text-sm text-ink-2 md:flex">
         {NAV.map((n) => (
-          <a key={n.href} href={n.href} className="hover:text-ink">
+          <a key={n.href} href={`/${n.href}`} className="hover:text-ink">
             {n.label}
           </a>
         ))}
@@ -616,12 +616,19 @@ const FOOTER_COLUMNS: { title: string; links: { href: string; label: string }[] 
       { href: "/dashboard", label: "Dashboard" },
     ],
   },
+  {
+    title: "Legal",
+    links: [
+      { href: "/privacy", label: "Privacy" },
+      { href: "/terms", label: "Terms" },
+    ],
+  },
 ];
 
-function SiteFooter() {
+export function SiteFooter() {
   return (
     <footer className="mx-auto w-full max-w-6xl px-6 pt-16 pb-10 text-sm">
-      <div className="grid gap-10 sm:grid-cols-[1fr_auto_auto] sm:gap-16">
+      <div className="grid gap-10 sm:grid-cols-[1fr_auto_auto_auto] sm:gap-16">
         <div className="max-w-xs">
           <Link href="/" aria-label="Humbug home" className="text-ink">
             <Logo size={28} className="text-lg" />
