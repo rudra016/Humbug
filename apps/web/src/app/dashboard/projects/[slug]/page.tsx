@@ -50,6 +50,8 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     analysisRes,
     modelsRes,
     issuesRes,
+    tokensResAll,
+    secretsRes,
   ] = await Promise.all([
     apiGet<Project>(`/v1/projects/${encodeURIComponent(slug)}`),
     apiGet<Me>("/v1/me"),
@@ -58,6 +60,14 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     apiGet<Analysis>(`/v1/projects/${encodeURIComponent(slug)}/analysis`),
     apiGet<ModelsResponse>("/v1/models"),
     apiGet<IssueList>(`/v1/projects/${encodeURIComponent(slug)}/issues`),
+    // Fetched with the rest, in one round trip; used only by owners and
+    // admins (the API refuses anyone else).
+    apiGet<TokenList>(`/v1/projects/${encodeURIComponent(slug)}/tokens`),
+    apiGet<{
+      secrets: { name: string }[];
+      used: string[];
+      missing: string[];
+    }>(`/v1/projects/${encodeURIComponent(slug)}/bot-secrets`),
   ]);
 
   if (!projectRes.ok) {
@@ -105,11 +115,7 @@ async function ProjectBody({ params, searchParams }: PageProps) {
     ? undefined
     : issuesRes.error || "Couldn’t load issues.";
 
-  const tokensRes = canManageTokens
-    ? await apiGet<TokenList>(
-        `/v1/projects/${encodeURIComponent(slug)}/tokens`,
-      )
-    : null;
+  const tokensRes = canManageTokens ? tokensResAll : null;
   const tokens = tokensRes?.ok ? (tokensRes.data.tokens ?? []) : [];
   const agentCap = tokensRes?.ok ? tokensRes.data.cap : null;
   const tokensError =
@@ -117,11 +123,6 @@ async function ProjectBody({ params, searchParams }: PageProps) {
       ? tokensRes.error || "Couldn’t load API tokens."
       : undefined;
 
-  const secretsRes = await apiGet<{
-    secrets: { name: string }[];
-    used: string[];
-    missing: string[];
-  }>(`/v1/projects/${encodeURIComponent(slug)}/bot-secrets`);
   const setSecrets = secretsRes.ok
     ? (secretsRes.data.secrets ?? []).map((s) => s.name)
     : [];

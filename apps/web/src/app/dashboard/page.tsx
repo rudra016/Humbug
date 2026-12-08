@@ -17,7 +17,8 @@ export default function DashboardPage() {
 }
 
 async function DashboardBody() {
-  const me = await apiGet<Me>("/v1/me");
+  // Both at once, one round trip; projects is ignored without a workspace.
+  const [me, list] = await Promise.all([apiGet<Me>("/v1/me"), apiGet<ProjectList>("/v1/projects")]);
 
   if (!me.ok) {
     return (
@@ -42,7 +43,6 @@ async function DashboardBody() {
     );
   }
 
-  const list = await apiGet<ProjectList>("/v1/projects");
   if (!list.ok) {
     return (
       <p className="mt-2 max-w-xl text-sm text-ink-2">
