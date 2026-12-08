@@ -149,7 +149,18 @@ export function PersonasSection({
         {fields.faces ? <li>Faces: {fields.faces}</li> : null}
         {fields.personas ? <li>Personas: {fields.personas}</li> : null}
         {fields.profile ? <li>Profile: {fields.profile}</li> : null}
-        {fields.model ? <li>Model: {fields.model}</li> : null}
+        {fields.model ? (
+          <li>
+            Model: {fields.model}{" "}
+            <a
+              href="/dashboard/settings"
+              className="underline-offset-2 hover:underline"
+            >
+              Open Settings
+            </a>
+            .
+          </li>
+        ) : null}
       </ul>
     ) : error ? (
       <p className="mt-3 text-sm text-fail" role="alert">

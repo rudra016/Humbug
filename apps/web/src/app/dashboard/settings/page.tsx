@@ -51,31 +51,46 @@ async function SettingsBody() {
     apiGet<UsageSummary>("/v1/usage"),
   ]);
 
+  const hasPlatformKeys =
+    usageRes.ok && (usageRes.data.platform_providers?.length ?? 0) > 0;
+
   return (
     <>
       <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink-2">
         Keys are encrypted and only used to run your rounds. The caller and the validator
-        must use different providers, so add at least two. Without your own key, a provider
-        may run on the platform’s key within your plan’s allowance.
+        must use different providers, so add at least two.
+        {hasPlatformKeys
+          ? " Without your own key, a provider may run on the platform’s key within your plan’s allowance."
+          : null}
       </p>
 
-      <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start">
-        <div>
-          {usageRes.ok ? (
+      {!usageRes.ok ? (
+        <p className="mt-4 text-sm text-fail" role="alert">
+          {usageRes.error || "Couldn’t load plan usage."}
+        </p>
+      ) : null}
+
+      <div
+        className={`mt-8 grid gap-10 lg:items-start ${
+          hasPlatformKeys
+            ? "lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]"
+            : "lg:grid-cols-1 lg:max-w-2xl"
+        }`}
+      >
+        {hasPlatformKeys && usageRes.ok ? (
+          <div>
             <PlanUsagePanel usage={usageRes.data} />
-          ) : (
-            <p className="text-sm text-fail" role="alert">
-              {usageRes.error || "Couldn’t load plan usage."}
-            </p>
-          )}
-        </div>
+          </div>
+        ) : null}
 
         <div id="provider-keys">
           <h2 className="text-[15px] font-medium text-ink">Provider keys</h2>
           <p className="mt-1 text-sm text-ink-2">
-            Workspace keys always win over the platform’s.
+            {hasPlatformKeys
+              ? "Workspace keys always win over the platform’s."
+              : "Add the keys Humbug should use for analysis, personas and scoring."}
           </p>
           {keysRes.ok ? (
             <ProviderKeysPanel initial={keysRes.data.keys} canManage={canManage} />
@@ -84,6 +99,20 @@ async function SettingsBody() {
               {keysRes.error || "Couldn’t load provider keys."}
             </p>
           )}
+
+          <p className="mt-4 max-w-xl text-sm text-ink-2">
+            An OpenAI or Anthropic key gives the best results for analysis, personas and
+            scoring. A free Groq key from{" "}
+            <a
+              href="https://console.groq.com"
+              target="_blank"
+              rel="noreferrer"
+              className="underline-offset-2 hover:underline"
+            >
+              console.groq.com
+            </a>{" "}
+            is enough to try Humbug out.
+          </p>
 
           {!canManage ? (
             <p className="mt-4 max-w-xl text-sm text-ink-3">

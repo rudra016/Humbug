@@ -299,7 +299,7 @@ function NewRoundForm({
             error={state.fields?.caller}
             empty={
               <>
-                No caller models for this plan. Add a provider key in{" "}
+                No caller models available. Add a provider key in{" "}
                 <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
                   Settings
                 </Link>
@@ -316,7 +316,7 @@ function NewRoundForm({
             error={state.fields?.validator}
             empty={
               <>
-                No validator models for this plan. Add a provider key in{" "}
+                No validator models available. Add a provider key in{" "}
                 <Link href="/dashboard/settings" className="underline-offset-2 hover:underline">
                   Settings
                 </Link>
