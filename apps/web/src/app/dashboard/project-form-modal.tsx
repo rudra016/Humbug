@@ -22,6 +22,14 @@ import {
   type PathLabelRow,
   type ResponseDraft,
 } from "@/lib/bot-response";
+import {
+  REQUEST_PRESETS,
+  defaultRequestDraft,
+  presetJson,
+  previewRequestBody,
+  requestDraftFromConfig,
+  type RequestDraft,
+} from "@/lib/bot-request";
 import { Select } from "@/components/select";
 
 const initial: ProjectFormState = {};
@@ -69,6 +77,11 @@ export function ProjectFormModal({
       ? responseDraftFromConfig(mode.botConfig)
       : defaultResponseDraft(),
   );
+  const [request, setRequest] = useState<RequestDraft>(() =>
+    mode.kind === "edit"
+      ? requestDraftFromConfig(mode.botConfig)
+      : defaultRequestDraft(),
+  );
   const [adapter, setAdapter] = useState<BotAdapter>(() =>
     mode.kind === "edit" ? mode.adapter : "http",
   );
@@ -94,10 +107,12 @@ export function ProjectFormModal({
     if (mode.kind === "edit") {
       setAuth(authDraftFromConfig(mode.botConfig));
       setResponse(responseDraftFromConfig(mode.botConfig));
+      setRequest(requestDraftFromConfig(mode.botConfig));
       setAdapter(mode.adapter);
     } else {
       setAuth(defaultAuthDraft());
       setResponse(defaultResponseDraft());
+      setRequest(defaultRequestDraft());
       setAdapter("http");
     }
     setOpen(true);
@@ -221,6 +236,14 @@ export function ProjectFormModal({
                   canManageSecrets={canManageSecrets}
                   error={state.fields?.auth}
                 />
+                {adapter === "http" ? (
+                  <RequestFields
+                    idPrefix={idPrefix}
+                    request={request}
+                    setRequest={setRequest}
+                    error={state.fields?.request}
+                  />
+                ) : null}
                 <ResponseFields
                   idPrefix={idPrefix}
                   response={response}
@@ -231,7 +254,11 @@ export function ProjectFormModal({
             ) : null}
           </div>
 
-          {state.error && !state.fields?.name && !state.fields?.url && !state.fields?.auth ? (
+          {state.error &&
+          !state.fields?.name &&
+          !state.fields?.url &&
+          !state.fields?.auth &&
+          !state.fields?.request ? (
             <p className="mt-3 text-sm text-fail" role="alert">
               {state.error}
             </p>
@@ -561,6 +588,128 @@ function AuthFields({
           {error}
         </p>
       ) : null}
+    </div>
+  );
+}
+
+function RequestFields({
+  idPrefix,
+  request,
+  setRequest,
+  error,
+}: {
+  idPrefix: string;
+  request: RequestDraft;
+  setRequest: (next: RequestDraft) => void;
+  error?: string;
+}) {
+  const [open, setOpen] = useState(Boolean(request.bodyJson.trim()) || Boolean(error));
+  const preview = previewRequestBody(request.bodyJson);
+  const activePreset = REQUEST_PRESETS.find(
+    (p) => presetJson(p).trim() === request.bodyJson.trim(),
+  );
+
+  return (
+    <div id="edit-bot-request" className="space-y-3 scroll-mt-4">
+      <input type="hidden" name="request_section" value="1" />
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 text-left"
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-ink">Request</p>
+          <p className="mt-1 text-[13px] text-ink-2">
+            Optional. The JSON body Humbug sends on each turn. Leave blank for
+            the default {"{message, history, session}"}.
+          </p>
+        </div>
+        <ChevronDown
+          aria-hidden
+          className={`size-4 shrink-0 text-ink-3 transition-transform ${open ? "rotate-180" : ""}`}
+          strokeWidth={1.75}
+        />
+      </button>
+
+      {open ? (
+        <div className="space-y-3 rounded-control border border-line bg-paper px-3 py-3">
+          <div>
+            <p className="text-sm font-medium text-ink">Presets</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Request presets">
+              {REQUEST_PRESETS.map((p) => {
+                const active = activePreset?.id === p.id;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setRequest({ bodyJson: presetJson(p) })}
+                    className={`rounded-control px-2.5 py-1 text-[13px] ${
+                      active
+                        ? "bg-ink text-paper"
+                        : "border border-line bg-card text-ink-2 hover:bg-paper-sunk hover:text-ink"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor={`project-${idPrefix}-request_body`}
+              className="block text-sm font-medium text-ink"
+            >
+              Body template
+            </label>
+            <textarea
+              id={`project-${idPrefix}-request_body`}
+              name="request_body"
+              value={request.bodyJson}
+              onChange={(e) => setRequest({ bodyJson: e.target.value })}
+              rows={6}
+              spellCheck={false}
+              placeholder={`{\n  "message": "{{message}}",\n  "history": "{{history}}",\n  "session": "{{session}}"\n}`}
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `project-${idPrefix}-request_body-error` : undefined}
+              className="mt-1.5 w-full resize-y rounded-control border border-line bg-card px-3 py-2 font-mono text-[13px] leading-snug text-ink outline-none placeholder:text-ink-3 focus:border-line-strong"
+            />
+            <p className="mt-1.5 text-[12px] text-ink-3">
+              Placeholders: {"{{message}}"}, {"{{history}}"}, {"{{session}}"}, {"{{turn}}"},{" "}
+              {"{{caller}}"}. Clear the field to restore the default.
+            </p>
+            {error ? (
+              <p
+                id={`project-${idPrefix}-request_body-error`}
+                className="mt-1.5 text-sm text-fail"
+                role="alert"
+              >
+                {error}
+              </p>
+            ) : null}
+          </div>
+
+          <div>
+            <p className="text-sm font-medium text-ink">Preview</p>
+            <p className="mt-1 text-[13px] text-ink-2">
+              First turn for “Hi, what can you help me with?”
+            </p>
+            {preview.ok ? (
+              <pre className="mt-1.5 max-h-48 overflow-auto rounded-control border border-line bg-card p-2 font-mono text-[11px] leading-snug text-ink-2 whitespace-pre-wrap break-all">
+                {preview.json}
+              </pre>
+            ) : (
+              <p className="mt-1.5 text-sm text-fail" role="alert">
+                {preview.error}
+              </p>
+            )}
+          </div>
+        </div>
+      ) : (
+        <input type="hidden" name="request_body" value={request.bodyJson} />
+      )}
     </div>
   );
 }

@@ -121,6 +121,75 @@ export async function setReplyPath(
   return { ok: true };
 }
 
+/** Save a suggested say.body from Test connection, then re-run the check. */
+export async function applySuggestedBody(
+  slug: string,
+  body: unknown,
+  message: string,
+): Promise<CheckConnectionState> {
+  const s = slug.trim();
+  if (!s) return { error: "Missing project.", message };
+
+  if (body === null || typeof body !== "object") {
+    return { error: "Missing request body suggestion.", message };
+  }
+
+  const current = await apiGet<Project>(`/v1/projects/${encodeURIComponent(s)}`);
+  if (!current.ok) {
+    return {
+      error: current.error || "Could not load the project.",
+      message,
+    };
+  }
+
+  const existing =
+    current.data.bot_config && typeof current.data.bot_config === "object"
+      ? ({ ...current.data.bot_config } as Record<string, unknown>)
+      : {};
+  const say =
+    existing.say && typeof existing.say === "object" && !Array.isArray(existing.say)
+      ? { ...(existing.say as Record<string, unknown>) }
+      : {};
+  say.body = body;
+  existing.say = say;
+
+  const patch = await apiPatch<Project>(`/v1/projects/${encodeURIComponent(s)}`, {
+    bot_config: existing,
+  });
+  if (!patch.ok) {
+    return {
+      error:
+        patch.fields?.bot_config ||
+        patch.error ||
+        "Could not save the request body.",
+      message,
+    };
+  }
+
+  revalidatePath(`/dashboard/projects/${s}`);
+
+  const checkBody = message.trim() ? { message: message.trim() } : {};
+  const res = await apiPost<CheckResult>(
+    `/v1/projects/${encodeURIComponent(s)}/check`,
+    checkBody,
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return {
+        error: "You need write access to test the connection.",
+        status: 403,
+        message,
+      };
+    }
+    return {
+      error: res.error || "Saved the request body, but the check failed to run.",
+      status: res.status,
+      message,
+    };
+  }
+  return { result: res.data, message };
+}
+
 export type PersonaActionResult =
   | { ok: true; persona: Persona }
   | { ok: false; error: string; status?: number; fields?: Record<string, string> };

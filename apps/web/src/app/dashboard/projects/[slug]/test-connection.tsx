@@ -4,8 +4,13 @@ import { useActionState, useEffect, useRef, useState, useTransition } from "reac
 import { PlugZap } from "lucide-react";
 import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { formatReplyLatency } from "@/lib/latency";
-import { checkConnection, setReplyPath, type CheckConnectionState } from "./actions";
-import type { CheckStep } from "@/lib/api-types";
+import {
+  applySuggestedBody,
+  checkConnection,
+  setReplyPath,
+  type CheckConnectionState,
+} from "./actions";
+import type { CheckResult, CheckStep, SuggestedBody } from "@/lib/api-types";
 
 const initial: CheckConnectionState = {};
 
@@ -22,15 +27,27 @@ export function TestConnection({
   onResult?: (ok: boolean) => void;
 }) {
   const [state, action, pending] = useActionState(checkConnection, initial);
+  const [override, setOverride] = useState<CheckConnectionState | null>(null);
+  const [suggestPending, startSuggest] = useTransition();
+  const view = override ?? state;
+  const busy = pending || suggestPending;
   const onResultRef = useRef(onResult);
   useEffect(() => {
     onResultRef.current = onResult;
   });
   useEffect(() => {
-    if (state.result) onResultRef.current?.(state.result.ok);
-  }, [state.result]);
+    if (view.result) onResultRef.current?.(view.result.ok);
+  }, [view.result]);
 
   if (!canWrite) return null;
+
+  function useSuggested(body: SuggestedBody["body"]) {
+    if (suggestPending) return;
+    startSuggest(async () => {
+      const next = await applySuggestedBody(slug, body, view.message ?? "");
+      setOverride(next);
+    });
+  }
 
   const form = (
     <>
@@ -49,7 +66,11 @@ export function TestConnection({
         <p className="text-[13px] font-medium text-ink">Test connection</p>
       )}
 
-      <form action={action} className={compact ? "mt-2 space-y-2" : "mt-4 space-y-3"}>
+      <form
+        action={action}
+        onSubmit={() => setOverride(null)}
+        className={compact ? "mt-2 space-y-2" : "mt-4 space-y-3"}
+      >
         <input type="hidden" name="slug" value={slug} />
         <div>
           {!compact ? (
@@ -60,7 +81,7 @@ export function TestConnection({
           <input
             id="check-message"
             name="message"
-            defaultValue={state.message ?? ""}
+            defaultValue={view.message ?? ""}
             placeholder="Hi, what can you help me with?"
             maxLength={2000}
             className={`${compact ? "" : "mt-1.5 "}w-full rounded-control border border-line bg-paper px-3 py-2 text-sm text-ink outline-none placeholder:text-ink-3 focus:border-line-strong`}
@@ -68,26 +89,31 @@ export function TestConnection({
         </div>
         <button
           type="submit"
-          disabled={pending}
+          disabled={busy}
           className="inline-flex items-center gap-1.5 rounded-control bg-accent px-3.5 py-2 text-sm font-medium text-accent-ink hover:bg-accent-hover disabled:opacity-60"
         >
           <PlugZap className="size-3.5" aria-hidden />
-          {pending ? "Testing…" : "Test connection"}
+          {busy ? "Testing…" : "Test connection"}
         </button>
       </form>
 
-      {pending ? (
+      {busy ? (
         <p className="mt-3 text-sm text-ink-2">Talking to the bot… this can take a while.</p>
       ) : null}
 
-      {!pending && state.error ? (
+      {!busy && view.error ? (
         <p className="mt-3 text-sm text-fail" role="alert">
-          {state.error}
+          {view.error}
         </p>
       ) : null}
 
-      {!pending && state.result ? (
-        <CheckResultView slug={slug} result={state.result} />
+      {!busy && view.result ? (
+        <CheckResultView
+          slug={slug}
+          result={view.result}
+          onUseSuggestedBody={useSuggested}
+          suggestPending={suggestPending}
+        />
       ) : null}
     </>
   );
@@ -104,10 +130,17 @@ export function TestConnection({
 function CheckResultView({
   slug,
   result,
+  onUseSuggestedBody,
+  suggestPending,
 }: {
   slug: string;
-  result: NonNullable<CheckConnectionState["result"]>;
+  result: CheckResult;
+  onUseSuggestedBody: (body: SuggestedBody["body"]) => void;
+  suggestPending: boolean;
 }) {
+  const suggested = result.suggested_body;
+  const bodyLabel = suggested ? formatSuggestedBody(suggested.body) : "";
+
   return (
     <div className="mt-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -129,6 +162,32 @@ function CheckResultView({
         ) : null}
       </div>
 
+      {suggested ? (
+        <div className="rounded-control border border-line bg-paper px-3 py-2.5">
+          <p className="text-sm text-ink-2">
+            Your bot answered when the message was sent as{" "}
+            <span className="font-mono text-[12px] text-ink">{bodyLabel}</span>
+            {suggested.status > 0 ? (
+              <span className="text-ink-3"> (HTTP {suggested.status})</span>
+            ) : null}
+            .
+          </p>
+          {suggested.reply ? (
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-2">{suggested.reply}</p>
+          ) : null}
+          <div className="mt-2">
+            <button
+              type="button"
+              onClick={() => onUseSuggestedBody(suggested.body)}
+              disabled={suggestPending}
+              className="text-[12px] font-medium text-ink underline-offset-2 hover:underline disabled:opacity-60"
+            >
+              {suggestPending ? "Saving…" : "Use this"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       {result.steps.length > 0 ? (
         <ul className="space-y-2" aria-label="Check steps">
           {result.steps.map((step, i) => (
@@ -138,6 +197,22 @@ function CheckResultView({
       ) : null}
     </div>
   );
+}
+
+function formatSuggestedBody(body: unknown): string {
+  if (body && typeof body === "object" && !Array.isArray(body)) {
+    const entries = Object.entries(body as Record<string, unknown>);
+    if (entries.length === 1) {
+      const [k, v] = entries[0]!;
+      if (v === "{{history}}") return `{"${k}": [the conversation]}`;
+      if (typeof v === "string" && /^\{\{\w+\}\}$/.test(v)) return `{"${k}": "…"}`;
+    }
+  }
+  try {
+    return JSON.stringify(body);
+  } catch {
+    return String(body);
+  }
 }
 
 function StepRow({ slug, step }: { slug: string; step: CheckStep }) {

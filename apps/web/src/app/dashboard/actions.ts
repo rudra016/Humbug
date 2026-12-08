@@ -23,10 +23,14 @@ import {
   type PathLabelRow,
   type ResponseDraft,
 } from "@/lib/bot-response";
+import {
+  applyRequestDraft,
+  type RequestDraft,
+} from "@/lib/bot-request";
 
 export type ProjectFormState = {
   error?: string;
-  fields?: { name?: string; url?: string; auth?: string };
+  fields?: { name?: string; url?: string; auth?: string; request?: string };
   values?: { name: string; url: string };
   done?: boolean;
 };
@@ -109,6 +113,17 @@ export async function createProject(
       clearAuth: authPatch.clearAuth,
     },
   );
+  if (formData.get("request_section") === "1") {
+    const applied = applyRequestDraft(bot_config, readRequestDraft(formData));
+    if (!applied.ok) {
+      return {
+        error: applied.error,
+        fields: { request: applied.error },
+        values,
+      };
+    }
+    bot_config = applied.botConfig;
+  }
   if (formData.get("response_section") === "1") {
     bot_config = applyResponseDraft(bot_config, readResponseDraft(formData));
   }
@@ -222,6 +237,17 @@ export async function updateProject(
     auth: authPatch.auth,
     clearAuth: authPatch.clearAuth,
   });
+  if (formData.get("request_section") === "1") {
+    const applied = applyRequestDraft(bot_config, readRequestDraft(formData));
+    if (!applied.ok) {
+      return {
+        error: applied.error,
+        fields: { request: applied.error },
+        values,
+      };
+    }
+    bot_config = applied.botConfig;
+  }
   if (formData.get("response_section") === "1") {
     bot_config = applyResponseDraft(bot_config, readResponseDraft(formData));
   }
@@ -302,6 +328,12 @@ function readResponseDraft(formData: FormData): ResponseDraft {
       idleMs: String(formData.get("response_stream_idle_ms") ?? ""),
       quietMs: String(formData.get("response_stream_quiet_ms") ?? ""),
     },
+  };
+}
+
+function readRequestDraft(formData: FormData): RequestDraft {
+  return {
+    bodyJson: String(formData.get("request_body") ?? ""),
   };
 }
 

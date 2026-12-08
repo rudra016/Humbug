@@ -46,9 +46,17 @@ export type CheckStep = {
   raw?: string;
 };
 
+/** When the default say body was refused, a template the bot answered (hb-153). */
+export type SuggestedBody = {
+  body: unknown;
+  reply: string;
+  status: number;
+};
+
 export type CheckResult = {
   ok: boolean;
   problem?: string;
+  suggested_body?: SuggestedBody;
   steps: CheckStep[];
 };
 
