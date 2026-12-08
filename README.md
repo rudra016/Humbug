@@ -2,6 +2,10 @@
 
 Test chatbots and LLM agents with simulated users. See `plan.md` for the product plan.
 
+## Just the skill
+
+Prefer to run the method inside your own coding agent? [`skills/persona-testing`](skills/persona-testing) is Humbug's persona testing as an Agent Skill. It works in Claude Code, Codex, Cursor, Gemini CLI and other agents, on any model provider. Its README covers installing it (`npx degit rudra016/Humbug/skills/persona-testing persona-testing`) and running it.
+
 ## Run it locally
 
 Needs Node 22+, Go 1.27+ and Docker.
@@ -70,4 +74,4 @@ All configuration lives in the repo-root `.env` (template: `.env.example`).
 
 ## Layout
 
-`apps/web` Next.js · `apps/api` Go API, workers, migrations · `apps/runner` CLI and local runner · `packages/core` Go code shared by the API and runner · `prototypes/` locked face designs. Go is one module at the root: `github.com/rudra016/humbug`.
+`apps/web` Next.js · `apps/api` Go API, workers, migrations · `apps/runner` CLI and local runner · `packages/core` Go code shared by the API and runner · `skills/persona-testing` the method as a standalone Agent Skill · `prototypes/` locked face designs. Go is one module at the root: `github.com/rudra016/humbug`.
