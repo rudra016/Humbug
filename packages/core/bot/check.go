@@ -32,6 +32,9 @@ type CheckResult struct {
 	// Problem is the first thing that went wrong, as a sentence for the user.
 	Problem string      `json:"problem,omitempty"`
 	Steps   []CheckStep `json:"steps"`
+	// SuggestedBody is a say.body the bot answered after turning down the
+	// default one (request.go); nil otherwise.
+	SuggestedBody *BodySuggestion `json:"suggested_body,omitempty"`
 }
 
 // Check runs one short conversation (start if configured, one say, end if
@@ -92,6 +95,13 @@ func Check(ctx context.Context, b *Bot, message string) *CheckResult {
 	if err == nil {
 		reply, err = conv.Say(ctx, message)
 		record("say", reply, err)
+		if status, rejected := bodyRejected(err); rejected && b.sayDefault {
+			if s := b.findBody(ctx, message); s != nil {
+				res.SuggestedBody = s
+				res.Problem = fmt.Sprintf("The bot turned down Humbug's default request (HTTP %d), but answered when the message was sent as %s. Use that request body.",
+					status, shapeLabel(s.Body))
+			}
+		}
 		if err == nil && reply.Text == "" && reply.Ended == "" {
 			where := "the whole response"
 			if b.resp.Reply != "" {

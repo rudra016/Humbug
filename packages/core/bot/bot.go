@@ -174,6 +174,9 @@ type Bot struct {
 	secrets []string
 	// websocket only: the URL to dial.
 	wsURL string
+	// sayDefault: an http bot whose config sets no say step, so it gets the
+	// default body (and the check may look for another, request.go).
+	sayDefault bool
 }
 
 // New parses a bot_config. Secrets are resolved here, once.
@@ -259,6 +262,7 @@ func (b *Bot) setupHTTP(cfg Config) error {
 	if b.say == nil {
 		// The minimal config the web form stores: {"type": "http", "url": ...}.
 		b.say = &Step{Body: map[string]any{"message": "{{message}}", "history": "{{history}}", "session": "{{session}}"}}
+		b.sayDefault = true
 	}
 	for name, s := range map[string]*Step{"start": b.start, "say": b.say, "end": b.end} {
 		if s == nil {
