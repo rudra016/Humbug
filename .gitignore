@@ -32,3 +32,7 @@ backlog/
 
 # product plan: kept on this machine only (agents read it), not published
 /plan.md
+
+# local-only: rejected logo concepts, and Cursor's agent rules (AGENTS.md is the shared copy)
+/design/
+/.cursor/
