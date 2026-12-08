@@ -40,12 +40,17 @@ function mapToRows(v: unknown): PathLabelRow[] {
   }));
 }
 
-function rowsToMap(rows: PathLabelRow[]): Record<string, string> | undefined {
+function rowsToMap(
+  rows: PathLabelRow[],
+  /** Used when the path is set but the label is blank (hb-130). */
+  emptyLabel = "",
+): Record<string, string> | undefined {
   const out: Record<string, string> = {};
   for (const row of rows) {
     const path = row.path.trim();
     if (!path) continue;
-    out[path] = row.label.trim();
+    const label = row.label.trim();
+    out[path] = label || emptyLabel;
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
@@ -72,7 +77,8 @@ export function applyResponseDraft(
   if (session) prev.session = session;
   else delete prev.session;
 
-  const ends = rowsToMap(draft.ends);
+  // Blank end labels default to "ended" so a truthy path still closes the chat.
+  const ends = rowsToMap(draft.ends, "ended");
   if (ends) prev.ends = ends;
   else delete prev.ends;
 
