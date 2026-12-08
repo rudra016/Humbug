@@ -4,6 +4,7 @@ import { Show } from "@clerk/nextjs";
 import { Check, X } from "lucide-react";
 import { BotFace, PersonaFace } from "@humbug/faces";
 import { ProviderIcon } from "@/components/provider-icon";
+import { CopySkillText } from "@/components/landing/copy-skill";
 import { HeroReplay } from "@/components/landing/hero-replay";
 import { Logo } from "@/components/logo";
 
@@ -27,6 +28,7 @@ export function Landing() {
         <Personas />
         <Checks />
         <HowItWorks />
+        <GetTheSkill />
         <Pricing />
         <Faq />
         <Closing />
@@ -83,9 +85,17 @@ const NAV = [
   { href: "#personas", label: "Personas" },
   { href: "#checks", label: "What we check" },
   { href: "#how", label: "How it works" },
+  { href: "#skill", label: "Get the skill" },
   { href: "#pricing", label: "Pricing" },
   { href: "#faq", label: "FAQ" },
 ];
+
+const SKILL_GITHUB =
+  "https://github.com/rudra016/Humbug/tree/main/skills/persona-testing";
+const SKILL_INSTALL =
+  "npx degit rudra016/Humbug/skills/persona-testing persona-testing";
+const SKILL_PROMPT =
+  "Install the persona-testing skill from https://github.com/rudra016/Humbug/tree/main/skills/persona-testing into your skills folder (or read its SKILL.md if you don't use skills), then use it to test my bot.";
 
 const HEADLINE = "Find out who your chatbot leaves behind.";
 const SUBLINE =
@@ -336,6 +346,50 @@ const INCLUDED = [
   "Every transcript, verdict and reason",
   "Live progress while a round runs",
 ];
+
+function GetTheSkill() {
+  return (
+    <section className="py-20">
+      <SectionHead
+        id="skill"
+        title="Prefer to run it yourself?"
+        line="Humbug’s persona testing as a skill for any coding agent and any model provider. Same method the platform runs for you."
+      />
+      <div className="mt-10 max-w-2xl space-y-6 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8">
+        <div>
+          <p className="text-sm font-medium text-ink">Install command</p>
+          <div className="mt-2 flex flex-wrap items-start gap-2">
+            <pre className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
+              {SKILL_INSTALL}
+            </pre>
+            <CopySkillText text={SKILL_INSTALL} label="Copy command" />
+          </div>
+        </div>
+        <div>
+          <p className="text-sm font-medium text-ink">Or paste this into your agent</p>
+          <div className="mt-2 flex flex-wrap items-start gap-2">
+            <pre className="min-w-0 flex-1 whitespace-pre-wrap rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
+              {SKILL_PROMPT}
+            </pre>
+            <CopySkillText text={SKILL_PROMPT} label="Copy prompt" />
+          </div>
+        </div>
+        <p className="text-sm text-ink-2">
+          <a
+            href={SKILL_GITHUB}
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-ink underline-offset-2 hover:underline"
+          >
+            View on GitHub
+          </a>
+          <span className="text-ink-3"> · </span>
+          download with the command above into your agent’s skills folder.
+        </p>
+      </div>
+    </section>
+  );
+}
 
 function Pricing() {
   return (

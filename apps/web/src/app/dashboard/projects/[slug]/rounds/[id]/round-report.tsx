@@ -104,7 +104,6 @@ export function RoundReportPanel({
                 <PersonaTableRow
                   key={row.persona.id}
                   slug={slug}
-                  roundId={roundId}
                   row={row}
                   canWrite={canWrite}
                   stage={personaStage(row, roundStatus, hasValidator)}
@@ -187,7 +186,6 @@ function buildRows(report: RoundReport, runs: RunSummary[]): TableRow[] {
 
 function PersonaTableRow({
   slug,
-  roundId,
   row,
   canWrite,
   stage,
@@ -197,7 +195,6 @@ function PersonaTableRow({
   runHref,
 }: {
   slug: string;
-  roundId: string;
   row: TableRow;
   canWrite: boolean;
   stage: Stage;
