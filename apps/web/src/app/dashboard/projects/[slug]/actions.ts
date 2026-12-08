@@ -18,7 +18,7 @@ import type {
   IssueDetail,
   IssueList,
 } from "@/lib/issue-types";
-import type { Round, RunSummary } from "@/lib/round-types";
+import type { Round, RoundShare, RunSummary } from "@/lib/round-types";
 import type {
   AgentCap,
   CreateTokenResponse,
@@ -282,6 +282,55 @@ export async function createRound(
 export type RoundActionResult =
   | { ok: true; round: Round }
   | { ok: false; error: string; status?: number };
+
+export type ShareRoundResult =
+  | { ok: true; share: RoundShare; created: boolean }
+  | { ok: false; error: string; status?: number };
+
+export async function shareRound(
+  slug: string,
+  roundId: string,
+): Promise<ShareRoundResult> {
+  const res = await apiPost<RoundShare>(
+    `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}/share`,
+    {},
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to share a round.", status: 403 };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Round not found.", status: 404 };
+    }
+    return { ok: false, error: res.error || "Could not share this round.", status: res.status };
+  }
+  revalidatePath(
+    `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}`,
+  );
+  return { ok: true, share: res.data, created: res.status === 201 };
+}
+
+export async function unshareRound(
+  slug: string,
+  roundId: string,
+): Promise<{ ok: true } | { ok: false; error: string; status?: number }> {
+  const res = await apiDelete(
+    `/v1/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}/share`,
+  );
+  if (!res.ok) {
+    if (res.status === 403) {
+      return { ok: false, error: "You need write access to stop sharing.", status: 403 };
+    }
+    if (res.status === 404) {
+      return { ok: false, error: "Round not found.", status: 404 };
+    }
+    return { ok: false, error: res.error || "Could not stop sharing.", status: res.status };
+  }
+  revalidatePath(
+    `/dashboard/projects/${encodeURIComponent(slug)}/rounds/${encodeURIComponent(roundId)}`,
+  );
+  return { ok: true };
+}
 
 export type RetryRunResult =
   | { ok: true; run: RunSummary }

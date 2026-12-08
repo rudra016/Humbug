@@ -70,6 +70,7 @@ async function RoundBody({ params }: PageProps) {
         issuesError={issuesError}
         canWrite={canWrite}
         canRescore={canRescore}
+        initialShare={round.share ?? null}
       />
     </>
   );

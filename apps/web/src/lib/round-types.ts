@@ -68,7 +68,26 @@ export type RunSummary = {
   finished_at: string | null;
 };
 
-export type RoundDetail = Round & { runs: RunSummary[] };
+/** docs/api.md Share — read-only link for a round report. */
+export type RoundShare = {
+  token: string;
+  path: string;
+  created_at: string;
+};
+
+export type RoundDetail = Round & {
+  runs: RunSummary[];
+  share?: RoundShare | null;
+};
+
+/** GET /public/reports/{token} */
+export type PublicRoundReport = {
+  project: { name: string };
+  round: Round;
+  personas: PersonaReport[];
+  runs: RunSummary[];
+  shared_at: string;
+};
 
 export type ReportIssue = {
   /** null for same_actions findings that name no run. */

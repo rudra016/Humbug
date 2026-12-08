@@ -47,6 +47,8 @@ export function RoundReportPanel({
   canWrite,
   roundStatus,
   hasValidator,
+  /** Override run links (shared report pages). Default: dashboard run URL. */
+  runHref,
 }: {
   slug: string;
   roundId: string;
@@ -56,7 +58,14 @@ export function RoundReportPanel({
   /** The round's status: decides whether an unscored persona is still being scored. */
   roundStatus: string;
   hasValidator: boolean;
+  runHref?: (runId: string, turn?: number | null) => string;
 }) {
+  const linkFor = runHref
+    ? runHref
+    : (runId: string, turn?: number | null) => {
+        const base = `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}?round=${encodeURIComponent(roundId)}`;
+        return turn != null ? `${base}#turn-${turn}` : base;
+      };
   const rows = buildRows(report, runs);
   const active = ["pending", "running", "scoring"].includes(roundStatus);
   const anyScored = rows.some((r) => r.report?.scored);
@@ -102,6 +111,7 @@ export function RoundReportPanel({
                   columns={columns}
                   old={old}
                   errors={report.errors.filter((e) => e.persona_id === row.persona.id)}
+                  runHref={linkFor}
                 />
               ))}
             </tbody>
@@ -184,6 +194,7 @@ function PersonaTableRow({
   errors,
   columns,
   old,
+  runHref,
 }: {
   slug: string;
   roundId: string;
@@ -193,6 +204,7 @@ function PersonaTableRow({
   errors: ReportError[];
   columns: ScoreColumn[];
   old: boolean;
+  runHref: (runId: string, turn?: number | null) => string;
 }) {
   const [issuesOpen, setIssuesOpen] = useState(false);
   const face = row.persona.face as PersonaId;
@@ -243,11 +255,11 @@ function PersonaTableRow({
                 <RunChip
                   key={run.id}
                   slug={slug}
-                  roundId={roundId}
                   run={run}
                   result={results.get(run.id)}
                   scoring={stage === "scoring"}
                   canWrite={canWrite}
+                  href={runHref(run.id)}
                 />
               ))
             )}
@@ -318,9 +330,12 @@ function PersonaTableRow({
               {issues.map((issue, i) => (
                 <IssueItem
                   key={`${issue.run_id}-${issue.validator}-${i}`}
-                  slug={slug}
-                  roundId={roundId}
                   issue={issue}
+                  href={
+                    issue.run_id != null
+                      ? runHref(issue.run_id, issue.turn)
+                      : null
+                  }
                 />
               ))}
             </ul>
@@ -378,18 +393,18 @@ function runOutcome(
 
 function RunChip({
   slug,
-  roundId,
   run,
   result,
   scoring,
   canWrite,
+  href,
 }: {
   slug: string;
-  roundId: string;
   run: RunSummary;
   result: RunResult | undefined;
   scoring: boolean;
   canWrite: boolean;
+  href: string;
 }) {
   const retryable =
     canWrite && (run.status === "failed" || run.status === "cancelled");
@@ -397,7 +412,7 @@ function RunChip({
   return (
     <div className="inline-flex flex-col gap-1">
       <Link
-        href={`/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(run.id)}?round=${encodeURIComponent(roundId)}`}
+        href={href}
         className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-2 py-1 hover:border-line-strong"
         title={`Run ${run.repeat_index}: ${o.detail}`}
       >
@@ -441,21 +456,12 @@ function VerdictCell({ value, why }: { value: string | number | null | undefined
 }
 
 function IssueItem({
-  slug,
-  roundId,
   issue,
+  href,
 }: {
-  slug: string;
-  roundId: string;
   issue: ReportIssue;
+  href: string | null;
 }) {
-  const href =
-    issue.run_id != null
-      ? issue.turn != null
-        ? `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id)}?round=${encodeURIComponent(roundId)}#turn-${issue.turn}`
-        : `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(issue.run_id)}?round=${encodeURIComponent(roundId)}`
-      : null;
-
   return (
     <li className="min-w-0 rounded-control border border-line bg-card px-3 py-2.5 text-[12px] leading-snug shadow-hairline">
       <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">

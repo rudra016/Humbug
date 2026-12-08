@@ -17,6 +17,7 @@ import type {
   Round,
   RoundDetail,
   RoundReport,
+  RoundShare,
   RunSummary,
 } from "@/lib/round-types";
 import { rescoreRound } from "../../actions";
@@ -24,6 +25,7 @@ import { CancelRoundButton } from "../../round-actions";
 import { RoundCompare } from "./round-compare";
 import { RoundIssues } from "./round-issues";
 import { RoundReportPanel } from "./round-report";
+import { ShareRoundButton } from "./share-round-button";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080";
 
@@ -42,6 +44,7 @@ export function LiveRound({
   issuesError,
   canWrite,
   canRescore,
+  initialShare = null,
 }: {
   slug: string;
   initial: RoundDetail;
@@ -50,6 +53,7 @@ export function LiveRound({
   issuesError?: string;
   canWrite: boolean;
   canRescore: boolean;
+  initialShare?: RoundShare | null;
 }) {
   const { getToken } = useAuth();
   const router = useRouter();
@@ -274,6 +278,13 @@ export function LiveRound({
               />
               {rescoring ? "Rescoring…" : "Rescore"}
             </button>
+          ) : null}
+          {canWrite ? (
+            <ShareRoundButton
+              slug={slug}
+              roundId={round.id}
+              initial={initialShare}
+            />
           ) : null}
         </div>
       </div>
