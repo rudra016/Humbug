@@ -101,7 +101,7 @@ API tokens can't reach these routes.
 
 ## Project analysis
 
-Before testing, an agent gets to know the bot: it sends a few safe probe messages (invented test details only, never confirming an action) and writes a profile that persona generation and the validators use (plan.md 5a). Creating a project starts one automatically when the workspace has a provider key and the bot doesn't sign in (see Bot auth and secrets); it takes about 30 to 90 seconds. The latest done profile is also the project's `bot_profile`.
+Before testing, an agent gets to know the bot: it sends a few safe probe messages (invented test details only, never confirming an action) and writes a profile that persona generation and the validators use. Creating a project starts one automatically when the workspace has a provider key and the bot doesn't sign in (see Bot auth and secrets); it takes about 30 to 90 seconds. The latest done profile is also the project's `bot_profile`.
 
 When the project has no personas yet, the analysis then writes them from the profile: one per archetype the profile recommends (5 to 8, always `cooperative` and `non_technical`), with briefs, expected behaviour and unknown terms specific to this bot, source `generated`; `adversarial` starts disabled. Briefs with an email address or long number that isn't test data or the bot's own published one are dropped. A project that already has personas keeps them. If writing personas fails, the analysis is `failed` with an `error` saying so, but its profile is still saved.
 
@@ -231,7 +231,7 @@ A round runs every enabled persona `repeats` times (one run = one conversation),
 
 - `POST /v1/projects/{slug}/rounds` `{label?, repeats?: 1-10 (3), max_turns?: 2-40 (bot config, else 16), caller?: {family, model?}, validator?: {family, model?}}` → `201 Round`. Models come from the workspace plan's scheme (see Models): without `caller` or `validator`, the plan's defaults; with a family and no model, the plan's best model in that family. `400` with `fields.caller` or `fields.validator` when the plan doesn't offer the model ("the free plan's caller models are anthropic/claude-sonnet-5-5, openai/gpt-4.1-mini, ..."), the workspace has no key for it, or the validator breaks the scheme's separation; `fields.personas` when no persona is enabled; `fields.bot_config` while a secret the bot config uses isn't set.
   - `persona_ids?: uuid[]` limits the round to those enabled personas, at their current version (`400 fields.persona_ids` when one isn't an enabled persona of the project).
-  - `recheck_of?: uuid` makes it a recheck (plan.md section 7a) of a `done` round (`409` otherwise, `404` when there is no such round). It copies that round's caller, validator, repeats and max turns (other settings in the body are ignored, except `label`, which defaults to "Recheck of {label}", and `repeats`, 1 to 10, to run more times than the source and confirm a fix sooner) and the persona versions it ran, even if a persona was edited or turned off since. Its personas are `persona_ids` (each must have been in that round), else every persona with evidence for an `open` issue there that isn't a `test_artifact` (`400 fields.persona_ids` when there is none). One more persona runs as the baseline: one not being rechecked whose every run passed and whose actions stayed the same, with the fewest findings, a `cooperative` persona first on a tie. With none, the recheck has no baseline.
+  - `recheck_of?: uuid` makes it a recheck of a `done` round (`409` otherwise, `404` when there is no such round). It copies that round's caller, validator, repeats and max turns (other settings in the body are ignored, except `label`, which defaults to "Recheck of {label}", and `repeats`, 1 to 10, to run more times than the source and confirm a fix sooner) and the persona versions it ran, even if a persona was edited or turned off since. Its personas are `persona_ids` (each must have been in that round), else every persona with evidence for an `open` issue there that isn't a `test_artifact` (`400 fields.persona_ids` when there is none). One more persona runs as the baseline: one not being rechecked whose every run passed and whose actions stayed the same, with the fewest findings, a `cooperative` persona first on a tie. With none, the recheck has no baseline.
 - `POST /v1/projects/{slug}/rounds/{id}/recheck` `{label?, persona_ids?, repeats?}` (body optional) → `201 Round`: the same as `POST /rounds` with `recheck_of: id`.
   - Model calls are capped per workspace and provider (`LLM_CONCURRENCY`; gemini 2 and groq 1 at a time by default, for their free tiers), and an out-of-quota key gives a plain validator error instead of retries.
 - `GET /v1/projects/{slug}/rounds` → `{rounds: Round[]}` (newest first)
@@ -246,7 +246,7 @@ Round status: `pending` until the first run starts, `running`, then `scoring` on
 
 Validators run on the round's `validator` model after the conversations, one call per validator so each has one job. They see the persona's full brief (including the part callers never see), its unknown terms, the project name, the project profile when there is one (what the bot is, its actions, limits, hand-off, jargon and facts; not its risks or archetypes) and the transcript, never another validator's answer. The profile is read when the persona is scored, so a rescore uses the latest one. Every score keeps the model, prompt version and raw output.
 
-Runs are judged on outcome, not style (plan.md section 7):
+Runs are judged on outcome, not style:
 
 | Validator | Scope | Result |
 |---|---|---|
@@ -313,7 +313,7 @@ Public, no `Authorization`, not under `/v1`, `Cache-Control: no-store`:
 
 ## Issues
 
-A problem in the bot that rounds found, tracked across rounds (plan.md section 7a). After a round is scored, a triage pass groups the validators' findings into a few issues, each with a likely cause and the turns that show it. Recurring problems attach to the existing open issue. Not to be confused with `PersonaReport.issues`, which are a persona's raw validator findings in one round.
+A problem in the bot that rounds found, tracked across rounds. After a round is scored, a triage pass groups the validators' findings into a few issues, each with a likely cause and the turns that show it. Recurring problems attach to the existing open issue. Not to be confused with `PersonaReport.issues`, which are a persona's raw validator findings in one round.
 
 `Issue`:
 ```json
@@ -384,7 +384,7 @@ How triage works: when the last persona is scored, a `triage_round` job runs wit
 
 ## API tokens and the agent cap
 
-Project API tokens let a coding agent (Claude Code, Cursor, the MCP server) read a project's results and start rechecks (plan.md section 7a). Send `Authorization: Bearer hb_...`. A token belongs to one project; any other project is `404`, and any route outside this list is `403`:
+Project API tokens let a coding agent (Claude Code, Cursor, the MCP server) read a project's results and start rechecks. Send `Authorization: Bearer hb_...`. A token belongs to one project; any other project is `404`, and any route outside this list is `403`:
 
 - `GET /v1/projects/{slug}`, `/analysis`, `/personas`, `/rounds`, `/rounds/{id}`, `/rounds/{id}/report`, `/rounds/{id}/events`, `/rounds/{id}/issues`, `/rounds/{id}/compare`, `/runs/{id}`, `/brief`, `/issues`, `/issues/{id}`, `/agent-cap`
 - `POST /v1/projects/{slug}/rounds/{id}/recheck`, under the cap.
@@ -412,7 +412,7 @@ An invalid or revoked token is `401`. Managing tokens and the cap needs a signed
 | `compare_rounds` | `round_id`, `with` (optional) | `GET /rounds/{id}/compare`. |
 | `recheck` | `round_id`, `persona_ids`, `repeats` (optional) | Starts a recheck. Returns the round, `estimate_usd` and the cap; over the cap it is a tool error that says so. |
 
-Every tool but `recheck` is read-only and never spends. The server's instructions tell the agent the loop: read the brief, fix the bot (its prompt, data or tools, never the personas), `recheck`, poll `get_round_status` until it is `done` and triaged, then `compare_rounds`. A bot on `localhost` or behind a VPN can't be reached by the hosted workers; it needs the local runner (plan.md section 7a).
+Every tool but `recheck` is read-only and never spends. The server's instructions tell the agent the loop: read the brief, fix the bot (its prompt, data or tools, never the personas), `recheck`, poll `get_round_status` until it is `done` and triaged, then `compare_rounds`. A bot on `localhost` or behind a VPN can't be reached by the hosted workers; it needs the local runner.
 
 Setup: create a token in the project's Settings, then add the server to the agent. Use the API's URL (`http://localhost:8080/mcp` locally).
 

@@ -1,6 +1,6 @@
 # AGENTS.md: how to work in the Humbug repo
 
-Read this before you do anything. It applies to every coding agent here: **Claude Code** (`@claude`) and **Cursor** (`@cursor`). The owner is `@rudra`. Product context lives in `plan.md` (locked decisions, UI direction, schema, roadmap); setup lives in `README.md`.
+Read this before you do anything. It applies to every coding agent here: **Claude Code** (`@claude`) and **Cursor** (`@cursor`). The owner is `@rudra`. Product context lives in `plan.md` (locked decisions, UI direction, schema, roadmap; kept on the owner's machine only, gitignored, so update it in place but never commit it); setup lives in `README.md`.
 
 Two agents work **in the same checkout at the same time**. Most rules below exist so you don't break each other's work.
 

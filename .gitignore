@@ -29,3 +29,6 @@ coverage.out
 
 # tasks: Backlog.md is kept on this machine only, never pushed
 backlog/
+
+# product plan: kept on this machine only (agents read it), not published
+/plan.md
