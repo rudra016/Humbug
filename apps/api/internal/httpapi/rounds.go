@@ -590,14 +590,43 @@ func hasKey(sources map[string]keys.Source) func(string) bool {
 
 func asCaller(m models.Model) callerJSON { return callerJSON{Family: m.Family, Model: m.Model} }
 
-// noKeyProblem explains why none of the plan's models for role can run: the
-// key (or allowance) problem of its best one.
+// noKeyProblem explains why none of the plan's models for role can run.
+// Without platform keys it names every provider that would do; with them,
+// it is the key (or allowance) problem of the best one.
 func noKeyProblem(s *server, allowance keys.Allowance, r models.Role) string {
 	offered := s.cfg.Models.Offered(allowance.Plan, r)
 	if len(offered) == 0 {
 		return fmt.Sprintf("the %s plan offers no %s models", s.cfg.Models.PlanName(allowance.Plan), r)
 	}
-	return keys.Problem(s.cfg, offered[0].Family, allowance)
+	if len(s.cfg.PlatformKeys) > 0 {
+		return keys.Problem(s.cfg, offered[0].Family, allowance)
+	}
+	var names []string
+	for _, m := range offered {
+		if n := providerNames[m.Family]; n != "" && !slices.Contains(names, n) {
+			names = append(names, n)
+		}
+	}
+	msg := "this workspace has no model provider key: add " + orList(names) + " key in settings"
+	if slices.ContainsFunc(offered, func(m models.Model) bool { return m.Family == "groq" }) {
+		msg += " (a free Groq key is enough to try Humbug)"
+	}
+	return msg
+}
+
+// orList is "an A, B or C".
+func orList(names []string) string {
+	if len(names) == 0 {
+		return "a"
+	}
+	out := names[0]
+	if len(names) > 1 {
+		out = strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+	}
+	if strings.ContainsRune("AEIOU", rune(out[0])) {
+		return "an " + out
+	}
+	return "a " + out
 }
 
 func separationProblem(err error) string {

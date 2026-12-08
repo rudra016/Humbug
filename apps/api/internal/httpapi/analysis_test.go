@@ -86,6 +86,7 @@ func TestAnalysisModelChoice(t *testing.T) {
 	_, _ = rand.Read(master)
 	e.withMasterKey(master)
 	admin := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "admin"}
+	e.s.cfg.Models = planScheme(t)
 	slug := e.createProject(admin, "Kettle bot", httpBot) // no key yet: not analyzed
 	if code, _ := e.do(admin, "PUT", "/provider-keys/openai", map[string]any{"key": "sk-test-not-real-0000"}); code != http.StatusOK {
 		t.Fatal("put key")

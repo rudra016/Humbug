@@ -117,9 +117,8 @@ Local runner (Go binary, open source)  ◄── pulls jobs over outbound HTTPS 
 One Go interface, `Model.Complete(ctx, messages, opts)`, in `packages/core/llm`. Anthropic goes through the official Go SDK (`anthropic-sdk-go/v2`, default model `claude-sonnet-5-5`, the only Anthropic model Humbug uses, owner 2026-12-06). OpenAI (Chat Completions) and Gemini (`generateContent`) go over plain HTTP with a shared client, so they add no dependencies. Groq (added 2026-12-05) reuses the OpenAI client against Groq's OpenAI-compatible endpoint. All four have timeouts, retries on 408/429/5xx, token usage and JSON-schema structured output. Each round has one model for the **caller** (persona) and one for the **validators**, and each analysis one model, all from the **model scheme** (`apps/api/internal/models`, hb-56): per plan, the models offered per role, best first; `MODELS_FILE` overrides it without a code change. Details in `docs/api.md` (Models).
 
 Rules (owner, 2026-12-05):
-- **Validators run on strong models**: OpenAI `gpt-4.1` on free and pro, Claude Sonnet 5.5 on premium (when there's an Anthropic key). Callers run on `gpt-4.1-mini` on every plan; analysis on `gpt-4.1-mini` (`gpt-4.1` on premium).
+- **Run on the keys in settings, best first** (owner, 2026-12-08, hb-132, for the open-source release): every role uses the best provider the workspace has a key for. Anthropic (Claude Sonnet 5.5) comes first, then OpenAI (`gpt-4.1-mini` plays and analyses, `gpt-4.1` grades), then Google (`gemini-3.5-flash-lite`), then Groq (`openai/gpt-oss-120b`). A free Groq key is enough to try Humbug; Settings recommends OpenAI or Anthropic for the best results. Every plan gets the same ladder while pricing is on hold.
 - **Separation** between caller and validator is a scheme setting. It is `none` for now (same maker, even the same model, is allowed) and becomes `model` (never the same model) at release. `maker` (`llm.CheckSeparation`, where Groq's `openai/gpt-oss-*` counts as OpenAI's) stays available.
-- **Groq is for local testing and the demo bot**: its models are offered only in local development.
 
 ### Bot adapters
 Same shapes as `bot.json` in the skill, plus agent support:
@@ -151,7 +150,7 @@ The owner's direction: **shape the validators and the personas around the connec
 - **Personas come from the profile** (section 6): the archetypes are matched to the project and given domain-specific briefs, expected behaviour and unknown terms.
 - **Validators get the profile as context**: what counts as an action for this bot, its known limits (so harness and data limits aren't blamed on the bot), the jargon to watch for, and the project's own idea of "expected". Validator prompts stay generic; the profile makes them project-specific.
 - **The golden set stays only as an internal regression check** on validator prompts and models (`make golden`). It is not a product feature and not a gate for users.
-- **Premium plus open source.** Users can bring their own provider keys (workspace settings). Without keys, the platform still works on **platform-provided keys, limited by the pricing plan** (usage caps per plan). Plans and metering are later work; the code should already pick "workspace key, else platform key if the plan allows" in one place.
+- **Premium plus open source.** Users can bring their own provider keys (workspace settings). Without keys, the platform still works on **platform-provided keys, limited by the pricing plan** (usage caps per plan). Plans and metering are later work; the code should already pick "workspace key, else platform key if the plan allows" in one place. **On hold for the open-source release (owner, 2026-12-08):** the plan, platform-key and allowance code stays, but production sets no `PLATFORM_*` key, so Humbug runs only on the keys a workspace saves, and the web hides the plan panel while `GET /usage` lists no platform keys (hb-133).
 
 ## 6. Persona generation (Locked direction, details Proposed)
 

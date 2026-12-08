@@ -42,7 +42,7 @@ func TestPersonaLibraryEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	// No key for the analysis model.
-	if code, body := e.do(admin, "POST", base+"/library", map[string]any{"faces": []int{9}}); code != http.StatusBadRequest || !strings.Contains(field(body, "model"), "no openai key") {
+	if code, body := e.do(admin, "POST", base+"/library", map[string]any{"faces": []int{9}}); code != http.StatusBadRequest || !strings.Contains(field(body, "model"), "no model provider key") {
 		t.Errorf("no key: %d %v", code, body)
 	}
 	if code, _ := e.do(admin, "PUT", "/provider-keys/openai", map[string]any{"key": "sk-test-not-real-0000"}); code != http.StatusOK {

@@ -12,29 +12,32 @@ func TestDefaultScheme(t *testing.T) {
 	if err := s.validate(); err != nil {
 		t.Fatal(err)
 	}
-	if m, _ := s.Pick("free", Validator, func(string) bool { return true }, nil); m != openai41 {
-		t.Errorf("free validator = %v", m)
+	only := func(families ...string) func(string) bool {
+		return func(f string) bool { return strings.Contains(strings.Join(families, ","), f) }
 	}
-	if m, _ := s.Pick("premium", Validator, func(string) bool { return true }, nil); m != sonnet {
-		t.Errorf("premium validator = %v", m)
-	}
-	if m, _ := s.Pick("premium", Validator, func(f string) bool { return f == "openai" }, nil); m != openai41 {
-		t.Errorf("premium validator without anthropic = %v", m)
-	}
-	if m, _ := s.Pick("enterprise", Caller, func(string) bool { return true }, nil); m != openaiMini {
-		t.Errorf("unknown plan falls back to free: %v", m)
-	}
-	for _, r := range Roles {
-		for _, m := range s.Offered("free", r) {
-			if m.Family == "groq" {
-				t.Errorf("%s offers groq outside local dev", r)
+	// The ladder (owner, 2026-12-08): Anthropic, then OpenAI, then Google,
+	// then Groq gpt-oss-120b, for every role and every plan.
+	for _, plan := range []string{"free", "pro", "premium", "enterprise"} {
+		for _, c := range []struct {
+			keys []string
+			want map[Role]Model
+		}{
+			{[]string{"groq"}, map[Role]Model{Caller: groq120, Validator: groq120, Analysis: groq120}},
+			{[]string{"gemini", "groq"}, map[Role]Model{Caller: geminiLite, Validator: geminiLite, Analysis: geminiLite}},
+			{[]string{"openai", "groq"}, map[Role]Model{Caller: openaiMini, Validator: openai41, Analysis: openaiMini}},
+			{[]string{"anthropic", "openai", "groq"}, map[Role]Model{Caller: sonnet, Validator: sonnet, Analysis: sonnet}},
+		} {
+			for r, want := range c.want {
+				if m, ok := s.Pick(plan, r, only(c.keys...), nil); !ok || m != want {
+					t.Errorf("%s %s with %v keys = %v, want %v", plan, r, c.keys, m, want)
+				}
 			}
 		}
 	}
-	if m, problem := Default(true).Find("free", Validator, "groq", ""); problem != "" || m != groqJudge {
-		t.Errorf("local groq validator = %v %q", m, problem)
+	if _, ok := s.Pick("free", Analysis, only(), nil); ok {
+		t.Error("picked a model without any key")
 	}
-	if _, problem := s.Find("free", Caller, "openai", "gpt-4.1"); !strings.Contains(problem, "free plan's caller models are openai/gpt-4.1-mini") {
+	if _, problem := s.Find("free", Caller, "openai", "gpt-4.1"); !strings.Contains(problem, "free plan's caller models are anthropic/claude-sonnet-5-5, openai/gpt-4.1-mini") {
 		t.Errorf("problem = %q", problem)
 	}
 }
@@ -75,7 +78,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Separation != SeparateModel || s.Offered("premium", Validator)[0].Model != "claude-sonnet-5-5" || s.Offered("free", Validator)[0] != openai41 {
+	if s.Separation != SeparateModel || s.Offered("premium", Validator)[0].Model != "claude-sonnet-5-5" || s.Offered("free", Validator)[0] != sonnet {
 		t.Errorf("loaded: %+v", s)
 	}
 	for body, want := range map[string]string{

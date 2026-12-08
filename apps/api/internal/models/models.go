@@ -28,8 +28,8 @@ const (
 // Roles in the order the API lists them.
 var Roles = []Role{Caller, Validator, Analysis}
 
-// Model is one offered model. Local models (Groq) are offered only in local
-// development, for testing and the demo bot.
+// Model is one offered model. A Local model (a MODELS_FILE can mark one) is
+// offered only in local development.
 type Model struct {
 	Family string `json:"family"`
 	Model  string `json:"model"`
@@ -87,36 +87,30 @@ var (
 	openai41   = Model{Family: "openai", Model: "gpt-4.1"}
 	sonnet     = Model{Family: "anthropic", Model: "claude-sonnet-5-5"}
 	geminiLite = Model{Family: "gemini", Model: "gemini-3.5-flash-lite"}
-	// Groq, local only. gpt-oss-120b scored 60/61 on the golden set (2026-12-05; Opus, no longer used, 61/61).
-	groqCaller = Model{Family: "groq", Model: "openai/gpt-oss-20b", Local: true}
-	groqJudge  = Model{Family: "groq", Model: "openai/gpt-oss-120b", Local: true}
-	groqQwen   = Model{Family: "groq", Model: "qwen/qwen3.8-27b", Local: true}
+	// gpt-oss-120b scored 60/61 on the golden set (2026-12-05); Groq's free
+	// tier is enough to try Humbug out.
+	groq120  = Model{Family: "groq", Model: "openai/gpt-oss-120b"}
+	groq20   = Model{Family: "groq", Model: "openai/gpt-oss-20b"}
+	groqQwen = Model{Family: "groq", Model: "qwen/qwen3.8-27b"}
 )
 
-// Default is the built-in scheme (owner, 2026-12-05): validators are strong
-// models (OpenAI gpt-4.1; Premium grades on Claude Sonnet 5.5 when it has an
-// Anthropic key), callers run on gpt-4.1-mini, analysis on gpt-4.1-mini
-// (gpt-4.1 on Premium). A workspace on a plan the scheme doesn't name gets
-// the free plan's models.
+// Default is the built-in scheme for the open-source release (owner,
+// 2026-12-08): every role runs on the best provider the workspace has a key
+// for, Anthropic (Claude Sonnet 5.5), then OpenAI (gpt-4.1-mini plays and
+// analyses, gpt-4.1 grades), then Google, then Groq (gpt-oss-120b). Every
+// plan gets the same models while pricing is on hold; the plan code stays
+// for when it returns.
 func Default(local bool) *Scheme {
-	standard := Plan{
-		Caller:    []Model{openaiMini, geminiLite, groqCaller},
-		Validator: []Model{openai41, groqJudge, groqQwen},
-		Analysis:  []Model{openaiMini, groqJudge},
+	open := Plan{
+		Caller:    []Model{sonnet, openaiMini, geminiLite, groq120, groq20},
+		Validator: []Model{sonnet, openai41, geminiLite, groq120, groqQwen},
+		Analysis:  []Model{sonnet, openaiMini, geminiLite, groq120},
 	}
 	return &Scheme{
 		Separation: SeparateNone,
-		Plans: map[string]Plan{
-			"free": standard,
-			"pro":  standard,
-			"premium": {
-				Caller:    []Model{openaiMini, openai41, geminiLite, groqCaller},
-				Validator: []Model{sonnet, openai41, groqJudge, groqQwen},
-				Analysis:  []Model{openai41, openaiMini, groqJudge},
-			},
-		},
-		Prices: defaultPrices(),
-		local:  local,
+		Plans:      map[string]Plan{"free": open, "pro": open, "premium": open},
+		Prices:     defaultPrices(),
+		local:      local,
 	}
 }
 

@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,30 @@ import (
 	"github.com/rudra016/humbug/apps/api/internal/auth"
 	"github.com/rudra016/humbug/apps/api/internal/models"
 )
+
+// planScheme is a scheme whose plans differ (free: OpenAI, Google and,
+// locally, Groq; premium adds gpt-4.1 callers and grades on Sonnet), as a
+// MODELS_FILE could set while pricing is on. The built-in scheme gives every
+// plan the same ladder (hb-132), so the plan logic is tested with this one.
+func planScheme(t *testing.T) *models.Scheme {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "models.json")
+	body := `{"plans":{
+	"free":{"caller":[{"family":"openai","model":"gpt-4.1-mini"},{"family":"gemini","model":"gemini-3.5-flash-lite"},{"family":"groq","model":"openai/gpt-oss-20b","local":true}],
+		"validator":[{"family":"openai","model":"gpt-4.1"},{"family":"groq","model":"openai/gpt-oss-120b","local":true}],
+		"analysis":[{"family":"openai","model":"gpt-4.1-mini"}]},
+	"premium":{"caller":[{"family":"openai","model":"gpt-4.1-mini"},{"family":"openai","model":"gpt-4.1"}],
+		"validator":[{"family":"anthropic","model":"claude-sonnet-5-5"},{"family":"openai","model":"gpt-4.1"}],
+		"analysis":[{"family":"openai","model":"gpt-4.1"},{"family":"openai","model":"gpt-4.1-mini"}]}}}`
+	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := models.Load(p, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
 
 // roundsEnv is a project with the starter personas (3 enabled), and OpenAI
 // and Anthropic keys (caller and validator).
@@ -46,7 +72,7 @@ func TestRoundsCreateGetCancelRetry(t *testing.T) {
 	counts := round["counts"].(map[string]any)
 	if round["label"] != "Round 1" || round["status"] != "pending" || round["total"] != float64(6) || counts["queued"] != float64(6) ||
 		caller["model"] != "gpt-4.1-mini" || round["max_turns"] != float64(16) || round["repeats"] != float64(2) ||
-		round["validator"].(map[string]any)["model"] != "gpt-4.1" {
+		round["validator"].(map[string]any)["model"] != "claude-sonnet-5-5" {
 		t.Fatalf("round = %v", round)
 	}
 	id := round["id"].(string)
@@ -107,6 +133,7 @@ func TestRoundsCreateGetCancelRetry(t *testing.T) {
 
 func TestRoundsValidation(t *testing.T) {
 	e, admin, slug := roundsEnv(t)
+	e.s.cfg.Models = planScheme(t)
 	viewer := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "viewer"}
 	base := "/projects/" + slug + "/rounds"
 
@@ -147,6 +174,7 @@ func TestRoundsValidation(t *testing.T) {
 
 func TestRoundModelChoice(t *testing.T) {
 	e, admin, slug := roundsEnv(t)
+	e.s.cfg.Models = planScheme(t)
 	base := "/projects/" + slug + "/rounds"
 	model := func(m map[string]any, k string) string {
 		v, _ := m[k].(map[string]any)
@@ -195,12 +223,12 @@ func TestRoundModelChoice(t *testing.T) {
 	if code != http.StatusBadRequest || !strings.Contains(field(r, "validator"), "both are made by openai") {
 		t.Errorf("one maker under separation maker: %d %v", code, r)
 	}
-	// No key at all for the plan's models: the key problem of the best one.
+	// No key at all for the plan's models: the providers that would do.
 	if code, _ := e.do(admin, "DELETE", "/provider-keys/openai", nil); code != http.StatusNoContent && code != http.StatusOK {
 		t.Fatalf("delete key: %d", code)
 	}
 	code, r = e.do(admin, "POST", base, map[string]any{})
-	if code != http.StatusBadRequest || !strings.Contains(field(r, "caller"), "no openai key") {
+	if code != http.StatusBadRequest || !strings.Contains(field(r, "caller"), "no model provider key: add an OpenAI key in settings") {
 		t.Errorf("no keys: %d %v", code, r)
 	}
 }
@@ -271,6 +299,7 @@ func TestRunScoresAndRetryAfterScoring(t *testing.T) {
 // GET /models is the plan's models per role, which can run, and the defaults.
 func TestModelsEndpoint(t *testing.T) {
 	e, admin, _ := roundsEnv(t)
+	e.s.cfg.Models = planScheme(t)
 	viewer := auth.Principal{UserID: e.user, WorkspaceID: e.wsA, Role: "viewer"}
 	code, m := e.do(viewer, "GET", "/models", nil)
 	if code != http.StatusOK || m["plan"] != "free" || m["separation"] != "none" {
