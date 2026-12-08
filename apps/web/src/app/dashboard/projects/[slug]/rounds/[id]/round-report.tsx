@@ -120,9 +120,9 @@ export function RoundReportPanel({
       {anyScored ? (
         <p className="mt-3 max-w-[80ch] text-[12px] text-ink-3">
           {old
-            ? "Scored under the old rule: a run failed on understanding below 3 or any failed check. Rescore to judge it by outcome. "
-            : "A run passes when the user got what they came for or a proper hand-off, the bot got them unstuck whenever they were lost, and it did nothing unasked. Understanding and same actions are quality signals. "}
-          A persona&rsquo;s scores show its worst run; hover a run for its own.
+            ? "Scored under the old rule. Rescore to judge it by outcome. "
+            : "A run passes when the user gets what they came for (or a proper hand-off), gets help when stuck, and nothing happens unasked. "}
+          Each row shows its worst run; hover a run for its own.
         </p>
       ) : null}
     </section>
