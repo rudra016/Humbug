@@ -4,7 +4,7 @@ import { HEADLINE } from "@/lib/site";
 
 // The share image for every page that doesn't make its own (hb-148).
 
-export const alt = "Humbug: find out who your chatbot leaves behind. Simulated customers test your bot.";
+export const alt = "Humbug: find out who your chatbot leaves behind. Test your bot free at humbug.rudrakumar.in.";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
@@ -23,28 +23,33 @@ export default function Image() {
       >
         <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", flex: 1 }}>
           <Wordmark size={40} />
-          <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
+          <div
+            style={{
+              fontFamily: "Bricolage",
+              fontSize: 84,
+              lineHeight: 1.02,
+              letterSpacing: -2.5,
+              color: C.ink,
+              maxWidth: 720,
+            }}
+          >
+            {HEADLINE}
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
             <div
               style={{
-                fontFamily: "Bricolage",
-                fontSize: 76,
-                lineHeight: 1.04,
-                letterSpacing: -2,
-                color: C.ink,
-                maxWidth: 760,
+                display: "flex",
+                background: C.accent,
+                color: "#fff8f2",
+                fontSize: 30,
+                fontWeight: 500,
+                padding: "16px 30px",
+                borderRadius: 12,
               }}
             >
-              {HEADLINE}
+              Test your bot free →
             </div>
-            <div style={{ fontSize: 30, lineHeight: 1.35, color: C.ink2, maxWidth: 720 }}>
-              Simulated customers talk to your bot several times each. See who left helped, who got stuck, and what
-              it did unasked.
-            </div>
-          </div>
-          <div style={{ display: "flex", gap: 28, fontSize: 24, color: C.ink3 }}>
-            <span style={{ fontWeight: 500, color: C.ink2 }}>humbug.rudrakumar.in</span>
-            <span>Open source</span>
-            <span>Any model provider</span>
+            <span style={{ fontSize: 26, color: C.ink3 }}>humbug.rudrakumar.in</span>
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 300 }}>
