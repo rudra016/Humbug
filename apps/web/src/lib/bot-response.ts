@@ -8,6 +8,8 @@ export type StreamDraft = {
   done: string;
   /** Empty string means leave the default idle (30s). */
   idleMs: string;
+  /** WebSocket quiet gap in ms; empty means default 2000. */
+  quietMs: string;
 };
 
 export type ResponseDraft = {
@@ -23,6 +25,7 @@ export const defaultStreamDraft = (): StreamDraft => ({
   event: "",
   done: "",
   idleMs: "",
+  quietMs: "",
 });
 
 export const defaultResponseDraft = (): ResponseDraft => ({
@@ -61,6 +64,11 @@ function streamDraftFromConfig(v: unknown): StreamDraft {
     draft.idleMs = String(Math.round(s.idle_ms));
   } else if (typeof s.idle_ms === "string" && s.idle_ms.trim()) {
     draft.idleMs = s.idle_ms.trim();
+  }
+  if (typeof s.quiet_ms === "number" && Number.isFinite(s.quiet_ms) && s.quiet_ms > 0) {
+    draft.quietMs = String(Math.round(s.quiet_ms));
+  } else if (typeof s.quiet_ms === "string" && s.quiet_ms.trim()) {
+    draft.quietMs = s.quiet_ms.trim();
   }
   return draft;
 }
@@ -141,6 +149,11 @@ function streamFromDraft(draft: StreamDraft): Record<string, unknown> | undefine
   if (idleRaw) {
     const idle = Number(idleRaw);
     if (Number.isFinite(idle) && idle > 0) out.idle_ms = Math.round(idle);
+  }
+  const quietRaw = draft.quietMs.trim();
+  if (quietRaw) {
+    const quiet = Number(quietRaw);
+    if (Number.isFinite(quiet) && quiet > 0) out.quiet_ms = Math.round(quiet);
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }

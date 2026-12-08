@@ -17,8 +17,9 @@ function projectUrl(project: Project): string {
 
 function projectAdapter(
   project: Project,
-): "http" | "chat_completions" | "command" {
+): "http" | "chat_completions" | "websocket" | "command" {
   if (project.bot_config.type === "chat_completions") return "chat_completions";
+  if (project.bot_config.type === "websocket") return "websocket";
   if (project.bot_config.type === "command") return "command";
   return "http";
 }
@@ -65,7 +66,7 @@ export function EditProjectButton({
         canManageSecrets,
       }}
       title="Edit bot"
-      description="Update the name, endpoint and authentication. The slug stays the same; other bot config (templates, response paths) is kept. The next round uses the new config."
+      description="Update the name, HTTP or WebSocket endpoint and authentication. The slug stays the same; other bot config (templates, response paths) is kept. The next round uses the new config."
       submitLabel="Save changes"
       pendingLabel="Saving…"
       trigger={(open) => {

@@ -26,6 +26,8 @@ import { Select } from "@/components/select";
 
 const initial: ProjectFormState = {};
 
+type BotAdapter = "http" | "chat_completions" | "websocket" | "command";
+
 type Mode =
   | { kind: "create" }
   | {
@@ -33,7 +35,7 @@ type Mode =
       slug: string;
       name: string;
       url: string;
-      adapter: "http" | "chat_completions" | "command";
+      adapter: BotAdapter;
       botConfig: Record<string, unknown>;
       /** Secret names already stored (values never shown). */
       setSecrets: string[];
@@ -67,6 +69,9 @@ export function ProjectFormModal({
       ? responseDraftFromConfig(mode.botConfig)
       : defaultResponseDraft(),
   );
+  const [adapter, setAdapter] = useState<BotAdapter>(() =>
+    mode.kind === "edit" ? mode.adapter : "http",
+  );
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -89,9 +94,11 @@ export function ProjectFormModal({
     if (mode.kind === "edit") {
       setAuth(authDraftFromConfig(mode.botConfig));
       setResponse(responseDraftFromConfig(mode.botConfig));
+      setAdapter(mode.adapter);
     } else {
       setAuth(defaultAuthDraft());
       setResponse(defaultResponseDraft());
+      setAdapter("http");
     }
     setOpen(true);
   }
@@ -107,17 +114,25 @@ export function ProjectFormModal({
           url: state.values?.url,
         };
 
-  const urlLabel = mode.kind === "edit" && mode.adapter === "command" ? "Command" : "Bot endpoint URL";
+  const urlLabel =
+    adapter === "command"
+      ? "Command"
+      : adapter === "websocket"
+        ? "WebSocket URL"
+        : "Bot endpoint URL";
   const urlPlaceholder =
-    mode.kind === "edit" && mode.adapter === "command"
+    adapter === "command"
       ? "python bot.py"
-      : "https://example.com/chat";
+      : adapter === "websocket"
+        ? "ws://127.0.0.1:9999/chat/ws"
+        : "https://example.com/chat";
   const idPrefix = mode.kind === "edit" ? `edit-${mode.slug}` : "create";
-  // Create always uses http; edit skips auth for the local command adapter.
-  const showAuth = mode.kind === "create" || mode.adapter !== "command";
+  // Edit skips auth for the local command adapter.
+  const showAuth = adapter !== "command";
   const setSecrets = mode.kind === "edit" ? mode.setSecrets : [];
   // Creator is an owner/admin of the new project; edit respects canManageSecrets.
   const canManageSecrets = mode.kind === "create" ? true : mode.canManageSecrets;
+  const canPickAdapter = mode.kind === "create" || mode.adapter !== "command";
 
   return (
     <>
@@ -132,11 +147,9 @@ export function ProjectFormModal({
       >
         <form action={formAction} className="p-5">
           {mode.kind === "edit" ? (
-            <>
-              <input type="hidden" name="slug" value={mode.slug} />
-              <input type="hidden" name="adapter" value={mode.adapter} />
-            </>
+            <input type="hidden" name="slug" value={mode.slug} />
           ) : null}
+          <input type="hidden" name="adapter" value={adapter} />
 
           <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
           <p className="mt-2 text-sm text-ink-2">{description}</p>
@@ -152,6 +165,39 @@ export function ProjectFormModal({
               autoComplete="off"
               autoFocus
             />
+
+            {canPickAdapter ? (
+              <div>
+                <p className="text-sm font-medium text-ink">Connection</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Connection">
+                  {(
+                    [
+                      { id: "http" as const, label: "HTTP" },
+                      { id: "websocket" as const, label: "WebSocket" },
+                      ...(mode.kind === "edit" && mode.adapter === "chat_completions"
+                        ? [{ id: "chat_completions" as const, label: "Chat completions" }]
+                        : []),
+                    ] as { id: BotAdapter; label: string }[]
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={adapter === m.id}
+                      onClick={() => setAdapter(m.id)}
+                      className={`rounded-control px-3 py-1.5 text-sm ${
+                        adapter === m.id
+                          ? "bg-ink text-paper"
+                          : "border border-line bg-paper text-ink-2 hover:bg-paper-sunk hover:text-ink"
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
             <Field
               idPrefix={idPrefix}
               label={urlLabel}
@@ -159,7 +205,7 @@ export function ProjectFormModal({
               placeholder={urlPlaceholder}
               defaultValue={defaults.url}
               error={state.fields?.url}
-              inputMode={mode.kind === "edit" && mode.adapter === "command" ? undefined : "url"}
+              inputMode={adapter === "command" ? undefined : "url"}
             />
 
             {showAuth ? (
@@ -179,6 +225,7 @@ export function ProjectFormModal({
                   idPrefix={idPrefix}
                   response={response}
                   setResponse={setResponse}
+                  isWebSocket={adapter === "websocket"}
                 />
               </>
             ) : null}
@@ -522,10 +569,12 @@ function ResponseFields({
   idPrefix,
   response,
   setResponse,
+  isWebSocket = false,
 }: {
   idPrefix: string;
   response: ResponseDraft;
   setResponse: (next: ResponseDraft) => void;
+  isWebSocket?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [streamOpen, setStreamOpen] = useState(false);
@@ -564,6 +613,7 @@ function ResponseFields({
       <input type="hidden" name="response_stream_event" value={response.stream.event} />
       <input type="hidden" name="response_stream_done" value={response.stream.done} />
       <input type="hidden" name="response_stream_idle_ms" value={response.stream.idleMs} />
+      <input type="hidden" name="response_stream_quiet_ms" value={response.stream.quietMs} />
     </>
   );
 
@@ -647,7 +697,9 @@ function ResponseFields({
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-ink">Streaming</p>
                 <p className="mt-1 text-[13px] text-ink-2">
-                  Most streaming bots work without these.
+                  {isWebSocket
+                    ? "Optional. End a turn on a done frame or after a quiet gap (default 2000 ms)."
+                    : "Most streaming bots work without these."}
                 </p>
               </div>
               <ChevronDown
@@ -658,43 +710,73 @@ function ResponseFields({
             </button>
             {streamOpen ? (
               <div className="space-y-3 rounded-control border border-line bg-card px-3 py-3">
-                <Field
-                  idPrefix={idPrefix}
-                  label="Text path per event"
-                  name="response_stream_text"
-                  value={response.stream.text}
-                  onChange={(e) => patchStream({ text: e.target.value })}
-                  placeholder="choices[0].delta.content"
-                  className="font-mono text-[13px]"
-                />
-                <Field
-                  idPrefix={idPrefix}
-                  label="Event name"
-                  name="response_stream_event"
-                  value={response.stream.event}
-                  onChange={(e) => patchStream({ event: e.target.value })}
-                  placeholder="message"
-                  className="font-mono text-[13px]"
-                />
-                <Field
-                  idPrefix={idPrefix}
-                  label="Done marker"
-                  name="response_stream_done"
-                  value={response.stream.done}
-                  onChange={(e) => patchStream({ done: e.target.value })}
-                  placeholder="[DONE]"
-                  className="font-mono text-[13px]"
-                />
-                <Field
-                  idPrefix={idPrefix}
-                  label="Idle limit (ms)"
-                  name="response_stream_idle_ms"
-                  value={response.stream.idleMs}
-                  onChange={(e) => patchStream({ idleMs: e.target.value })}
-                  placeholder="30000"
-                  inputMode="numeric"
-                  className="font-mono text-[13px]"
-                />
+                {isWebSocket ? (
+                  <>
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Done marker"
+                      name="response_stream_done"
+                      value={response.stream.done}
+                      onChange={(e) => patchStream({ done: e.target.value })}
+                      placeholder="type=done"
+                      className="font-mono text-[13px]"
+                    />
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Quiet gap (ms)"
+                      name="response_stream_quiet_ms"
+                      value={response.stream.quietMs}
+                      onChange={(e) => patchStream({ quietMs: e.target.value })}
+                      placeholder="2000"
+                      inputMode="numeric"
+                      className="font-mono text-[13px]"
+                    />
+                    <input type="hidden" name="response_stream_text" value={response.stream.text} />
+                    <input type="hidden" name="response_stream_event" value={response.stream.event} />
+                    <input type="hidden" name="response_stream_idle_ms" value={response.stream.idleMs} />
+                  </>
+                ) : (
+                  <>
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Text path per event"
+                      name="response_stream_text"
+                      value={response.stream.text}
+                      onChange={(e) => patchStream({ text: e.target.value })}
+                      placeholder="choices[0].delta.content"
+                      className="font-mono text-[13px]"
+                    />
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Event name"
+                      name="response_stream_event"
+                      value={response.stream.event}
+                      onChange={(e) => patchStream({ event: e.target.value })}
+                      placeholder="message"
+                      className="font-mono text-[13px]"
+                    />
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Done marker"
+                      name="response_stream_done"
+                      value={response.stream.done}
+                      onChange={(e) => patchStream({ done: e.target.value })}
+                      placeholder="[DONE]"
+                      className="font-mono text-[13px]"
+                    />
+                    <Field
+                      idPrefix={idPrefix}
+                      label="Idle limit (ms)"
+                      name="response_stream_idle_ms"
+                      value={response.stream.idleMs}
+                      onChange={(e) => patchStream({ idleMs: e.target.value })}
+                      placeholder="30000"
+                      inputMode="numeric"
+                      className="font-mono text-[13px]"
+                    />
+                    <input type="hidden" name="response_stream_quiet_ms" value={response.stream.quietMs} />
+                  </>
+                )}
               </div>
             ) : (
               streamHidden

@@ -8,7 +8,7 @@ export function NewProjectModal() {
     <ProjectFormModal
       mode={{ kind: "create" }}
       title="Point Humbug at a bot"
-      description="Name the project, give the HTTP endpoint, and set up authentication if the bot needs a sign-in or API key before the first check."
+      description="Name the project, point at an HTTP or WebSocket bot, and set up authentication if it needs a sign-in or API key before the first check."
       submitLabel="Create project"
       pendingLabel="Creating…"
       trigger={(open) => (

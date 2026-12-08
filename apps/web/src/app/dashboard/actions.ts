@@ -36,7 +36,7 @@ export type CreateProjectState = ProjectFormState;
 function validateNameUrl(
   name: string,
   url: string,
-  kind: "url" | "command" = "url",
+  kind: "url" | "websocket" | "command" = "url",
 ): { name?: string; url?: string } {
   const fields: { name?: string; url?: string } = {};
   if (!name) fields.name = "required";
@@ -52,8 +52,25 @@ function validateNameUrl(
     } catch {
       fields.url = "must be an absolute http or https URL";
     }
+  } else if (kind === "websocket") {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol !== "ws:" && parsed.protocol !== "wss:") {
+        fields.url = "must be a ws or wss URL";
+      }
+    } catch {
+      fields.url = "must be an absolute ws or wss URL";
+    }
   }
   return fields;
+}
+
+function adapterKind(
+  adapter: string,
+): "url" | "websocket" | "command" {
+  if (adapter === "command") return "command";
+  if (adapter === "websocket") return "websocket";
+  return "url";
 }
 
 export async function createProject(
@@ -62,8 +79,11 @@ export async function createProject(
 ): Promise<ProjectFormState> {
   const name = String(formData.get("name") ?? "").trim();
   const url = String(formData.get("url") ?? "").trim();
+  const adapterRaw = String(formData.get("adapter") ?? "http").trim();
+  const adapter =
+    adapterRaw === "websocket" ? "websocket" : "http";
   const values = { name, url };
-  const fields = validateNameUrl(name, url);
+  const fields = validateNameUrl(name, url, adapterKind(adapter));
 
   if (fields.name || fields.url) {
     return { fields, values, error: "Fix the highlighted fields." };
@@ -82,7 +102,7 @@ export async function createProject(
   let bot_config = mergeBotConfig(
     {},
     {
-      type: "http",
+      type: adapter,
       url,
       headers: authPatch.headers,
       auth: authPatch.auth,
@@ -148,7 +168,7 @@ export async function updateProject(
     return { error: "Missing project.", values };
   }
 
-  const fields = validateNameUrl(name, url, adapter === "command" ? "command" : "url");
+  const fields = validateNameUrl(name, url, adapterKind(adapter));
   if (fields.name || fields.url) {
     return { fields, values, error: "Fix the highlighted fields." };
   }
@@ -280,6 +300,7 @@ function readResponseDraft(formData: FormData): ResponseDraft {
       event: String(formData.get("response_stream_event") ?? ""),
       done: String(formData.get("response_stream_done") ?? ""),
       idleMs: String(formData.get("response_stream_idle_ms") ?? ""),
+      quietMs: String(formData.get("response_stream_quiet_ms") ?? ""),
     },
   };
 }

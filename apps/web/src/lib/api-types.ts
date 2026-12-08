@@ -5,8 +5,10 @@ export type Me = {
   workspace: { id: string; name: string; slug: string | null; role: string } | null;
 };
 
+export type BotAdapter = "http" | "chat_completions" | "websocket" | "command";
+
 export type BotConfig = {
-  type: "http" | "chat_completions" | "command";
+  type: BotAdapter;
   url?: string;
   command?: string;
   [key: string]: unknown;
@@ -54,6 +56,7 @@ export function adapterLabel(config: BotConfig | null | undefined): string {
   if (!config?.type) return "unknown";
   if (config.type === "http") return "HTTP";
   if (config.type === "chat_completions") return "Chat completions";
+  if (config.type === "websocket") return "WebSocket";
   if (config.type === "command") return "Command";
   return config.type;
 }
