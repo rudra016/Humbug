@@ -74,10 +74,7 @@ async function SharedRoundBody({ params }: PageProps) {
         canWrite={false}
         roundStatus={data.round.status}
         hasValidator={Boolean(data.round.validator)}
-        runHref={(runId, turn) => {
-          const base = `/r/${encodeURIComponent(token)}/runs/${encodeURIComponent(runId)}`;
-          return turn != null ? `${base}#turn-${turn}` : base;
-        }}
+        runHrefBase={`/r/${encodeURIComponent(token)}/runs/`}
       />
     </main>
   );

@@ -47,8 +47,8 @@ export function RoundReportPanel({
   canWrite,
   roundStatus,
   hasValidator,
-  /** Override run links (shared report pages). Default: dashboard run URL. */
-  runHref,
+  /** Override run link prefix (shared report pages), e.g. `/r/<token>/runs/`. */
+  runHrefBase,
 }: {
   slug: string;
   roundId: string;
@@ -58,14 +58,14 @@ export function RoundReportPanel({
   /** The round's status: decides whether an unscored persona is still being scored. */
   roundStatus: string;
   hasValidator: boolean;
-  runHref?: (runId: string, turn?: number | null) => string;
+  runHrefBase?: string;
 }) {
-  const linkFor = runHref
-    ? runHref
-    : (runId: string, turn?: number | null) => {
-        const base = `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}?round=${encodeURIComponent(roundId)}`;
-        return turn != null ? `${base}#turn-${turn}` : base;
-      };
+  const linkFor = (runId: string, turn?: number | null) => {
+    const base = runHrefBase
+      ? `${runHrefBase}${encodeURIComponent(runId)}`
+      : `/dashboard/projects/${encodeURIComponent(slug)}/runs/${encodeURIComponent(runId)}?round=${encodeURIComponent(roundId)}`;
+    return turn != null ? `${base}#turn-${turn}` : base;
+  };
   const rows = buildRows(report, runs);
   const active = ["pending", "running", "scoring"].includes(roundStatus);
   const anyScored = rows.some((r) => r.report?.scored);
