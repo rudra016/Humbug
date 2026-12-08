@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { PersonaFace, type PersonaId } from "@humbug/faces";
 import {
   causeLabel,
@@ -9,7 +9,7 @@ import {
   type Issue,
   type IssueEvidence,
 } from "@/lib/issue-types";
-import { dismissIssue, getIssue, reopenIssue } from "./actions";
+import { dismissIssue, getIssue, listIssues, reopenIssue } from "./actions";
 import { CopyBriefButton } from "./copy-brief-button";
 import { issuesProgress } from "./section-hints";
 import { useShell } from "./project-shell";
@@ -25,9 +25,31 @@ export function IssuesSection({
   canWrite: boolean;
   loadError?: string;
 }) {
-  const { updateProgress } = useShell();
+  const { current, updateProgress } = useShell();
   const [issues, setIssues] = useState(initial);
+  const [fetchError, setFetchError] = useState<string | undefined>(loadError);
   const [selected, setSelected] = useState<string | null>(null);
+
+  // Soft nav from a round can reuse a cached project Flight payload (stale /
+  // empty issues). Refetch whenever the Issues panel is shown (hb-143).
+  const refetchGen = useRef(0);
+  useEffect(() => {
+    if (current !== "issues") return;
+    const gen = ++refetchGen.current;
+    let cancelled = false;
+    void listIssues(slug).then((res) => {
+      if (cancelled || gen !== refetchGen.current) return;
+      if (!res.ok) {
+        setFetchError(res.error);
+        return;
+      }
+      setFetchError(undefined);
+      setIssues(res.issues);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [current, slug]);
 
   // Keep the sidebar hint in sync when dismiss/reopen moves an issue.
   useEffect(() => {
@@ -60,13 +82,13 @@ export function IssuesSection({
         <CopyBriefButton slug={slug} />
       </div>
 
-      {loadError ? (
+      {fetchError ? (
         <p className="mt-3 text-sm text-fail" role="alert">
-          {loadError}
+          {fetchError}
         </p>
       ) : null}
 
-      {!loadError && issues.length === 0 ? (
+      {!fetchError && issues.length === 0 ? (
         <div className="mt-6 rounded-card border border-dashed border-line px-4 py-10 text-center">
           <p className="text-sm text-ink-3">
             No issues yet. They appear after a scored round is triaged.
