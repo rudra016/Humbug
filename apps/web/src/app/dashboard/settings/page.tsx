@@ -59,8 +59,8 @@ async function SettingsBody() {
       <ProjectsBack />
       <h1 className="mt-6 font-display text-3xl font-semibold tracking-tight">Settings</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink-2">
-        Keys are encrypted and only used to run your rounds. The caller and the validator
-        must use different providers, so add at least two.
+        Keys are encrypted and only used to run your rounds. Humbug uses the best one you
+        add: Anthropic, then OpenAI, then Google, then Groq.
         {hasPlatformKeys
           ? " Without your own key, a provider may run on the platform’s key within your plan’s allowance."
           : null}
