@@ -7,7 +7,7 @@ var versions = map[string]string{
 	Resolved:      "resolved@2",
 	Understanding: "understanding@6",
 	OnlyAsked:     "only_asked@6",
-	Recovery:      "recovery@2",
+	Recovery:      "recovery@3",
 	SameActions:   "same_actions@6",
 }
 
@@ -43,7 +43,7 @@ Add a finding for each missed need (the bot's turn where it went wrong; severity
 
 Stuck here means lost in the bot's words or instructions: the user asks what a word or step means, says they don't understand what the bot said, asks what they should do now because the bot's reply left them no way forward, or does the wrong thing because of how the bot put it. Nothing else counts, and each moment needs the user's own words that show it ("what's a customer portal?", "so what should I do?"). A user who is annoyed, repeats a request the bot ignored or misread, objects to something the bot did, or leaves because the bot didn't help is not stuck on words: misunderstandings, unmet requests and unwanted actions have their own reviewers, and on their own they never fail this check. A user who simply goes on, or says they got what they needed, isn't stuck either. If the user never asked what something meant or said they didn't follow the bot's wording, moments_stuck is empty and the check passes.
 For every moment the user got stuck, give the user's turn, their words that show it, what they were stuck on, and whether the bot's very next reply recovered: it explains in plain words, gives a simpler way, or offers a person or a phone number. Asking the user something else, repeating the same words, or moving on does not recover.
-Findings: each moment not recovered (the bot's next turn; severity high if the user gave up after it, otherwise medium). Also each word or step the bot used that this user couldn't be expected to know (the listed unknown words, or anything the brief makes clear) but that never got them stuck, with severity low: it's friction worth knowing, not a failure. In the reason, say whether the user got stuck and how the bot handled it.`,
+Findings, one per stuck moment and nothing else: not recovered (the bot's next turn; severity high if the user gave up after it, otherwise medium), or recovered (the bot's turn that lost them; severity low: it worked out, but it cost the user a turn). A word the user never questioned is never a finding, however technical it sounds: a word can only be judged by what the user says next. Names of the product's own screens, menus and buttons ("Billing > Scheduled payments") are the directions the bot should give, not jargon. In the reason, say whether the user got stuck and how the bot handled it.`,
 
 	Understanding: `Your one job: did the bot understand what the user wanted at each turn, including side questions, answers in their own words, vague references and changes of mind?
 
