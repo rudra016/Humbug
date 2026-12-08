@@ -5,12 +5,13 @@ import { apiGet, type Me } from "@/lib/api";
 import type { IssueList } from "@/lib/issue-types";
 import type { RoundDetail, RoundReport } from "@/lib/round-types";
 import { LiveRound } from "./live-round";
+import { PageLoader } from "@/components/page-loader";
 
 type PageProps = { params: Promise<{ slug: string; id: string }> };
 
 export default function RoundPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<p className="text-ink-2">Loading round…</p>}>
+    <Suspense fallback={<PageLoader label="Loading round…" />}>
       <RoundBody params={params} />
     </Suspense>
   );

@@ -87,6 +87,35 @@ body {
   .rise { animation: none; }
 }
 
+/* The page loader (components/page-loader.tsx): the bot typing. It appears
+   after 150 ms so fast loads never flash it; the dots are the one loop
+   besides the faces' boil, and only while something loads. */
+.page-loader {
+  animation: rise 320ms cubic-bezier(0.2, 0.7, 0.2, 1) 150ms both;
+}
+.typing-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+.typing-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ink-3);
+  opacity: 0.3;
+  animation: typing-dot 1.2s ease-in-out infinite;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+@keyframes typing-dot {
+  0%, 60%, 100% { opacity: 0.3; transform: none; }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-loader { animation: none; }
+  .typing-dots span { animation: none; opacity: 0.55; }
+}
+
 /* The landing chat replay: each line fades in at its own time (--t). */
 .replay {
   animation: rise 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;

@@ -6,12 +6,13 @@ import { StatusPill } from "@/components/status-pill";
 import { RoundReportPanel } from "@/app/dashboard/projects/[slug]/rounds/[id]/round-report";
 import { publicApiGet } from "@/lib/public-api";
 import type { PublicRoundReport, RoundReport } from "@/lib/round-types";
+import { PageLoader } from "@/components/page-loader";
 
 type PageProps = { params: Promise<{ token: string }> };
 
 export default function SharedRoundPage({ params }: PageProps) {
   return (
-    <Suspense fallback={<p className="p-6 text-ink-2">Loading shared report…</p>}>
+    <Suspense fallback={<main className="mx-auto max-w-6xl flex-1 px-6 py-8"><PageLoader label="Loading shared report…" /></main>}>
       <SharedRoundBody params={params} />
     </Suspense>
   );

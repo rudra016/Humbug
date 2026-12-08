@@ -6,6 +6,7 @@ import { apiGet, type Me } from "@/lib/api";
 import type { RunView } from "@/lib/run-types";
 import { RetryRunButton } from "../../round-actions";
 import { LiveTranscript } from "./live-transcript";
+import { PageLoader } from "@/components/page-loader";
 
 type PageProps = {
   params: Promise<{ slug: string; id: string }>;
@@ -14,7 +15,7 @@ type PageProps = {
 
 export default function RunPage({ params, searchParams }: PageProps) {
   return (
-    <Suspense fallback={<p className="text-ink-2">Loading run…</p>}>
+    <Suspense fallback={<PageLoader label="Loading conversation…" />}>
       <RunBody params={params} searchParams={searchParams} />
     </Suspense>
   );
