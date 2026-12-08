@@ -275,6 +275,12 @@ function readResponseDraft(formData: FormData): ResponseDraft {
     session: String(formData.get("response_session") ?? ""),
     ends: readPathLabelRows(formData, "response_end_path", "response_end_label"),
     notes: readPathLabelRows(formData, "response_note_path", "response_note_label"),
+    stream: {
+      text: String(formData.get("response_stream_text") ?? ""),
+      event: String(formData.get("response_stream_event") ?? ""),
+      done: String(formData.get("response_stream_done") ?? ""),
+      idleMs: String(formData.get("response_stream_idle_ms") ?? ""),
+    },
   };
 }
 

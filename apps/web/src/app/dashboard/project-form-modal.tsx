@@ -528,9 +528,14 @@ function ResponseFields({
   setResponse: (next: ResponseDraft) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [streamOpen, setStreamOpen] = useState(false);
 
   function patch(partial: Partial<ResponseDraft>) {
     setResponse({ ...response, ...partial });
+  }
+
+  function patchStream(partial: Partial<ResponseDraft["stream"]>) {
+    patch({ stream: { ...response.stream, ...partial } });
   }
 
   function updateRow(
@@ -552,6 +557,15 @@ function ResponseFields({
   function removeRow(key: "ends" | "notes", index: number) {
     patch({ [key]: response[key].filter((_, i) => i !== index) });
   }
+
+  const streamHidden = (
+    <>
+      <input type="hidden" name="response_stream_text" value={response.stream.text} />
+      <input type="hidden" name="response_stream_event" value={response.stream.event} />
+      <input type="hidden" name="response_stream_done" value={response.stream.done} />
+      <input type="hidden" name="response_stream_idle_ms" value={response.stream.idleMs} />
+    </>
+  );
 
   return (
     <div id="edit-bot-response" className="space-y-3 scroll-mt-4">
@@ -622,6 +636,70 @@ function ResponseFields({
             onAdd={() => addRow("notes")}
             onRemove={(i) => removeRow("notes", i)}
           />
+
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => setStreamOpen((v) => !v)}
+              aria-expanded={streamOpen}
+              className="flex w-full items-center gap-2 text-left"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium text-ink">Streaming</p>
+                <p className="mt-1 text-[13px] text-ink-2">
+                  Most streaming bots work without these.
+                </p>
+              </div>
+              <ChevronDown
+                aria-hidden
+                className={`size-4 shrink-0 text-ink-3 transition-transform ${streamOpen ? "rotate-180" : ""}`}
+                strokeWidth={1.75}
+              />
+            </button>
+            {streamOpen ? (
+              <div className="space-y-3 rounded-control border border-line bg-card px-3 py-3">
+                <Field
+                  idPrefix={idPrefix}
+                  label="Text path per event"
+                  name="response_stream_text"
+                  value={response.stream.text}
+                  onChange={(e) => patchStream({ text: e.target.value })}
+                  placeholder="choices[0].delta.content"
+                  className="font-mono text-[13px]"
+                />
+                <Field
+                  idPrefix={idPrefix}
+                  label="Event name"
+                  name="response_stream_event"
+                  value={response.stream.event}
+                  onChange={(e) => patchStream({ event: e.target.value })}
+                  placeholder="message"
+                  className="font-mono text-[13px]"
+                />
+                <Field
+                  idPrefix={idPrefix}
+                  label="Done marker"
+                  name="response_stream_done"
+                  value={response.stream.done}
+                  onChange={(e) => patchStream({ done: e.target.value })}
+                  placeholder="[DONE]"
+                  className="font-mono text-[13px]"
+                />
+                <Field
+                  idPrefix={idPrefix}
+                  label="Idle limit (ms)"
+                  name="response_stream_idle_ms"
+                  value={response.stream.idleMs}
+                  onChange={(e) => patchStream({ idleMs: e.target.value })}
+                  placeholder="30000"
+                  inputMode="numeric"
+                  className="font-mono text-[13px]"
+                />
+              </div>
+            ) : (
+              streamHidden
+            )}
+          </div>
         </div>
       ) : (
         <>
@@ -640,6 +718,7 @@ function ResponseFields({
               <input type="hidden" name="response_note_label" value={row.label} />
             </span>
           ))}
+          {streamHidden}
         </>
       )}
     </div>

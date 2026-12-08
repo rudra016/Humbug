@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BotFace, PersonaFace } from "@humbug/faces";
 import { ChatText } from "@/components/chat-text";
 import { StatusPill } from "@/components/status-pill";
+import { formatReplyLatency } from "@/lib/latency";
 import type {
   FindingSeverity,
   RunView,
@@ -134,7 +135,11 @@ export function TranscriptViewer({
                         <div className="mt-0.5">
                           <ChatText text={turn.text} />
                         </div>
-                        <TurnMeta at={turn.at} latencyMs={turn.latency_ms} />
+                        <TurnMeta
+                          at={turn.at}
+                          latencyMs={turn.latency_ms}
+                          firstWordMs={turn.first_word_ms}
+                        />
                       </div>
                     </div>
                   )}
@@ -381,11 +386,20 @@ function runResult(scores: Score[]): "pass" | "fail" | null {
   return null;
 }
 
-function TurnMeta({ at, latencyMs }: { at: string; latencyMs?: number }) {
+function TurnMeta({
+  at,
+  latencyMs,
+  firstWordMs,
+}: {
+  at: string;
+  latencyMs?: number;
+  firstWordMs?: number;
+}) {
+  const timing = formatReplyLatency(latencyMs, firstWordMs);
   return (
     <p className="mt-1 text-[12px] tabular-nums text-ink-3">
       {formatTime(at)}
-      {latencyMs != null ? ` · ${latencyMs}ms` : null}
+      {timing ? ` · ${timing}` : null}
     </p>
   );
 }

@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { PlugZap } from "lucide-react";
 import { AuthProblemHint } from "@/components/auth-problem-hint";
+import { formatReplyLatency } from "@/lib/latency";
 import { checkConnection, setReplyPath, type CheckConnectionState } from "./actions";
 import type { CheckStep } from "@/lib/api-types";
 
@@ -164,14 +165,22 @@ function StepRow({ slug, step }: { slug: string; step: CheckStep }) {
     });
   }
 
+  const streamed = (step.events ?? 0) > 0;
+  const timing = formatReplyLatency(step.latency_ms, step.first_word_ms);
+
   return (
     <li className="rounded-control bg-paper px-3 py-2.5">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-[13px] font-medium text-ink">{label}</span>
         <span className="text-[12px] tabular-nums text-ink-3">
           {step.status > 0 ? `HTTP ${step.status}` : "no response"}
-          {step.latency_ms > 0 ? ` · ${step.latency_ms}ms` : ""}
+          {timing ? ` · ${timing}` : ""}
         </span>
+        {streamed ? (
+          <span className="text-[12px] text-ink-3">
+            Streamed in {step.events} event{step.events === 1 ? "" : "s"}
+          </span>
+        ) : null}
         {step.error ? <span className="text-[12px] text-fail">{step.error}</span> : null}
       </div>
 

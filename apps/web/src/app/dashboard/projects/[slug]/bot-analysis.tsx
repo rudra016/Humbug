@@ -13,6 +13,7 @@ import { ChevronDown, RefreshCw, ScanSearch } from "lucide-react";
 import { AuthProblemHint } from "@/components/auth-problem-hint";
 import { ProviderIcon } from "@/components/provider-icon";
 import { isAuthSetupProblem } from "@/lib/edit-bot-auth";
+import { formatReplyLatency } from "@/lib/latency";
 import {
   isActiveAnalysis,
   type Analysis,
@@ -443,7 +444,14 @@ function ProbeConversation({
                 {p.error ? (
                   <p className="text-fail">{p.error}</p>
                 ) : p.reply ? (
-                  <p className="rounded-control bg-paper-sunk px-3 py-2 text-ink-2">{p.reply}</p>
+                  <div>
+                    <p className="rounded-control bg-paper-sunk px-3 py-2 text-ink-2">{p.reply}</p>
+                    {formatReplyLatency(p.latency_ms, p.first_word_ms) ? (
+                      <p className="mt-1 text-[12px] tabular-nums text-ink-3">
+                        {formatReplyLatency(p.latency_ms, p.first_word_ms)}
+                      </p>
+                    ) : null}
+                  </div>
                 ) : null}
               </li>
             ))}

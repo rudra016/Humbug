@@ -14,6 +14,8 @@ export type AnalysisProbe = {
   reply: string;
   error?: string;
   latency_ms: number;
+  /** When the first streamed word arrived. */
+  first_word_ms?: number;
   at: string;
 };
 

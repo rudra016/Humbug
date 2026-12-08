@@ -9,6 +9,8 @@ export type Turn = {
   at: string;
   /** Bot turns only. */
   latency_ms?: number;
+  /** Bot turns only; when the first streamed word arrived. */
+  first_word_ms?: number;
 };
 
 export type RunPersona = {

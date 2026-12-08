@@ -1,19 +1,36 @@
-/** Edit-bot draft for bot_config.response (reply, session, ends, notes). */
+/** Edit-bot draft for bot_config.response (reply, session, ends, notes, stream). */
 
 export type PathLabelRow = { path: string; label: string };
+
+export type StreamDraft = {
+  text: string;
+  event: string;
+  done: string;
+  /** Empty string means leave the default idle (30s). */
+  idleMs: string;
+};
 
 export type ResponseDraft = {
   reply: string;
   session: string;
   ends: PathLabelRow[];
   notes: PathLabelRow[];
+  stream: StreamDraft;
 };
+
+export const defaultStreamDraft = (): StreamDraft => ({
+  text: "",
+  event: "",
+  done: "",
+  idleMs: "",
+});
 
 export const defaultResponseDraft = (): ResponseDraft => ({
   reply: "",
   session: "",
   ends: [],
   notes: [],
+  stream: defaultStreamDraft(),
 });
 
 export function responseDraftFromConfig(
@@ -29,6 +46,22 @@ export function responseDraftFromConfig(
   if (typeof r.session === "string") draft.session = r.session;
   draft.ends = mapToRows(r.ends);
   draft.notes = mapToRows(r.notes);
+  draft.stream = streamDraftFromConfig(r.stream);
+  return draft;
+}
+
+function streamDraftFromConfig(v: unknown): StreamDraft {
+  const draft = defaultStreamDraft();
+  if (!v || typeof v !== "object" || Array.isArray(v)) return draft;
+  const s = v as Record<string, unknown>;
+  if (typeof s.text === "string") draft.text = s.text;
+  if (typeof s.event === "string") draft.event = s.event;
+  if (typeof s.done === "string") draft.done = s.done;
+  if (typeof s.idle_ms === "number" && Number.isFinite(s.idle_ms) && s.idle_ms > 0) {
+    draft.idleMs = String(Math.round(s.idle_ms));
+  } else if (typeof s.idle_ms === "string" && s.idle_ms.trim()) {
+    draft.idleMs = s.idle_ms.trim();
+  }
   return draft;
 }
 
@@ -86,8 +119,28 @@ export function applyResponseDraft(
   if (notes) prev.notes = notes;
   else delete prev.notes;
 
+  const stream = streamFromDraft(draft.stream);
+  if (stream) prev.stream = stream;
+  else delete prev.stream;
+
   if (Object.keys(prev).length > 0) next.response = prev;
   else delete next.response;
 
   return next;
+}
+
+function streamFromDraft(draft: StreamDraft): Record<string, unknown> | undefined {
+  const out: Record<string, unknown> = {};
+  const text = draft.text.trim();
+  if (text) out.text = text;
+  const event = draft.event.trim();
+  if (event) out.event = event;
+  const done = draft.done.trim();
+  if (done) out.done = done;
+  const idleRaw = draft.idleMs.trim();
+  if (idleRaw) {
+    const idle = Number(idleRaw);
+    if (Number.isFinite(idle) && idle > 0) out.idle_ms = Math.round(idle);
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
