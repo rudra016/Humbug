@@ -1,0 +1,13 @@
+# Humbug
+
+> Humbug tests chatbots and LLM agents with simulated users. It analyses your bot, writes personas (for example a 78-year-old who doesn't know what a portal is, or someone who changes their mind mid-task), has each one talk to the bot several times, and scores every conversation. Open source; runs on your own Anthropic, OpenAI, Google or Groq key.
+
+Each conversation (a run) passes when the user got what they came for or a proper hand-off, the bot got them unstuck whenever they were lost, and it did nothing they didn't ask for. Understanding and taking the same actions across runs are scored as quality signals. A round reports each persona's worst run, links every verdict to the turn where it went wrong, and compares rounds before and after a fix.
+
+Bots it can test: an HTTP endpoint, an OpenAI-style chat completions API, bots that stream their answer as server-sent events, and WebSocket bots, including bots behind an API key or a login. Voice bots aren't supported yet.
+
+## Links
+
+- [Humbug](https://humbug.rudrakumar.in/): the hosted app, free while in early access
+- [Source code](https://github.com/rudra016/Humbug): the platform, open source
+- [persona-testing skill](https://github.com/rudra016/Humbug/tree/main/skills/persona-testing): the same method as an Agent Skill for Claude Code, Codex, Cursor, Gemini CLI and other agents, on any model provider

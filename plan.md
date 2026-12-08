@@ -48,6 +48,9 @@ Reference file: `prototypes/persona-faces.html`. It is a self-contained page and
 - Each persona carries only the features that say who it is. Detail was cut on purpose twice. **Do not add detail back** without asking.
 - Eyes follow the cursor and blink. The mouth morphs on hover and each persona has its own head and eye reaction plus a small mark (`?`, anger mark, `...`).
 - Three size classes: 156 px, 72 px and 40 px. At 40 px the fine strokes and second pass are dropped.
+- **Logo (owner's pick, 2026-12-08, hb-148):** a humbug, the striped boiled sweet, in the faces' wobbly pencil line: ink stripes with the accent in the middle (`components/logo.tsx`, `app/icon.svg`, `app/apple-icon.png`). It replaced the sceptical face in a speech bubble; the other options were a chat bubble with antennae, a squinting face and two bubbles.
+
+**SEO and AEO (hb-148, following the claude-seo skill's technical, schema, GEO and page guidance).** The site is `https://humbug.rudrakumar.in` (`lib/site.ts`; `NEXT_PUBLIC_SITE_URL` overrides it). The landing page is the only indexed page: its title and description, a canonical link, Open Graph and large Twitter cards, and JSON-LD (WebSite, WebApplication, the skill as SoftwareSourceCode, the author). `robots.txt` blocks only `/dashboard` and `/dev/`; sign-in pages and shared reports carry `noindex` instead, so link-preview bots can still fetch a shared report's share image. Share images come from `next/og` (`app/opengraph-image.tsx`, and `app/r/[token]/opengraph-image.tsx` with the round's pass count and personas), drawn with static TTF copies of the site's fonts in `apps/web/assets/fonts`. `public/llms.txt` describes Humbug for answer engines (Google gives it no weight; others may read it). The FAQ answers are written to stand alone, since answer engines quote them.
 
 ### Persona set in the prototype (4 of 13)
 | Id | Persona | Look |

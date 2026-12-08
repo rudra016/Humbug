@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/back-link";
@@ -7,6 +8,8 @@ import { TranscriptViewer } from "@/components/transcript-viewer";
 import { publicApiGet } from "@/lib/public-api";
 import type { RunView } from "@/lib/run-types";
 import { PageLoader } from "@/components/page-loader";
+
+export const metadata: Metadata = { title: "Shared conversation", robots: { index: false, follow: false } };
 
 type PageProps = { params: Promise<{ token: string; id: string }> };
 

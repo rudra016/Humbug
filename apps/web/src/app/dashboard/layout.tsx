@@ -3,6 +3,10 @@ import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
 import { Settings } from "lucide-react";
+import type { Metadata } from "next";
+
+// The app is private: never in search results (hb-148).
+export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
 export default function DashboardLayout({ children }: LayoutProps<"/dashboard">) {
   return (

@@ -503,12 +503,20 @@ function Pricing() {
 
 const FAQ: { q: string; a: string }[] = [
   {
+    q: "What is Humbug?",
+    a: "Humbug tests chatbots and LLM agents with simulated users. It analyses your bot, writes personas such as a 78-year-old who doesn’t know what a portal is, has each one talk to the bot several times, and scores every conversation: did the user get what they came for, did the bot get them unstuck, and did it do only what was asked.",
+  },
+  {
+    q: "How is it different from scripted chatbot tests?",
+    a: "A scripted test checks the answer to the line you expected. Humbug’s personas don’t stick to a script: they ramble, answer “nah, I’ve looked” instead of “no”, change their mind and ask what words mean. Each one talks to your bot several times, so you also see whether the bot acts the same way every time.",
+  },
+  {
     q: "What kind of bots can I test?",
-    a: "Text chatbots you can reach over HTTP: your own endpoint, or an OpenAI-style chat completions API. You show Humbug where the message goes in the request and where the reply is in the response. Voice bots aren’t supported yet.",
+    a: "Text chatbots and LLM agents you can reach over the network: your own HTTP endpoint, an OpenAI-style chat completions API, a bot that streams its answer, or a WebSocket bot. Bots behind an API key or a login work too. You show Humbug where the message goes and where the reply is. Voice bots aren’t supported yet.",
   },
   {
     q: "What does a round cost?",
-    a: "The model tokens it uses. A round of three personas talking three times each comes to well under a dollar on gpt-4.1-mini, scoring included.",
+    a: "Humbug runs on your own model key (Anthropic, OpenAI, Google or Groq), so a round costs the tokens it uses: well under a dollar on gpt-4.1-mini for three personas talking three times each, scoring included. A free Groq key is enough to try it.",
   },
   {
     q: "How long does a round take?",
@@ -521,6 +529,10 @@ const FAQ: { q: string; a: string }[] = [
   {
     q: "Why did a run fail?",
     a: "Every verdict comes with one plain sentence and the bot’s exact words, linked to the turn where it went wrong.",
+  },
+  {
+    q: "Can I run it without the platform?",
+    a: "Yes. The same method is a free Agent Skill for Claude Code, Codex, Cursor, Gemini CLI and other coding agents, on any model provider. Your agent writes the personas, runs the conversations against your bot and reports the scores.",
   },
   {
     q: "What happens to my transcripts?",

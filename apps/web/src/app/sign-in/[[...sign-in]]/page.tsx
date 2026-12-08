@@ -2,6 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { SignIn } from "@clerk/nextjs";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Sign in", robots: { index: false, follow: true } };
 
 export default function SignInPage() {
   return (
