@@ -275,6 +275,21 @@ Runs are judged on outcome, not style (plan.md section 7):
 - `GET /v1/projects/{slug}/rounds/{id}/report` → `{round: Round, personas: PersonaReport[], errors: [{persona_id, run_id, validator, error}]}` (persona order; `run_id` is null for same_actions, or when no validator could run at all, such as a missing key). Available in any status; personas fill in as they're scored.
 - `POST /v1/projects/{slug}/rounds/{id}/rescore` → `Round`: owner or admin, only `done` rounds. Deletes the scores and scores every persona again with the round's validator (after a prompt or model change). The round goes back to `scoring`.
 
+## Shared reports
+
+A member turns on a read-only link to one round's report (hb-134). Anyone with the link reads the report and the transcripts without signing in, until a member turns it off.
+
+- `POST /v1/projects/{slug}/rounds/{id}/share` → `201 Share` (new link) or `200 Share` (the round's existing link). Owners, admins and members; viewers and API tokens get `403`.
+- `DELETE /v1/projects/{slug}/rounds/{id}/share` → `204`. The old link gives `404` from then on; sharing again makes a new link.
+- `GET /v1/projects/{slug}/rounds/{id}` carries `share: Share | null`.
+- `Share`: `{token, path: "/r/<token>", created_at}`. The web serves the page at `path`; the full URL is the web origin plus `path`.
+
+Public, no `Authorization`, not under `/v1`, `Cache-Control: no-store`:
+- `GET /public/reports/{token}` → `{project: {name}, round: Round, personas: PersonaReport[], runs: RunSummary[], shared_at}`. `Round` and `PersonaReport` are as in the report above, with `round.recheck_of` null. A run's `error` is replaced with "This conversation didn't finish." (raw errors can name the bot's URL). Scoring errors are left out.
+- `GET /public/reports/{token}/runs/{run_id}` → `{run: {id, persona, repeat_index, status, transcript, error, started_at, finished_at}, scores: Score[]}`: like `GET /runs/{id}` without tokens and cost. Only runs of the shared round.
+- An unknown or turned-off token, or a run of another round: `404 {"error": "..."}`.
+- Never in a public payload: the bot's URL or config, secrets, the project slug, workspace ids, costs.
+
 ## Issues
 
 A problem in the bot that rounds found, tracked across rounds (plan.md section 7a). After a round is scored, a triage pass groups the validators' findings into a few issues, each with a likely cause and the turns that show it. Recurring problems attach to the existing open issue. Not to be confused with `PersonaReport.issues`, which are a persona's raw validator findings in one round.

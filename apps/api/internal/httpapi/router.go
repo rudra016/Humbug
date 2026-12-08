@@ -56,6 +56,7 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
 
 	r.Get("/healthz", s.health)
 	r.Post("/webhooks/clerk", s.clerkWebhook)
+	s.publicRoutes(r)
 
 	r.Route("/v1", func(r chi.Router) {
 		r.Use(authn.Require)
@@ -64,6 +65,13 @@ func NewRouter(cfg *config.Config, pool *pgxpool.Pool) (http.Handler, error) {
 	// The MCP server for coding agents, with a project API token.
 	r.With(authn.Require).Handle("/mcp", s.mcpHandler())
 	return r, nil
+}
+
+// publicRoutes needs no sign-in: shared round reports, for anyone with the
+// link (hb-134).
+func (s *server) publicRoutes(r chi.Router) {
+	r.Get("/public/reports/{token}", s.getPublicReport)
+	r.Get("/public/reports/{token}/runs/{id}", s.getPublicRun)
 }
 
 // v1Routes registers the authenticated API. Handlers read the caller from
@@ -99,6 +107,8 @@ func (s *server) v1Routes(r chi.Router) {
 		r.Post("/{slug}/rounds/{id}/cancel", s.cancelRound)
 		r.Get("/{slug}/rounds/{id}/events", s.roundEvents)
 		r.Get("/{slug}/rounds/{id}/report", s.getReport)
+		r.Post("/{slug}/rounds/{id}/share", s.shareRound)
+		r.Delete("/{slug}/rounds/{id}/share", s.unshareRound)
 		r.Post("/{slug}/rounds/{id}/rescore", s.rescoreRound)
 		r.Post("/{slug}/rounds/{id}/recheck", s.recheckRound)
 		r.Get("/{slug}/rounds/{id}/compare", s.compareRounds)

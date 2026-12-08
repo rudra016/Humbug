@@ -692,10 +692,16 @@ func (s *server) getRound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load runs")
 		return
 	}
+	share, err := s.roundShare(r, round.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load the round's link")
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		roundJSON
-		Runs []runSummaryJSON `json:"runs"`
-	}{round, runs})
+		Runs  []runSummaryJSON `json:"runs"`
+		Share *shareJSON       `json:"share"`
+	}{round, runs, share})
 }
 
 func (s *server) cancelRound(w http.ResponseWriter, r *http.Request) {

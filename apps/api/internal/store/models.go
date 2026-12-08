@@ -189,6 +189,13 @@ type RoundPersona struct {
 	Baseline       bool               `json:"baseline"`
 }
 
+type RoundShare struct {
+	RoundID   pgtype.UUID        `json:"round_id"`
+	Token     string             `json:"token"`
+	CreatedBy *string            `json:"created_by"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type Run struct {
 	ID           pgtype.UUID        `json:"id"`
 	RoundID      pgtype.UUID        `json:"round_id"`
