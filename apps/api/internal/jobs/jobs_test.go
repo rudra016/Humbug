@@ -472,6 +472,75 @@ func TestConverseWorkerStopsWhenCancelled(t *testing.T) {
 	}
 }
 
+// A worker shutdown (a deploy) cancels the job's context mid-conversation:
+// the run goes back in the queue, fresh, with a new job, instead of failing
+// with "context canceled". After maxRestarts it fails with a plain message.
+func TestConverseWorkerRequeuesAfterShutdown(t *testing.T) {
+	var cancel context.CancelFunc
+	var seen, cutAt atomic.Int32
+	srv := botServer(t, func(n int, _ string) string {
+		seen.Store(int32(n))
+		if int32(n) == cutAt.Load() { // the worker shuts down while this reply is on its way
+			cancel()
+			time.Sleep(50 * time.Millisecond)
+		}
+		return `{"reply":"ok"}`
+	})
+	e := newWorkerEnv(t, srv.URL, "one", "two", "three", "four", "five", "six", "seven", "eight")
+	w := &ConverseWorker{Pool: e.pool, Cfg: e.cfg, Jobs: e.client, NewCaller: func(llm.Config) (llm.Model, error) { return e.caller, nil }}
+	run := func(restarts int) {
+		t.Helper()
+		cutAt.Store(seen.Load() + 2) // this run's second reply
+		var ctx context.Context
+		ctx, cancel = context.WithCancel(context.Background())
+		defer cancel()
+		job := &river.Job[ConverseArgs]{JobRow: &rivertype.JobRow{Queue: testQueue}, Args: ConverseArgs{RunID: e.runID.String(), Restarts: restarts}}
+		if err := w.Work(ctx, job); err != nil {
+			t.Fatalf("Work: %v", err)
+		}
+	}
+	jobs := func() []ConverseArgs {
+		t.Helper()
+		rows, err := e.pool.Query(context.Background(),
+			`SELECT args FROM river_job WHERE queue = $1 AND kind = 'converse' AND args->>'run_id' = $2 ORDER BY id`, testQueue, e.runID.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []ConverseArgs
+		for rows.Next() {
+			var a ConverseArgs
+			if err := rows.Scan(&a); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, a)
+		}
+		return out
+	}
+
+	run(0)
+	got, round := e.state()
+	if got.Status != "queued" || string(got.Transcript) != "[]" || got.Error != nil || round != "running" {
+		t.Fatalf("after shutdown: run %s %s err %v, round %s", got.Status, got.Transcript, got.Error, round)
+	}
+	if js := jobs(); len(js) != 1 || js[0].Restarts != 1 {
+		t.Fatalf("requeued jobs = %+v", js)
+	}
+
+	// Cut off again after the last allowed restart: it fails, plainly.
+	if _, err := e.pool.Exec(context.Background(), `UPDATE runs SET status = 'queued' WHERE id = $1`, e.runID); err != nil {
+		t.Fatal(err)
+	}
+	run(maxRestarts)
+	got, _ = e.state()
+	if got.Status != "failed" || got.Error == nil || *got.Error != errRestarted {
+		t.Fatalf("after too many restarts: %s %v", got.Status, got.Error)
+	}
+	if js := jobs(); len(js) != 1 {
+		t.Errorf("no new job after the last restart: %+v", js)
+	}
+}
+
 func TestConverseWorkerFailsWithoutKey(t *testing.T) {
 	srv := botServer(t, func(int, string) string { return `{"reply":"ok"}` })
 	e := newWorkerEnv(t, srv.URL, "hi")

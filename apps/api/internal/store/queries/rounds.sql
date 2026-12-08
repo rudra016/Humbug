@@ -114,6 +114,13 @@ UPDATE runs SET status = 'queued', transcript = '[]', input_tokens = 0, output_t
 WHERE id = $1 AND status IN ('failed', 'cancelled')
 RETURNING *;
 
+-- name: RequeueInterruptedRun :execrows
+-- A run cut off by a worker shutdown (a deploy) goes back in the queue with a
+-- clean slate, to start again on the next worker. No row if it isn't running.
+UPDATE runs SET status = 'queued', transcript = '[]', input_tokens = 0, output_tokens = 0,
+    cost_microusd = 0, error = NULL, started_at = NULL, finished_at = NULL
+WHERE id = $1 AND status = 'running';
+
 -- name: ReopenRound :exec
 UPDATE rounds SET status = 'running', finished_at = NULL
 WHERE id = $1 AND status IN ('scoring', 'done', 'failed', 'cancelled');

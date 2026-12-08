@@ -27,7 +27,17 @@ import (
 // ConverseArgs runs one conversation: one persona against the bot, one repeat.
 type ConverseArgs struct {
 	RunID string `json:"run_id"`
+	// Restarts counts how often a worker shutdown cut this run off and put
+	// it back in the queue (maxRestarts).
+	Restarts int `json:"restarts,omitempty"`
 }
+
+// maxRestarts is how often a run cut off by a worker shutdown starts again
+// before it fails.
+const maxRestarts = 2
+
+// errRestarted is the run's error once it has been cut off too often.
+const errRestarted = "Humbug restarted while this conversation was running, more than once. Retry the run."
 
 func (ConverseArgs) Kind() string { return "converse" }
 
@@ -91,6 +101,21 @@ func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs])
 	case !res.OK():
 		status, errText = "failed", ptr(res.Error)
 	}
+	// The job's own context was cancelled: the worker is shutting down (a
+	// deploy), not the bot failing or a person cancelling (that cancels the
+	// conversation, not the job). Start the run again on the next worker.
+	if status == "failed" && errors.Is(ctx.Err(), context.Canceled) {
+		if job.Args.Restarts < maxRestarts {
+			err := w.requeue(bg, job, runID)
+			if err == nil {
+				slog.InfoContext(bg, "run requeued after shutdown", "run_id", job.Args.RunID, "restarts", job.Args.Restarts+1)
+				return nil
+			}
+			slog.ErrorContext(bg, "requeue run after shutdown", "run_id", job.Args.RunID, "err", err)
+		} else {
+			errText = ptr(errRestarted)
+		}
+	}
 	if res == nil {
 		res = &converse.Result{}
 	}
@@ -104,6 +129,34 @@ func (w *ConverseWorker) Work(ctx context.Context, job *river.Job[ConverseArgs])
 	slog.InfoContext(ctx, "run finished", "run_id", job.Args.RunID, "status", status, "turns", len(res.Transcript), "ended", res.Ended)
 	return nil
 }
+
+// requeue puts a run cut off by a shutdown back in the queue, fresh, with a
+// new job for the next worker. errNotRunning when the run has moved on.
+func (w *ConverseWorker) requeue(ctx context.Context, job *river.Job[ConverseArgs], runID pgtype.UUID) error {
+	return pgx.BeginFunc(ctx, w.Pool, func(tx pgx.Tx) error {
+		n, err := store.New(tx).RequeueInterruptedRun(ctx, runID)
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return errNotRunning
+		}
+		var ins Inserter = w.Jobs
+		if client, err := river.ClientFromContextSafely[pgx.Tx](ctx); err == nil {
+			ins = client
+		}
+		if ins == nil {
+			return errors.New("no River client to queue the run again")
+		}
+		args := ConverseArgs{RunID: job.Args.RunID, Restarts: job.Args.Restarts + 1}
+		opts := args.InsertOpts()
+		opts.Queue = queueOf(job.JobRow)
+		_, err = ins.InsertManyTx(ctx, tx, []river.InsertManyParams{{Args: args, InsertOpts: &opts}})
+		return err
+	})
+}
+
+var errNotRunning = errors.New("run is no longer running")
 
 // converse sets up the caller and bot and plays the run. A setup error (no key,
 // bad bot config) comes back as the second value.

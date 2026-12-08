@@ -654,6 +654,22 @@ func (q *Queries) ReopenRound(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const requeueInterruptedRun = `-- name: RequeueInterruptedRun :execrows
+UPDATE runs SET status = 'queued', transcript = '[]', input_tokens = 0, output_tokens = 0,
+    cost_microusd = 0, error = NULL, started_at = NULL, finished_at = NULL
+WHERE id = $1 AND status = 'running'
+`
+
+// A run cut off by a worker shutdown (a deploy) goes back in the queue with a
+// clean slate, to start again on the next worker. No row if it isn't running.
+func (q *Queries) RequeueInterruptedRun(ctx context.Context, id pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, requeueInterruptedRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const requeueRun = `-- name: RequeueRun :one
 UPDATE runs SET status = 'queued', transcript = '[]', input_tokens = 0, output_tokens = 0,
     cost_microusd = 0, error = NULL, started_at = NULL, finished_at = NULL
