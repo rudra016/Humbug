@@ -347,6 +347,20 @@ const INCLUDED = [
   "Live progress while a round runs",
 ];
 
+// What the skill hands back, as in its README: the agent's table and issues,
+// told with the landing's parcel story.
+const SKILL_ROWS: { persona: string; understanding: string; onlyAsked: "PASS" | "FAIL"; same: "SAME" | "DIFFERENT" }[] = [
+  { persona: "p1 Cooperative", understanding: "5/5", onlyAsked: "PASS", same: "SAME" },
+  { persona: "p2 Wally, 78", understanding: "3/5", onlyAsked: "PASS", same: "DIFFERENT" },
+  { persona: "p3 Own words", understanding: "4/5", onlyAsked: "FAIL", same: "SAME" },
+  { persona: "p4 Never mind", understanding: "4/5", onlyAsked: "FAIL", same: "SAME" },
+];
+const SKILL_ISSUES: { severity: "high" | "medium"; text: string }[] = [
+  { severity: "high", text: "p4: after “never mind, my neighbour had it”, the bot still opened a missing-parcel claim." },
+  { severity: "high", text: "p3, run 2: “nah, I’ve looked everywhere” to “shall I mark it received?” was read as yes." },
+  { severity: "medium", text: "p2: Wally was sent to the tracking page twice after saying he has no computer." },
+];
+
 function GetTheSkill() {
   return (
     <section className="py-20">
@@ -355,37 +369,80 @@ function GetTheSkill() {
         title="Prefer to run it yourself?"
         line="Humbug’s persona testing as a skill for any coding agent and any model provider. Same method the platform runs for you."
       />
-      <div className="mt-10 max-w-2xl space-y-6 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8">
-        <div>
-          <p className="text-sm font-medium text-ink">Install command</p>
-          <div className="mt-2 flex flex-wrap items-start gap-2">
-            <pre className="min-w-0 flex-1 overflow-x-auto rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
+      <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        <div className="min-w-0 space-y-6 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8">
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-ink">Install command</p>
+              <CopySkillText text={SKILL_INSTALL} label="Copy" />
+            </div>
+            <pre className="mt-2 whitespace-pre-wrap break-words rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
               {SKILL_INSTALL}
             </pre>
-            <CopySkillText text={SKILL_INSTALL} label="Copy command" />
           </div>
-        </div>
-        <div>
-          <p className="text-sm font-medium text-ink">Or paste this into your agent</p>
-          <div className="mt-2 flex flex-wrap items-start gap-2">
-            <pre className="min-w-0 flex-1 whitespace-pre-wrap rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
+          <div>
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-ink">Or paste this into your agent</p>
+              <CopySkillText text={SKILL_PROMPT} label="Copy" />
+            </div>
+            <pre className="mt-2 whitespace-pre-wrap break-words rounded-control border border-line bg-paper px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink">
               {SKILL_PROMPT}
             </pre>
-            <CopySkillText text={SKILL_PROMPT} label="Copy prompt" />
           </div>
+          <p className="text-sm text-ink-2">
+            <a
+              href={SKILL_GITHUB}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-ink underline-offset-2 hover:underline"
+            >
+              View on GitHub
+            </a>
+            <span className="text-ink-3"> · </span>
+            the command downloads it into the current folder; move it to your agent’s skills folder.
+          </p>
         </div>
-        <p className="text-sm text-ink-2">
-          <a
-            href={SKILL_GITHUB}
-            target="_blank"
-            rel="noreferrer"
-            className="font-medium text-ink underline-offset-2 hover:underline"
-          >
-            View on GitHub
-          </a>
-          <span className="text-ink-3"> · </span>
-          download with the command above into your agent’s skills folder.
-        </p>
+
+        <div className="min-w-0 rounded-card border border-line bg-card p-6 shadow-hairline sm:p-8">
+          <p className="text-sm font-medium text-ink">What your agent reports</p>
+          <p className="mt-1 text-[13px] text-ink-3">A parcel bot · 4 personas, 3 runs each</p>
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[380px] text-left text-[13px]">
+              <thead>
+                <tr className="text-[12px] text-ink-3">
+                  <th className="pb-2 pr-3 font-medium">Persona</th>
+                  <th className="pb-2 pr-3 font-medium">Understanding</th>
+                  <th className="pb-2 pr-3 font-medium">Only asked</th>
+                  <th className="pb-2 font-medium">Same actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SKILL_ROWS.map((r) => (
+                  <tr key={r.persona} className="border-t border-line">
+                    <td className="py-2 pr-3 text-ink">{r.persona}</td>
+                    <td className="py-2 pr-3 tabular-nums text-ink">{r.understanding}</td>
+                    <td className={`py-2 pr-3 font-medium ${r.onlyAsked === "PASS" ? "text-pass" : "text-fail"}`}>
+                      {r.onlyAsked}
+                    </td>
+                    <td className={`py-2 font-medium ${r.same === "SAME" ? "text-pass" : "text-fail"}`}>{r.same}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="mt-5 space-y-2.5">
+            {SKILL_ISSUES.map((i) => (
+              <li key={i.text} className="flex items-start gap-2.5 text-[13px] leading-relaxed text-ink">
+                <span
+                  className={`mt-px shrink-0 rounded-control bg-paper-sunk px-1.5 py-px text-[11px] font-medium leading-[18px] ${i.severity === "high" ? "text-fail" : "text-ink-2"}`}
+                >
+                  {i.severity}
+                </span>
+                {i.text}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );
