@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
 import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
-import { Settings } from "lucide-react";
+import { CircleDot, Settings } from "lucide-react";
+import { NavIcon } from "@/components/nav-icon";
+import { REPO_URL } from "@/lib/site";
 import type { Metadata } from "next";
 
 // The app is private: never in search results (hb-148).
@@ -20,17 +22,17 @@ export default function DashboardLayout({ children }: LayoutProps<"/dashboard">)
           <Suspense fallback={<div className="h-8 w-40 rounded-control bg-paper-sunk" aria-hidden />}>
             <OrganizationSwitcher hidePersonal afterSelectOrganizationUrl="/dashboard" />
           </Suspense>
-          <div className="ml-auto flex items-center gap-4">
-            <Link
-              href="/dashboard/settings"
-              aria-label="Settings"
-              title="Settings"
-              className="inline-flex items-center justify-center text-ink-2 hover:text-ink"
-            >
+          <div className="ml-auto flex items-center gap-2">
+            <NavIcon href={`${REPO_URL}/issues`} label="Report an issue or ask for a feature">
+              <CircleDot className="size-4 shrink-0" aria-hidden />
+            </NavIcon>
+            <NavIcon href="/dashboard/settings" label="Settings">
               <Settings className="size-4 shrink-0" aria-hidden />
-            </Link>
-            <Suspense fallback={<div className="size-7 rounded-full bg-paper-sunk" aria-hidden />}>
-              <UserButton />
+            </NavIcon>
+            <Suspense fallback={<div className="ml-2 size-7 rounded-full bg-paper-sunk" aria-hidden />}>
+              <span className="ml-2 inline-flex">
+                <UserButton />
+              </span>
             </Suspense>
           </div>
         </div>
