@@ -63,12 +63,13 @@ export function ShareRoundButton({
   if (share) {
     const url = absoluteUrl(share.path);
     return (
-      <div className="flex max-w-md flex-col items-end gap-1.5">
+      <div className="flex flex-col items-end gap-1.5">
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
             type="button"
             onClick={() => copy(url)}
             disabled={pending}
+            title={url}
             className="inline-flex items-center gap-1.5 rounded-control border border-line bg-paper px-3 py-1.5 text-[13px] text-ink hover:bg-paper-sunk disabled:opacity-60"
           >
             {copied ? (
@@ -88,9 +89,6 @@ export function ShareRoundButton({
             {pending ? "Stopping…" : "Stop sharing"}
           </button>
         </div>
-        <p className="max-w-full truncate font-mono text-[11px] text-ink-3" title={url}>
-          {url}
-        </p>
         {error ? (
           <p className="text-[12px] text-fail" role="alert">
             {error}
